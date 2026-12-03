@@ -157,7 +157,7 @@ func _detail(r: Rect2, team: int, m: Vector2) -> void:
 	if weapon:
 		role = {"asm": "Anti-ship missile", "sam": "Air defence missile", "aam": "Air-to-air missile"}[d.kind]
 		if d.kind == "aam":
-			role += ", follows heat. Flares fool it." if d.get("ir", false) else (", guided by the jet's radar. Chaff fools it." if d.get("led", false) else ", has its own radar. Chaff fools it.")
+			role += ", follows heat. Flares fool it." if d.get("ir", false) else (", guided by the jet's radar. Notching shakes it off, chaff helps." if d.get("led", false) else ", has its own radar. Chaff fools it.")
 		elif d.kind == "asm":
 			role += ", skims the sea" if d.skim else ", flies high"
 	else:

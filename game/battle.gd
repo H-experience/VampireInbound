@@ -278,7 +278,7 @@ func _water() -> void:
 	water.material.set_shader_parameter("now", now)
 	clouds.material.set_shader_parameter("now", now)
 	clouds.material.set_shader_parameter("eye", cam.get_screen_center_position())
-	clouds.material.set_shader_parameter("power", smoothstep(0.2, 0.6, cam.zoom.x))
+	clouds.material.set_shader_parameter("power", smoothstep(0.15, 0.9, cam.zoom.x))
 
 
 func _screen(delta: float) -> void:
@@ -841,7 +841,7 @@ func _draw_shades() -> void:
 	for p in sim.planes:
 		var v: Array = jet_looks.get(p.id, [])
 		if v and v[2] > 0.01:
-			Art.draw(shades, _jet_pic(p), at(p, alpha) + Vector2(v[3], v[3] * 0.8) * 0.62, Art.true_dir(v[0]), JET[p.type] * 0.92, Color(0, 0, 0, clampf(0.46 - v[3] * 0.0014, 0.16, 0.42) * v[2]), v[1])
+			Art.draw(shades, _jet_pic(p), _jet_at(p, v) + Vector2(0, v[3]) + Vector2(v[3], v[3] * 0.8) * 0.62, Art.true_dir(v[0]), JET[p.type] * 0.92, Color(0, 0, 0, clampf(0.46 - v[3] * 0.0014, 0.16, 0.42) * v[2]), v[1])
 	for w: Dictionary in _wrecks:
 		Art.draw(shades, w.type, w.p + Vector2(w.h, w.h * 0.8) * 0.62, w.rot, JET[w.type.trim_suffix("_swept")] * 0.92, Color(0, 0, 0, 0.4))
 

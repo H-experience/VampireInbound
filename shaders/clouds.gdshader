@@ -21,5 +21,5 @@ void fragment() {
 	float a = cloud(p);
 	float lit = a - cloud(p + vec2(26.0, -20.0));
 	vec3 c = vec3(0.80, 0.87, 0.91) + 0.22 * clamp(-lit, -0.5, 0.6);
-	COLOR = vec4(c, a * 0.42 * power);
+	COLOR = vec4(c, a * 0.40 * power);
 }

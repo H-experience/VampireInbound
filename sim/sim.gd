@@ -1213,13 +1213,13 @@ func _dogfight(p: Jet) -> void:
 		# Nothing left but the gun: only worth it against somebody who is already here.
 		if p.gun == 0:
 			return
-		leash = 7 * U / 2
+		leash = 6 * U
 		cx = p.x
 		cy = p.y
 	var best = null
 	var bd := 1 << 60
 	for o in planes:
-		if o.team == p.team or not o.alive or o.st < P.AIR or o.st > P.HOME or tick - o.seen > VIS or o.engaged >= o.hp:
+		if o.team == p.team or not o.alive or o.st < P.AIR or o.st > P.HOME or tick - o.seen > VIS or (o.engaged >= o.hp and shots > 0):
 			continue
 		if absi(o.x - cx) > leash or absi(o.y - cy) > leash:
 			continue
@@ -1252,7 +1252,7 @@ func _dogfight(p: Jet) -> void:
 	if tick < p.next_shot:
 		return
 	var dist := IMath.dist(best.x - p.x, best.y - p.y)
-	if dist > maxi(longest, 11000):
+	if dist > maxi(longest, 14000):
 		return
 	var off := absi(((IMath.angle(best.x - p.x, best.y - p.y) - p.dir + 512) & 1023) - 512)
 	# The shortest missile that reaches, so the long ones are kept for far targets.
@@ -1260,7 +1260,7 @@ func _dogfight(p: Jet) -> void:
 	for a: Array in p.aams:
 		if a[1] > 0 and dist <= a[2] and off <= _weapon[a[0]].cone and (pick.is_empty() or a[2] < pick[2]):
 			pick = a
-	if best is Jet and p.gun > 0 and dist < 11000 and off < 50 and p.aams.all(func(a: Array) -> bool: return a[1] == 0 or not _weapon[a[0]].ir):
+	if best is Jet and p.gun > 0 and dist < 14000 and off < 70 and p.aams.all(func(a: Array) -> bool: return a[1] == 0 or not _weapon[a[0]].ir):
 		# Merged and out of heat-seekers.
 		p.gun -= 1
 		p.next_shot = tick + 16
