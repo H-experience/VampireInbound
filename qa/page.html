@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 4</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 5</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -55,16 +55,23 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 </section></div>
 <div id="groups"></div>
 <h3><label for="overall">After playing a whole battle: is it fun, is it too long, and what did you miss?</label></h3>
-<textarea id="overall" placeholder="Which of the four controls felt good, what was confusing, what is missing"></textarea>
+<textarea id="overall" placeholder="Is the strike plan quick enough to use? Do you want to look after your ships, or is it too much work?"></textarea>
 </main><script>
 {
-const ROUND=4;
-const CLIPS=[["Your note on flying",[
-["rolls","Dives, climbs and rolls, close up","Su-33, F-14 and F/A-18 roll over into the notch, dive with the nose down, level out over the waves and climb back with the nose up. Then they break hard. After them the Tu-22M3 and the E-2C in a turn."],
-["altitude","Height","Your note from round 3: nose down in a dive, nose up in a climb."],
-["notch","Notching","Three Su-33s roll into the notch together."]]],
-["Changed along with it",[
-["dogfight","Dogfight","Rolls and breaks in a crowd."],["guns","Guns",""],["flares","Flares and chaff",""],["deck","Take-off","Jets climb away with the nose up."],["strike_usa","US strike","The strike dives down to the waves."],["battle","A real battle, AI against AI","All of it together."]]]];
+const ROUND=5;
+const CLIPS=[["Long-range strikes",[
+["plan","The strike plan","Click an enemy to open it, click more enemies to add them. Choose the share for each target, the number of Granits and Kh-22s, and whether everything arrives at once. Until a missile has left you can call it off."],
+["bombers","Bombers wait for you","New Tu-22M3s fly in, wait behind the carrier and stay with it when the fleet moves."],
+["b52","B-52s","Six B-52s let go of 72 Harpoons."]]],
+["Ships take real damage",[
+["saved","Hit and saved","Two hits on a destroyer. Clicking her makes her crew work three times as fast, and a click on a section sends everybody there."],
+["lost","Hit and lost","Four hits. Fire and water win, the power fails and the crew gives up the ship."],
+["endings","How ships go down","A magazine explosion, then one rolls over, then one goes down by the bow. Are they too slow, too fast, big enough?"],
+["sink","The end of a carrier","No hit point bar, you only see what is visible."]]],
+["Aircraft",[
+["wounds","Wounded aircraft","Engine out, losing fuel, on fire, controls hit: each looks different and flies home."],
+["crash","Crashes","Your favourite from round 3, now with the wounds."]]],
+["All of it together",[["battle","A real battle, AI against AI","Ships burn, lean, limp and sometimes survive."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

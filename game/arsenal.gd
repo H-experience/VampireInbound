@@ -184,7 +184,7 @@ func _detail(r: Rect2, team: int, m: Vector2) -> void:
 				x += 188
 	else:
 		if Data.SHIPS.has(pick):
-			_bar(p, "Hull", d.hp / 8500.0, str(d.hp), Color(0.5, 0.95, 0.65))
+			_bar(p, "Size", sqrt(d.tons / 97000.0), "%d tonnes, %d sections" % [d.tons, d.cells], Color(0.5, 0.95, 0.65))
 			_bar(p + Vector2(0, 30), "Guns against missiles", d.ciws / 10.0, "%d%% a burst" % d.ciws, Hud.GOLD)
 			if d.has("gun"):
 				_bar(p + Vector2(0, 60), "Guns against ships", d.gun[1] * d.gun[2] / d.gun[3] / 40.0, "range %.1f" % d.gun[0], red)

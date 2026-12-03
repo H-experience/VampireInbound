@@ -101,6 +101,98 @@ func _checks() -> void:
 	check(hits.is_empty() or hits[-1] - hits[0] < 12 * Sim.TPS, "they arrive together")
 	check(hits.size() + stopped > 0, "32 Granits: %d hits, %d stopped with %d SAMs" % [hits.size(), stopped, shots])
 
+	print("Strike plan")
+	var v := duel(4)
+	var rus := v.fleets[1]
+	for p in v.fleets[0].planes: p.alive = false      # Nobody shoots the bombers down.
+	var foes: Array = v.fleets[0].ships.slice(0, 2)
+	for k in 4:
+		v._add_plane(rus, "tu22m3")
+	for k in 600:
+		v.step(); v.events.clear()
+	var back := rus.planes.filter(func(p: Sim.Jet) -> bool: return p.raid)
+	var spot := func() -> bool: return back.all(func(p: Sim.Jet) -> bool: return absi(p.x - rus.carrier.x) < 18 * Sim.U and absi(p.y - rus.carrier.y) < 14 * Sim.U)
+	check(spot.call(), "new bombers come to the carrier")
+	rus.carrier.x -= 25 * Sim.U; rus.carrier.y = 45 * Sim.U
+	rus.ships[1].x -= 25 * Sim.U
+	for k in 3000:
+		rus.mx = rus.carrier.x; rus.my = rus.carrier.y
+		v.step(); v.events.clear()
+	check(spot.call(), "they still wait behind it minutes later")
+	check(back.all(func(p: Sim.Jet) -> bool: return p.x > rus.carrier.x), "on the side away from the enemy")
+	var see := func() -> void:
+		for o: Sim.Ship in foes: o.seen = v.tick; o.lx = o.x; o.ly = o.y
+	see.call()
+	var aim := [[foes[0], 3], [foes[1], 1]]
+	var all := v.plan_salvo(rus, aim, {}, true, true)
+	var some := v.plan_salvo(rus, aim, {"granit": 8, "tu22m3": 4}, true, true)
+	check(some.n == 12 and all.n > 12, "as many missiles as ordered (%d, %d at most)" % [some.n, all.n])
+	check(some.given[foes[0].id] == 9 and some.given[foes[1].id] == 3, "shared out 3 to 1 (%s)" % some.given)
+	v.order(1, {"t": "salvo", "aim": [[foes[0].id, 3], [foes[1].id, 1]], "fire": {"granit": 8, "tu22m3": 4}, "together": true, "escort": false})
+	v.step(); v.events.clear()
+	v.order(1, {"t": "recall"})
+	for k in 400:
+		see.call(); v.step(); v.events.clear()
+	check(rus.stat.asm <= 2 and not back.any(func(p: Sim.Jet) -> bool: return p.alive and p.on_strike), "a strike can be called off (%d had already left)" % rus.stat.asm)
+	rus.stat.asm = 0
+	v.order(1, {"t": "salvo", "aim": [[foes[0].id, 3], [foes[1].id, 1]], "fire": {"granit": 8, "tu22m3": 4}, "together": true, "escort": false})
+	var fired := {}
+	var ends := {"granit": [], "kh22": []}
+	var alive := {}
+	for k in 3000:
+		see.call(); v.step(); v.events.clear()
+		for m in v.missiles:
+			if m.kind == 0 and m.team == 1:
+				fired[m.id] = m.type
+				alive[m.id] = IMath.dist(m.x - m.target.x, m.y - m.target.y)
+				if alive[m.id] < 10 * Sim.U and not ends[m.type].has(m.id): ends[m.type].append_array([m.id, v.tick])
+	var when := func(a: Array) -> Array:
+		var o := range(1, a.size(), 2).map(func(i: int) -> int: return a[i])
+		return [o.min(), o.max()] if o else [0, 99999]
+	check(fired.size() == 12, "ships and bombers fire what was ordered (%s)" % fired.size())
+	var g: Array = when.call(ends.granit)
+	var k22: Array = when.call(ends.kh22)
+	check(absi(g[0] - k22[0]) < 8 * Sim.TPS, "both kinds arrive together (%.1f s and %.1f s)" % [g[0] / 20.0, k22[0] / 20.0])
+
+	print("Aircraft")
+	var air := duel(9)
+	var left := [0, 0, 0]
+	for k in 200:
+		for c3 in 3:
+			var p: Sim.Jet = air._add_plane(air.fleets[0], ["f14b", "f14b", "b52g"][c3])
+			p.st = Sim.P.AIR
+			air._hit_plane(p, air.fleets[1], c3 == 1)
+			if p.alive: left[c3] += 1
+	check(left[0] == 0, "no fighter survives a missile hit")
+	check(left[1] > 60 and left[1] < 120, "but some survive cannon hits (%d of 200)" % left[1])
+	check(left[2] > 30 and left[2] < 90, "a big bomber sometimes flies on (%d of 200)" % left[2])
+
+	print("Damage")
+	var sim := duel(3)
+	var lost := [0, 0, 0]
+	for k in 60:
+		for c2 in 3:
+			var h := Hull.new(Data.SHIPS.burke)
+			for n in [1, 6, 2][c2]:
+				h.hit(sim, 2 + sim.rnd(6), 96, true, 1)
+			for n in 400:
+				if h.fate == Hull.Fate.AFLOAT: h.step(sim, 300, -1, false)
+			if h.fate != Hull.Fate.AFLOAT: lost[c2] += 1
+	check(lost[0] <= 6, "a destroyer survives one hit (%d of 60 lost)" % lost[0])
+	check(lost[1] >= 48, "but hardly six (%d of 60 lost)" % lost[1])
+	var slow := [0, 0]
+	for k in 2:
+		var h := Hull.new(Data.SHIPS.burke)
+		h.parts[0].broken = 1000
+		while h.parts[0].broken > 0 and slow[k] < 5000:
+			h.step(sim, [100, 300][k], -1, false)
+			slow[k] += 1
+	check(slow[1] * 2 < slow[0], "attention makes repairs faster (%d s, %d s alone)" % [slow[1], slow[0]])
+	var w := Hull.new(Data.SHIPS.burke)
+	w.parts[0].broken = 1000; w.parts[0].wreck = true
+	for k in 300: w.step(sim, 300, -1, false)
+	check(w.parts[0].broken == 1000, "what is destroyed needs new parts")
+
 	print("Teams")
 	var players := []
 	for n in 16:
@@ -149,7 +241,7 @@ func _load() -> void:
 		var sim := duel(1)
 		for f in sim.fleets:
 			for s in f.ships:
-				s.hp = 1 << 30
+				s.hull.hands = 1 << 20
 			for i in 85:
 				var p := sim._add_plane(f, "su33" if f.team else "f14b")
 				p.st = Sim.P.AIR

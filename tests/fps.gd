@@ -27,7 +27,7 @@ func _ready() -> void:
 				while b.sim.missiles.size() < n:
 					var f: Sim.Ship = b.sim.fleets[b.sim.rnd(2)].ships[0]
 					var to: Sim.Ship = b.sim.fleets[1 - f.team].ships[0]
-					to.hp = 9999999; f.hp = 9999999
+					to.hull.hands = 1 << 20; f.hull.hands = 1 << 20
 					to.lx = to.x; to.ly = to.y; to.seen = b.sim.tick
 					b.sim._launch_asm(f, "granit", to, b.sim._fan(), f.dir)
 					b.sim.missiles[-1].x = b.sim.rnd(100) * Sim.U; b.sim.missiles[-1].y = b.sim.rnd(60) * Sim.U; b.sim.missiles[-1].evade = 100

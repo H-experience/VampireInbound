@@ -11,6 +11,7 @@ You never order a single ship or jet, you only decide where the fleet goes, what
 
     godot --resolution 1600x900 res://tests/input.tscn          clicks through a whole game with real input, needs a screen
     godot --headless res://tests/usage.tscn                     how often each weapon and decoy is used in a battle
+    godot --headless res://tests/damage.tscn                    what a number of hits does to each ship
     godot --disable-vsync res://tests/fps.tscn                  how long a frame takes with 0, 300 and 1000 missiles
 
 The unit pictures are rendered from models written in Python (`art/ships.py`, `planes.py`, `missiles.py`). After a change:
@@ -20,9 +21,13 @@ The unit pictures are rendered from models written in Python (`art/ships.py`, `p
 
 Sounds and music are written by `tools/make_sounds.py` and `tools/make_music.py` (needs ffmpeg). The battle music is two layers that run in step, the game fades the hot one in.
 
-Air combat in short: missiles drop, then light. Any hit kills a jet. A fighter can notch a radar missile (turn it to its side, dive, chaff) or break and throw flares against a heat-seeker; `shake` in `sim/data.gd` is the chance for each missile. Bombers only have chaff and flares, and rarely limp home burning. Guns come out when merged and out of heat-seekers.
+Air combat in short: missiles drop, then light. Any direct hit kills a fighter; splinters from a near miss (`SHRAPNEL`) or a few cannon rounds may only damage it. A fighter can notch a radar missile (turn it to its side, dive, chaff) or break and throw flares against a heat-seeker; `shake` in `sim/data.gd` is the chance for each missile. Bombers only have chaff and flares, and sometimes limp home with an engine out, a leak, a fire or damaged controls. Guns come out when merged and out of heat-seekers.
 
 Anti-ship missiles: one hit stops any of them. `evade` is how many percent of the hits it slips away from.
+
+Damage: there are no hit points. `sim/hull.gd` models a ship as sections from the bow that flood and burn, with systems in them that break. The crew works by itself and three times as fast on the ship the admiral looks after. What is destroyed needs new parts: buy them or fall back. The crew leaves when nothing speaks for staying (`_decide`). How much a ship takes is `stand`, how fast its crew works is `hands` in `sim/data.gd`.
+
+Strikes: `plan_salvo` in `sim/sim.gd` takes targets with shares and a number of missiles for each kind of shooter. `plan_strike` is the quick version behind Q, E and R, which the computer player also uses. Bombers wait behind the carrier (`_hold`).
 
 Wrecks: `art/wrecks.py` cuts the aircraft models into pieces and films them tumbling, `art/pack_wrecks.py` packs them. After a change to an aircraft:
 
