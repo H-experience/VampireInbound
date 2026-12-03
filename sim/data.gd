@@ -35,7 +35,7 @@ const WEAPONS := {
 ## gun: range, damage of a shell, shells in a salvo, seconds between salvos.
 ## sam: [weapon, rounds, seconds between shots]. ciws: percent chance per burst, five bursts a second.
 const SHIPS := {
-	"nimitz": {"name": "Nimitz class", "role": "Aircraft carrier", "tons": 97000, "cells": 16, "hands": 36, "mags": [4, 11], "stand": 11500, "size": 3.2, "asm": [], "sam": [["sparrow", 24, 0.8]], "ciws": 7,
+	"nimitz": {"name": "Nimitz class", "role": "Aircraft carrier", "tons": 97000, "cells": 16, "hands": 36, "mags": [4, 11], "stand": 10300, "size": 3.2, "asm": [], "sam": [["sparrow", 24, 0.8]], "ciws": 7,
 		"parts": [["cats", "Bow catapults", 3], ["cats", "Waist catapults", 7], ["radar", "Island and radar", 10], ["control", "Damage control", 8], ["power", "Forward reactor", 6], ["power", "Aft reactor", 9], ["engine", "Forward engine room", 7], ["engine", "Aft engine room", 10], ["hangar", "Hangar", 8], ["wires", "Arresting wires", 13], ["sam0", "Forward Sea Sparrow", 2], ["sam0", "Aft Sea Sparrow", 14], ["ciws", "Forward Phalanx", 1], ["ciws", "Aft Phalanx", 15], ["rudder", "Steering gear", 15]],
 		"deck": 42, "launch": 1.3, "rearm": 30.0, "names": ["USS Theodore Roosevelt", "USS Nimitz", "USS Abraham Lincoln"]},
 	"ticonderoga": {"name": "Ticonderoga class", "role": "Air defence cruiser", "tons": 9800, "cells": 10, "hands": 13, "mags": [2, 8], "stand": 1000, "size": 2.1, "asm": ["harpoon", 8], "sam": [["sm2", 60, 0.45]], "ciws": 6, "gun": [5.5, 17, 2, 1.3],
@@ -98,6 +98,7 @@ const NOTCH_CHAFF := 12      ## Chaff makes the notch better by this much.
 const NOTCH_LATE := 40       ## A fighter that is not sideways in time only has this part of the chance.
 const BIG_DECOY := 50        ## Bombers and radar planes: the whole chance.
 const BOMBER_LIMPS := 30     ## A bomber survives its first missile, damaged.
+const SHRAPNEL := 22         ## A missile that goes for the decoy and blows up this close still damages the aircraft.
 const GUN_WOUNDS := 45       ## Any aircraft survives a burst from a gun, damaged.
 const FOCUS := 300           ## Percent of the normal work a crew does while the admiral looks after the ship.
 const SPARES := 8            ## Percent of the price of a ship for new parts, flown out to it.

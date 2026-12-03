@@ -7,7 +7,7 @@ const CLIPS := {   # seconds, side, zoom
 	"strike_rus": [34.0, "russia", 0.5], "strike_usa": [46.0, "usa", 0.55],
 	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [33.0, "usa", 1.9], "flares": [14.0, "russia", 1.5],
 	"notch": [24.0, "russia", 1.35], "rolls": [32.0, "usa", 3.0], "crash": [47.0, "usa", 3.2], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
-	"controls": [30.0, "usa", 0.6], "b52": [47.0, "usa", 0.62], "slava": [22.0, "russia", 0.8], "sink": [44.0, "usa", 1.0], "saved": [46.0, "usa", 1.25], "lost": [48.0, "usa", 1.25], "endings": [62.0, "usa", 1.35], "wounds": [30.0, "usa", 2.6], "map": [24.0, "russia", 0.2], "battle": [40.0, "usa", 0.45],
+	"controls": [30.0, "usa", 0.6], "b52": [47.0, "usa", 0.62], "slava": [22.0, "russia", 0.8], "sink": [44.0, "usa", 1.0], "saved": [46.0, "usa", 1.25], "lost": [48.0, "usa", 1.25], "endings": [62.0, "usa", 2.3], "plan": [60.0, "russia", 0.55], "bombers": [34.0, "russia", 0.6], "wounds": [30.0, "usa", 2.6], "map": [24.0, "russia", 0.2], "battle": [40.0, "usa", 0.45],
 }
 var b: Battle
 var clip := "holds"
@@ -516,6 +516,66 @@ func _wounds() -> void:
 		if not now[0]: return
 		now[0].role = Sim.Role.SCOUT
 		b.cam.position = b.cam.position.lerp(b.over_sea(now[0]), 0.15)
+
+
+func _press_hot(tip: String, part := 0.5) -> void:
+	for h: Array in b.hud._hot:
+		if h[3].contains(tip):
+			b.hud.mouse = h[0].position + h[0].size * Vector2(part, 0.5)
+			h[1].call()
+			b.hud._slide = {}
+			return
+
+
+func _point_at(tip: String, part := 0.5) -> void:
+	for h: Array in b.hud._hot:
+		if h[3].contains(tip): b.hud.mouse = h[0].position + h[0].size * Vector2(part, 0.5)
+
+
+## Two targets, a chosen number of Granits and Kh-22s, and everything arrives in the same seconds.
+func _plan() -> void:
+	place(0, 24, 30)
+	place(1, 62, 30)
+	b.sim.fleets[1].stance = 1
+	b.sim.zones.clear()
+	for i in 6:
+		var p := b.sim._add_plane(b.me, "tu22m3")
+		p.x = (12 + i % 2 * 4) * Sim.U; p.y = (23 + i * 2) * Sim.U; p.px = p.x; p.py = p.y
+	know(0)
+	look(59, 30)
+	var foe := b.sim.fleets[1].ships
+	at(1.5, func() -> void: b.aim_at(foe[0]))
+	at(3.5, func() -> void: b.aim_at(foe[1]))
+	at(5.5, func() -> void: _press_hot("A bigger share"))
+	at(6.3, func() -> void: _press_hot("A bigger share"))
+	at(8.0, func() -> void: _press_hot("Drag, or", 0.7))
+	at(9.5, func() -> void: _point_at("Ships hold their fire"))
+	at(12.0, func() -> void: _point_at("Fires as planned"))
+	at(13.0, func() -> void:
+		know(0)
+		_press_hot("Fires as planned"))
+	at(13.5, func() -> void: b.hud.mouse = Vector2(800, 300))
+	follow = func() -> void:
+		if b.sim.tick % 40 == 0: know(0)
+		if t < 13.2: return
+		b.cam.zoom = b.cam.zoom.lerp(Vector2.ONE * 0.42, 0.02)
+		var far := 0.0
+		for m in b.sim.missiles:
+			if m.kind == 0 and m.team == 0: far = maxf(far, m.x / float(Sim.U))
+		look(lerpf(b.cam.position.x / Battle.PX, clampf(far - 6.0, 22, 58), 0.04), 30)
+
+
+## New bombers fly in and wait behind the carrier.
+func _bombers() -> void:
+	place(0, 26, 30)
+	b.sim.zones.clear()
+	b.me.points = 900000
+	look(20, 30)
+	at(1.0, func() -> void: b.buy("tu22m3"))
+	at(4.0, func() -> void: b.speed = 1)
+	at(7.0, func() -> void: b.buy("tu22m3"))
+	at(14.0, func() -> void: b.set_marker(Vector2(34, 22) * Battle.PX))
+	follow = func() -> void: look(b.me.carrier.x / float(Sim.U) - 5.0, b.me.carrier.y / float(Sim.U))
 
 
 func _both_play() -> void:

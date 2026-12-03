@@ -126,6 +126,28 @@ func _ready() -> void:
 	b.look_at_map(b.pos(foe.x, foe.y)); await wait()
 	await click(b.get_canvas_transform() * b.pos(foe.x, foe.y))
 	check(b.target == foe, "a click on an enemy aims the strike")
+	check(b.planning and b.aim.size() == 1, "and opens the plan")
+	var foe2: Sim.Ship = b.sim.fleets[1].ships[2]
+	await click(b.get_canvas_transform() * b.pos(foe2.x, foe2.y)); await wait(0.3)
+	check(b.aim.size() == 2, "a second enemy can be added")
+	await click(hot("A bigger share")); await wait(0.1)
+	check(b.aim[0][1] == 2, "and the shares changed")
+	var n: int = b.hud.salvo.n
+	var rail: Rect2 = Rect2()
+	for h: Array in b.hud._hot:
+		if h[3].contains("Drag, or") and h[0].size.x > 60 and rail.size.x == 0: rail = h[0]
+	press(rail.get_center()); move(rail.get_center() - Vector2(rail.size.x * 0.25, 0)); await wait()
+	press(rail.get_center(), MOUSE_BUTTON_LEFT, false); await wait(0.1)
+	check(b.hud.salvo.n < n and b.hud.salvo.n > 0, "dragging the bar fires fewer (%d, then %d)" % [n, b.hud.salvo.n])
+	await click(hot("Ships fire now")); check(not b.together, "two waves")
+	await click(hot("Ships hold their fire")); check(b.together, "all at once")
+	await key(KEY_ESCAPE); check(not b.planning and not b.hud.menu, "Escape closes the plan")
+	await key(KEY_T); check(b.planning, "T opens it again")
+	await click(hot("Fires as planned")); await wait(0.2)
+	check(b.me.stat.strikes == 1 and not b.planning, "FIRE starts the strike")
+	await click(hot("Calls off")); await wait(0.3)
+	check(not b.hud._waiting(), "and it can be called off")
+	b.me.stat.strikes = 0
 	# A damaged ship.
 	var sick: Sim.Ship = b.me.ships[1]
 	sick.hull.hit(b.sim, 4, 90, true, 1); sick.hull.parts[0].broken = 1000; sick.hull.parts[0].wreck = true

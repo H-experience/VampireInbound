@@ -44,6 +44,11 @@ var paused := false
 var speed := 0
 var reveal := false
 var target: Sim.Ship                      ## What STRIKE points at.
+var planning := false                     ## The strike planner is open.
+var aim: Array = []                       ## Its targets: [ship, share]
+var fire: Dictionary = {}                 ## Missiles per kind of shooter; all of them where nothing is set.
+var together := true
+var escort := true
 var picked: Sim.Ship                      ## Own ship whose details are shown.
 var ship_views := {}
 var jet_looks := {}                       ## id: [direction, bank, how visible, height, what is left of the step from the deck, size on deck, seconds in the air, nose up, degrees left of a full roll, was evading]
@@ -230,8 +235,11 @@ func _process(delta: float) -> void:
 	_screen(delta)
 	if target and (not target.alive or not sim.known(target)):
 		target = null
+	aim = aim.filter(func(a: Array) -> bool: return a[0].alive and sim.known(a[0]))
 	if not target:
-		target = best_target()
+		target = aim[0][0] if aim else best_target()
+	if planning and aim.is_empty() and target:
+		aim = [[target, 1]]
 	if picked and not picked.alive:
 		picked = null
 	# Whoever the admiral looks at works faster.
@@ -445,6 +453,8 @@ func _event(e: Array) -> void:
 			_ship_hit(e[1], e[2], e[3], e[4])
 		"sunk":
 			_ship_sunk(e[1], e[2])
+		"recall":
+			if e[1] == me.id: say("Strike called off.", Color(1, 0.85, 0.5))
 		"hangar":
 			if e[1].team == me.team and not _told.get("hangar", -99.0) > now - 8.0:
 				_told["hangar"] = now
@@ -478,9 +488,11 @@ func _event(e: Array) -> void:
 				hud.ping(_last_alert, Color(1, 0.25, 0.2))
 		"strike":
 			if e[1] == me.id:
-				if e[5] > 0:
+				if e[5] > 0 and e[2] > e[5] and e[3] == e[4]:
+					say("Strike ordered: %d missiles from ships and aircraft, all there in %d seconds." % [e[2], e[4] / Sim.TPS], Color(0.6, 1.0, 0.7))
+				elif e[5] > 0:
 					say("Missiles away! %d from the ships, first hits in %d seconds." % [e[5], e[3] / Sim.TPS], Color(0.6, 1.0, 0.7))
-				if e[2] > e[5]:
+				if e[2] > e[5] and not (e[5] > 0 and e[3] == e[4]):
 					say("Air strike launching: %d missiles, over the target in %d seconds." % [e[2] - e[5], e[4] / Sim.TPS], Color(0.6, 1.0, 0.7))
 				Sfx.play("strike", -4.0, 0.0)
 		"bought":
@@ -1207,6 +1219,14 @@ func _draw_over() -> void:
 			_text(over, p + Vector2(0, v.l * 0.16 + 30), "NEEDS HELP" if s.hull.trouble() > 30 else "DAMAGED", 15, Color(1, 0.55, 0.35, blink) if s.hull.trouble() > 30 else Color(1, 0.8, 0.4, 0.8))
 		if s == picked:
 			over.draw_arc(p, v.l * 0.55, 0, TAU, 48, Color(0.4, 1, 0.6, 0.8), 2.5 * z1)
+	if planning:
+		for a: Array in aim:
+			if a[0] != target or aim.size() > 1:
+				var o: Sim.Ship = a[0]
+				var q := at(o, alpha) if sim.visible(o) or reveal else pos(o.lx, o.ly)
+				var l: float = Data.SHIPS[o.type].size * PX * BIG * 0.62
+				over.draw_arc(q, l, 0, TAU, 40, Color(1, 0.4, 0.3, 0.9), 2.5 * z1)
+				_text(over, q + Vector2(0, l + 30 * maxf(1.0, 0.6 * z1)), "%d missiles" % hud.salvo.get("given", {}).get(o.id, 0), 18, Color(1, 0.8, 0.45))
 	if target:
 		var p := at(target, alpha) if sim.visible(target) or reveal else pos(target.lx, target.ly)
 		var r: float = Data.SHIPS[target.type].size * PX * BIG * 0.58 + 6 * sin(now * 4.0)
@@ -1286,12 +1306,44 @@ func _click(p: Vector2) -> void:
 			bd = q.distance_to(p)
 			best = s
 	if best and best.team != me.team:
-		target = best
+		aim_at(best)
 		Sfx.play("contact", -10.0, 0.0)
 	else:
 		picked = best
 		if best:
+			planning = false
 			Sfx.play("click", -4.0, 0.0)
+
+
+## A click on an enemy: opens the planner with it, or adds it to the targets, or takes it off again.
+func aim_at(s: Sim.Ship) -> void:
+	if not planning:
+		aim = [[s, 1]]
+		plan(true)
+	elif aim.any(func(a: Array) -> bool: return a[0] == s):
+		if aim.size() > 1:
+			aim = aim.filter(func(a: Array) -> bool: return a[0] != s)
+	elif aim.size() < 6:
+		aim.append([s, 1])
+	target = aim[0][0]
+
+
+func plan(on: bool) -> void:
+	planning = on and (target != null or not aim.is_empty())
+	if planning:
+		picked = null
+		if aim.is_empty():
+			aim = [[target, 1]]
+
+
+func fire_plan() -> void:
+	var p := sim.plan_salvo(me, aim, fire, together, escort)
+	if p.n == 0:
+		Sfx.play("deny", -6.0, 0.0)
+		return
+	order({"t": "salvo", "aim": aim.map(func(a: Array) -> Array: return [a[0].id, a[1]]), "fire": fire.duplicate(), "together": together, "escort": escort})
+	planning = false
+	fire.clear()
 
 
 func strike(pct: int) -> void:
@@ -1318,7 +1370,10 @@ func _key(k: int) -> void:
 		KEY_C: order({"t": "stance", "v": 2})
 		KEY_Q: strike(25)
 		KEY_E: strike(50)
-		KEY_R: strike(100)
+		KEY_R:
+			if planning: fire_plan()
+			else: strike(100)
+		KEY_T: plan(not planning)
 		KEY_F: look_at_map(pos(me.carrier.x, me.carrier.y))
 		KEY_H:
 			var worst: Sim.Ship = null
@@ -1326,12 +1381,15 @@ func _key(k: int) -> void:
 				if not o.hull.sound() and (not worst or o.hull.trouble() + o.hull.burning() * 10 > worst.hull.trouble() + worst.hull.burning() * 10): worst = o
 			if worst:
 				picked = worst
+				planning = false
 				look_at_map(pos(worst.x, worst.y))
 		KEY_V:
 			if _last_alert != Vector2.ZERO: look_at_map(_last_alert)
 		KEY_M: cam.zoom = Vector2.ONE * (0.2 if cam.zoom.x > 0.3 else 0.8); look_at_map(SIZE / 2 if cam.zoom.x < 0.3 else get_global_mouse_position())
 		KEY_F11: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
-		KEY_ESCAPE: hud.menu = not hud.menu; paused = hud.menu
+		KEY_ESCAPE:
+			if planning and not hud.menu: planning = false
+			else: hud.menu = not hud.menu; paused = hud.menu
 		_:
 			if k >= KEY_1 and k <= KEY_6:
 				buy(Data.NATIONS[me.nation].shop[k - KEY_1].id)
