@@ -645,7 +645,7 @@ func _deckfire(nation := 0) -> void:
 	place(1, 82, 30)
 	b.hud.visible = false
 	b.sim.zones.clear()
-	var f := b.sim.fleets[nation]
+	var f := b.me
 	var c := f.carrier
 	for o in b.sim.fleets:
 		for q in o.ships:
@@ -653,8 +653,8 @@ func _deckfire(nation := 0) -> void:
 				q.y = 6 * Sim.U
 				q.py = q.y
 			q.asm_n = 0
-	b.sim.order(nation, {"t": "air", "scout": 0, "defend": 0})
-	b.sim.fleets[1 - nation].planes.clear()
+	b.order( {"t": "air", "scout": 0, "defend": 0})
+	b.sim.fleets[1 - b.me.id].planes.clear()
 	b.sim.planes = b.sim.planes.filter(func(p: Sim.Jet) -> bool: return p.fleet == f)
 	c.x = 45 * Sim.U
 	c.y = 30 * Sim.U
