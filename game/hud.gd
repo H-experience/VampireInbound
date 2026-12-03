@@ -891,7 +891,7 @@ func _hint(w: float, y: float) -> void:
 		s = "The strike waits until everything can arrive together. Press R if you cannot wait."
 	elif b.sim.torps.any(func(t: Sim.Torpedo) -> bool: return t.team != me.team and t.seen and not t.target is Sim.Sub):
 		s = "A submarine is close. Helicopters find it, and the more you have, the more of the sea they hear."
-	elif b.now > 45.0 and b.now < 60.0 and not me.subs.is_empty():
+	elif b.now > 45.0 and b.now < 60.0 and me.hunt and not me.subs.is_empty() and not me.subs[0].wound:
 		s = "%s is hunting on its own. Press G if your submarines should guard the fleet." % me.subs[0].name
 	elif b.inbound > 5 and me.alive and me.planes.filter(func(p: Sim.Jet) -> bool: return p.spot >= 0).size() >= 10:
 		s = "Your deck is full, and parked jets burn when the carrier is hit. More DEFEND jets get them into the air."

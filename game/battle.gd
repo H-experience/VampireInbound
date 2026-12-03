@@ -446,7 +446,11 @@ func _event(e: Array) -> void:
 			if e[1].team == me.team or sim.visible(e[1]) or reveal:
 				var from: ShipView = ship_views.get(e[1].id)
 				var to: ShipView = ship_views.get(e[2].id)
-				if from and to:
+				if from and e[2] is Sim.Sub and depths.boats.has(e[2].id):      # A boat that had to come up.
+					var o: Depths.Boat = depths.boats[e[2].id]
+					var q := depths.spot(o, randf_range(-0.4, 0.4)) if e[5] else o.position + Vector2.from_angle(randf() * TAU) * randf_range(60, 130) * Vector2(1, 0.8)
+					_sparks.append(["shell", from.position + from.along(0.3 * signf((o.position - from.position).dot(from.along(0.5)))), q, -e[3] / float(Sim.TPS), e[4] / float(Sim.TPS), null])
+				elif from and to:
 					var near := signf((to.position - from.position).dot(from.along(0.5)))
 					var q := to.position + (to.along(randf_range(-0.35, 0.35)) if e[5] else Vector2.from_angle(randf() * TAU) * randf_range(70, 150) * Vector2(1, 0.8))
 					_sparks.append(["shell", from.position + from.along(0.3 * near), q, -e[3] / float(Sim.TPS), e[4] / float(Sim.TPS), to if e[5] else null])
@@ -916,7 +920,7 @@ func _wanted_height(p: Sim.Jet) -> float:
 	match p.type:
 		"e2c": h = 185.0
 		"ka31": h = 78.0
-		"ka27", "sh60": h = 30.0 if p.dip > sim.tick else 62.0
+		"ka27", "sh60": h = 30.0 if p.dip > sim.tick and p.st == Sim.P.AIR else 62.0
 		"b52g": h = 178.0
 		"tu22m3": h = 160.0
 	if p.limp > 0:
@@ -1028,7 +1032,7 @@ func _draw_jets(team: int) -> void:
 		var l := _jet_size(p, v) * maxf(1.0, 0.42 / cam.zoom.x)
 		Art.draw(ci, _jet_pic(p), q, Art.true_dir(v[0]), l, Color(1, 1, 1, v[2]), v[1] - v[8], v[7])
 		if p.type in HELOS:
-			if p.dip > sim.tick and v[2] > 0.3:      # The sonar hangs in the water.
+			if p.dip > sim.tick and p.st == Sim.P.AIR and v[2] > 0.3:      # The sonar hangs in the water.
 				ci.draw_line(q + Vector2(0, 4), q + Vector2(0, v[3]), Color(0.05, 0.08, 0.09, 0.75 * v[2]), 1.6)
 			rotor(ci, p.type, q, l, v[2])
 		elif sim.tick < maxi(p.hot_until, p.notch_until) and p.st == Sim.P.AIR and not p.aew:     # Burners.

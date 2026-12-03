@@ -102,23 +102,26 @@ static func _step_sub(sim: Sim, s: Sim.Sub) -> void:
 	# Its part of a strike. Everybody can see where the missiles come from.
 	while not s.asm_queue.is_empty() and s.asm_queue[0][0] <= sim.tick and s.hull.works("asm") > 0:
 		var q: Array = s.asm_queue.pop_front()
-		if s.asm_n > 0:
+		if s.asm_n > 0 and sim._launch_asm(s, q[1], q[2], q[3], s.dir):
 			s.asm_n -= 1
 			s.loud_until = sim.tick + 8 * TPS
-			sim._launch_asm(s, q[1], q[2], q[3], s.dir)
 			_heard(sim, s, "missiles")
 
 
 static func _think(sim: Sim, s: Sim.Sub) -> void:
 	var f := s.fleet
 	s.pace = 190
-	if s.wound or (s.torps == 0 and s.asm_n == 0):
+	if s.torps == 0 and s.asm_n == 0:
+		s.empty = true
+	elif s.torps == s.tubes and s.asm_n >= s.asm_max / 4:
+		s.empty = false
+	if s.wound or s.empty:
 		s.gx = f.hx
 		s.gy = clampi(f.hy + (s.id % 5 - 2) * 4 * U, 3 * U, Sim.H - 3 * U)
 		return
 	if sim.tick < s.away_until:
 		return
-	var foe := _prey(sim, s)
+	var foe := _prey(sim, s, false)
 	var c := f.carrier
 	if not f.hunt and c.alive:
 		var post: Array = POSTS[f.subs.find(s) % POSTS.size()]
@@ -133,10 +136,10 @@ static func _think(sim: Sim, s: Sim.Sub) -> void:
 		s.search = sim.tick + 90 * TPS
 		s.gx = clampi(Sim.W / 2 + (6 + sim.rnd(34)) * U * f.face, 3 * U, Sim.W - 3 * U)
 		s.gy = (6 + sim.rnd(48)) * U
-	if not foe or s.torps == 0 or sim.tick < s.fire_at or s.hull.works("tubes") == 0:
+	if s.torps == 0 or sim.tick < s.fire_at or s.hull.works("tubes") == 0:
 		return
-	var reach := int(sim._weapon[s.torp].range) * 85 / 100
-	if IMath.dist(foe.lx - s.x, foe.ly - s.y) > reach or sim.tick - foe.seen > 12 * TPS:
+	foe = _prey(sim, s, true)
+	if not foe:
 		return
 	var n := 1 if foe is Sim.Sub else mini(s.torps, 2)
 	for i in n:
@@ -155,14 +158,16 @@ static func _think(sim: Sim, s: Sim.Sub) -> void:
 
 
 ## What it goes for: the carrier if anybody knows where it is. On guard only what comes close.
-static func _prey(sim: Sim, s: Sim.Sub) -> Sim.Ship:
+## now: only what it can fire at from here.
+static func _prey(sim: Sim, s: Sim.Sub, now: bool) -> Sim.Ship:
+	var reach := int(sim._weapon[s.torp].range) * 85 / 100
 	var best: Sim.Ship = null
 	var bd := 1 << 40
 	for o in sim.ships:
 		if o.team == s.team or not sim.known(o):
 			continue
 		var d := IMath.dist(o.lx - s.x, o.ly - s.y)
-		if not s.fleet.hunt and d > 12 * U:
+		if not s.fleet.hunt and d > 12 * U or now and (d > reach or sim.tick - o.seen > 12 * TPS):
 			continue
 		if o.slot < 0:
 			d -= 25 * U
@@ -173,7 +178,7 @@ static func _prey(sim: Sim, s: Sim.Sub) -> Sim.Ship:
 		if o.team == s.team or not o.alive or sim.tick - o.seen > 5 * TPS:
 			continue
 		var d := IMath.dist(o.lx - s.x, o.ly - s.y)
-		if d < 8 * U and d - 25 * U < bd:
+		if d < (mini(reach, 8 * U) if now else 8 * U) and d - 25 * U < bd:
 			bd = d - 25 * U
 			best = o
 	return best

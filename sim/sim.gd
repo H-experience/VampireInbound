@@ -72,6 +72,7 @@ class Sub extends Ship:
 	var tubes := 0              ## and how many fit.
 	var load := 0
 	var skin := 0
+	var empty := false          ## Going home for torpedoes and missiles.
 	var up := false             ## At the surface: less water comes in, but everybody sees it and guns reach it.
 	var fire_at := 0
 	var away_until := 0         ## Getting away after firing.
@@ -741,7 +742,7 @@ func _next_aim(aim: Array, given: Dictionary, s: Ship, near: Ship) -> Ship:
 ## A strike as the admiral wants it. aim: [[ship, share], ...], fire: missiles per key of shooters(), everything where it is missing.
 func plan_salvo(f: Fleet, aim: Array, fire: Dictionary, together: bool, escort: bool) -> Dictionary:
 	var out := {"n": 0, "eta": 0, "first": 0, "ships_n": 0, "ships": [], "planes": [], "escorts": [], "given": {}}
-	aim = aim.filter(func(a: Array) -> bool: return known(a[0]))
+	aim = aim.filter(func(a: Array) -> bool: return known(a[0]) and not a[0] is Sub)
 	if not f.alive or aim.is_empty():
 		return out
 	var late := 0
@@ -923,11 +924,11 @@ func _fan() -> int:
 	return rnd(150) - 75
 
 
-func _launch_asm(from, weapon: String, t: Ship, fan: int, dir: int) -> void:
+func _launch_asm(from, weapon: String, t: Ship, fan: int, dir: int) -> bool:
 	if not t.alive or tick - t.seen > CONTACT * 2:
 		t = _other_target(from.team, t)
 		if not t:
-			return
+			return false
 	var w: Dictionary = _weapon[weapon]
 	var m := _missile(weapon, from.team, from.x, from.y, dir, w)
 	m.kind = 0
@@ -945,6 +946,7 @@ func _launch_asm(from, weapon: String, t: Ship, fan: int, dir: int) -> void:
 		_dropped(m, from, w)
 	from.fleet.stat.asm += 1
 	events.append(["asm", m, from])
+	return true
 
 
 func _other_target(team: int, t: Ship) -> Ship:
@@ -2141,7 +2143,11 @@ func _second() -> void:
 		else:
 			z.t = maxi(0, z.t - 1)
 	for f in fleets:
-		if not f.alive:
+		if not f.alive:      # Its other ships still burn and flood.
+			for s: Ship in f.ships.duplicate():
+				_damage(s)
+			for s: Sub in f.subs:
+				Deep._care(self, s, false)
 			continue
 		var gain := int(Data.INCOME * 1000)
 		for z: Dictionary in zones:
@@ -2188,15 +2194,17 @@ func fingerprint() -> int:
 	for s in ships:
 		h = hash([h, s.id, s.x, s.y, s.dir, s.hull.print_(), s.asm_n])
 	for s: Sub in subs:
-		h = hash([h, s.id, s.x, s.y, s.dir, s.torps, s.asm_n, s.wound, s.up, s.hull.print_()])
+		h = hash([h, s.id, s.x, s.y, s.dir, s.torps, s.asm_n, s.wound, s.up, s.empty, s.load, s.reload, s.gx, s.gy, s.seen, s.hull.print_()])
 	for t in torps:
-		h = hash([h, t.id, t.x, t.y])
+		h = hash([h, t.id, t.x, t.y, t.dir])
+	for d: Array in drops:
+		h = hash([h, d[0], d[2], d[3]])
 	for p in planes:
-		h = hash([h, p.id, p.x, p.y, p.st, p.asm_n])
+		h = hash([h, p.id, p.x, p.y, p.st, p.asm_n, p.dip])
 	for m in missiles:
 		h = hash([h, m.id, m.x, m.y, m.dir])
 	for f in fleets:
-		h = hash([h, f.points])
+		h = hash([h, f.points, f.hunt])
 	return hash([h, _rng])
 
 

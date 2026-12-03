@@ -148,7 +148,7 @@ func _think() -> void:
 func _repairs() -> void:
 	var worst: Sim.Ship = null
 	var need := 0
-	for s in f.ships:
+	for s: Sim.Ship in f.ships + f.subs:
 		var bad := s.hull.trouble() + s.hull.burning() * 12 + (20 if s.slot < 0 else 0)
 		if not s.hull.sound() and bad > need:
 			need = bad

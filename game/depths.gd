@@ -198,12 +198,12 @@ func event(e: Array) -> void:
 			var p := b.pos(s.x, s.y)
 			if e[1] == b.me.team:
 				var who: String = Data.PLANES[e[3]].name if Data.PLANES.has(e[3]) else e[3]
-				b.say("Missiles out of the sea! There is an %s submarine." % Data.label(s.type).trim_suffix(" class") if e[3] == "missiles" and s.type == "oscar" else ("Submarine! It has just fired." if e[3] == "missiles" else "Submarine! %s hears it." % who), Color(1.0, 0.8, 0.4))
+				b.say("Missiles out of the sea! There is an %s submarine." % Data.label(s.type).trim_suffix(" class") if e[3] == "missiles" and s.type == "oscar" else ("Submarine! It has just fired." if e[3] == "missiles" else ("Submarine at the surface! The radar sees it." if e[3] == "radar" else "Submarine! %s hears it." % who)), Color(1.0, 0.8, 0.4))
 				Sfx.play("ping", -6.0, 0.0)
 				b.hud.ping(p, HELO)
 				b._last_alert = p
 			elif s.team == b.me.team:
-				_say("heard%d" % s.id, 20.0, "%s gave itself away by firing." % s.name if e[3] == "missiles" else "They have heard %s." % s.name, Color(1, 0.65, 0.45))
+				_say("heard%d" % s.id, 20.0, "%s gave itself away by firing." % s.name if e[3] == "missiles" else ("They see %s at the surface." if e[3] == "radar" else "They have heard %s.") % s.name, Color(1, 0.65, 0.45))
 		"torps":
 			var s: Sim.Sub = e[1]
 			if sees(s):
