@@ -52,6 +52,10 @@ var msl_looks := {}                       ## id: [height it was let go at (below
 var clouds: ColorRect
 var wrecks: Wrecks                        ## Aircraft on their way down.
 var _chutes: Array = []                   ## [place, height, age]
+var _care := -1
+var _look := 0.0
+var _told := {}
+var rafts: Array = []                     ## [place, drift, age]
 var mood := 0.0                           ## How hot the music is.
 var _fight := 0.0
 var banner := ""
@@ -83,7 +87,6 @@ var _flash := 0.0
 var _danger := 0.0
 var _kick := Vector2.ZERO
 var _drag := false
-var _numbers: Array = []
 var _tags: Array = []                     ## [place, text, colour, age]
 var _sparks: Array = []                   ## Flares and chaff: [kind, place, speed, age, life, size]
 var _last_alert := Vector2.ZERO
@@ -231,10 +234,13 @@ func _process(delta: float) -> void:
 		target = best_target()
 	if picked and not picked.alive:
 		picked = null
+	# Whoever the admiral looks at works faster.
+	var care := picked.id if picked and picked.team == me.team else -1
+	if care != _care:
+		_care = care
+		order({"t": "care", "ship": care})
+	_reports(delta)
 	banner_t -= delta
-	for n: Array in _numbers:
-		n[3] += game
-	_numbers = _numbers.filter(func(n: Array) -> bool: return n[3] < 1.3)
 	for n: Array in _tags:
 		n[3] += game
 	_tags = _tags.filter(func(n: Array) -> bool: return n[3] < 1.5)
@@ -387,8 +393,8 @@ func _event(e: Array) -> void:
 		"burning":
 			var j: Sim.Jet = e[1]
 			if j.team == me.team or sim.visible(j) or reveal:
-				explode(over_sea(j), 0.8, false)
-				_tags.append([over_sea(j) - Vector2(0, 40), "EMERGENCY, RTB", Color(1.0, 0.6, 0.3), 0.0])
+				explode(over_sea(j), 0.8 if j.raid else 0.4, false)
+				_tags.append([over_sea(j) - Vector2(0, 40), ["", "ENGINE OUT, RTB", "LOSING FUEL, RTB", "EMERGENCY, RTB", "CONTROLS HIT, RTB"][j.wound], Color(1.0, 0.6, 0.3), 0.0])
 				sound("pop", over_sea(j), -4.0)
 		"stopped":
 			var m: Sim.Missile = e[1]
@@ -436,9 +442,17 @@ func _event(e: Array) -> void:
 			if e[1].kind == 0 and _can_see(e[1]):
 				foam.add(pos(e[1].x, e[1].y), 80, 1.0, Puffs.RING, Color(0.9, 0.95, 1, 0.8))
 		"hit":
-			_ship_hit(e[1], e[2], e[3])
+			_ship_hit(e[1], e[2], e[3], e[4])
 		"sunk":
-			_ship_sunk(e[1])
+			_ship_sunk(e[1], e[2])
+		"hangar":
+			if e[1].team == me.team and not _told.get("hangar", -99.0) > now - 8.0:
+				_told["hangar"] = now
+				say("Fire in the hangar! Aircraft are burning.", Color(1, 0.5, 0.35))
+		"spares":
+			if e[1].team == me.team:
+				say("New parts for %s." % e[1].name, Color(0.65, 0.85, 1.0))
+				Sfx.play("buy", -8.0, 0.0)
 		"down":
 			_jet_down(e[1])
 		"launched":
@@ -486,21 +500,23 @@ func _event(e: Array) -> void:
 			hud.over = 0.0
 
 
-func _ship_hit(s: Sim.Ship, dmg: int, weapon: String) -> void:
+func _ship_hit(s: Sim.Ship, cell: int, from: int, weapon: String) -> void:
 	var v: ShipView = ship_views.get(s.id)
 	if not v:
 		return
 	var see: bool = s.team == me.team or sim.visible(s)
-	var p := v.position + v.along(randf_range(-0.38, 0.38), randf_range(-0.03, 0.03))
-	var size: float = 0.85 if dmg < 110 else (1.15 if weapon == "harpoon" else 1.45)
-	v.hit(Vector2.from_angle(randf() * TAU), size * 0.4)
-	_numbers.append([p, dmg, Color(1, 0.45, 0.35) if s.team == me.team else Color(1, 0.9, 0.45), 0.0])
+	var p := v.position + v.section(cell, from * 0.05)
+	var size: float = {"harpoon": 0.9, "moskit": 1.05, "granit": 1.5}.get(weapon, 1.2)
+	v.hit(v.spot(0, -from).normalized() if from else Vector2.DOWN, size * 0.4)
 	if not see:
 		light.add(p, 320, 0.5, Puffs.GLOW, Color(1, 0.6, 0.3, 0.6))  # A glow on the horizon: something was hit.
 		return
 	explode(p, size, true)
-	for i in 5:  # Water thrown up beside the hull.
-		smoke.add(p + Vector2(randf_range(-50, 50), randf_range(-70, 10)), randf_range(50, 100), randf_range(0.8, 1.5), Puffs.SMOKE, Color(0.85, 0.94, 0.96, 0.8))
+	var out := v.spot(0, from).normalized() if from else Vector2.ZERO
+	for i in 7 if from else 3:  # Water thrown up beside the hull.
+		smoke.add(p + out * randf_range(10, 50) + Vector2(randf_range(-40, 40), randf_range(-60, 10)), randf_range(50, 100), randf_range(0.8, 1.5), Puffs.SMOKE, Color(0.85, 0.94, 0.96, 0.8))
+	for i in 6:                 # Pieces of it.
+		_sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(60, 190) + out * 70 - Vector2(0, 60), 0.0, randf_range(0.5, 1.1), 1.0])
 	_flash = minf(0.1, _flash + 0.035 * size * clampf(cam.zoom.x, 0.2, 1.0))
 	_kick += Vector2.from_angle(randf() * TAU) * 2.5 * size
 	sound("hit", p, -2.0)
@@ -508,18 +524,55 @@ func _ship_hit(s: Sim.Ship, dmg: int, weapon: String) -> void:
 		_last_alert = p
 
 
-func _ship_sunk(s: Sim.Ship) -> void:
+const SHORT := {"radar": "RADAR", "power": "POWER", "engine": "ENGINES", "sam0": "AIR DEFENCE", "sam1": "AIR DEFENCE", "asm": "LAUNCHERS", "gun": "GUN", "ciws": "CLOSE-IN GUNS", "control": "DAMAGE CONTROL", "cats": "CATAPULTS", "wires": "WIRES", "rudder": "STEERING"}
+
+
+## Looks over the own ships: says what fails and what runs again.
+func _reports(delta: float) -> void:
+	_look -= delta
+	if _look > 0.0:
+		return
+	_look = 0.5
+	for s in me.ships:
+		var v: ShipView = ship_views.get(s.id)
+		if not v or not s.alive:
+			continue
+		var n := 0
+		for k: String in SHORT:
+			var out := s.hull.works(k) == 0
+			if out == v.down.get(k, false):
+				continue
+			v.down[k] = out
+			n += 1
+			if n <= 3 and _tags.size() < 14 and cam.zoom.x > 0.3:
+				_tags.append([v.position - Vector2(0, v.l * 0.12 + n * 24.0), SHORT[k] + (" OUT" if out else " BACK"), Color(1.0, 0.6, 0.35) if out else Color(0.5, 1.0, 0.65), -0.12 * n])
+			if s.slot < 0 and k == "cats":
+				say("The flight deck is damaged, nothing can take off." if out else "The flight deck works again.", Color(1, 0.6, 0.4) if out else Color(0.6, 1, 0.7))
+		var why := s.hull.reason if s.hull.hopeless > 4 else ""
+		if why and _told.get(s.id, "") != why:
+			_told[s.id] = why
+			say("%s: the crew may abandon ship, %s." % [s.name, why], Color(1, 0.5, 0.35))
+			hud.ping(v.position, Color(1, 0.4, 0.3))
+
+
+func _ship_sunk(s: Sim.Ship, how: int) -> void:
 	var v: ShipView = ship_views.get(s.id)
 	if v:
 		v.shown = 1.0
 		v.visible = true
 		v.modulate.a = 1.0
-		v.sink()
+		v.sink(how)
 	var p := pos(s.x, s.y)
 	var mine := s.team == me.team
-	say("%s %s" % [s.name, "has been sunk." if mine else "is going down!"], Color(1, 0.45, 0.35) if mine else Color(0.6, 1, 0.65))
-	explode(p, 2.6 if s.slot < 0 else 1.9, true)
-	_flash = maxf(_flash, 0.17)
+	var what: String = ["", "The crew of %s abandons ship.", "%s is sinking.", "%s rolls over.", "The magazine of %s explodes!"][how]
+	if mine and how == Hull.Fate.ABANDONED and s.hull.reason:
+		what = what.trim_suffix(".") + ", " + s.hull.reason + "."
+	say(what % s.name, Color(1, 0.45, 0.35) if mine else Color(0.6, 1, 0.65))
+	if how == Hull.Fate.EXPLODED:
+		explode(p, 2.6 if s.slot < 0 else 1.9, true)
+		_flash = maxf(_flash, 0.17)
+	else:
+		explode(p + (v.section(randi() % s.hull.n) if v else Vector2.ZERO), 1.1, true)
 	sound("sunk", p, 0.0)
 	Sfx.play("radio", -9.0)
 	hud.ping(p, Color(1, 1, 1))
@@ -546,6 +599,11 @@ func _fall(delta: float) -> void:
 	if delta <= 0.0:
 		return
 	wrecks.step(delta)
+	for q: Array in rafts:
+		q[2] += delta
+		q[0] += q[1] * delta
+		q[1] *= exp(-0.12 * delta)
+	rafts = rafts.filter(func(q: Array) -> bool: return q[2] < 70.0)
 	for c: Array in _chutes:
 		c[2] += delta
 		c[1] -= 15.0 * delta
@@ -738,7 +796,13 @@ func _trails() -> void:
 			continue
 		var p := pos(j.px, j.py) - Vector2(0, v[3])
 		var back: Vector2 = Vector2.from_angle(v[0]) * JET[j.type] * 0.45
-		if j.limp > 0:
+		if j.wound == Sim.W_.FUEL:
+			smoke.add(p - back, randf_range(14, 20), 2.6, Puffs.SMOKE, Color(0.9, 0.95, 0.97, 0.55), Vector2(1.8, 0.8), v[0])
+		elif j.wound == Sim.W_.ENGINE:
+			smoke.add(p - back + back.orthogonal() * 0.12, randf_range(16, 30), 2.2, Puffs.SMOKE, Color(0.25, 0.25, 0.25, 0.6))
+		elif j.wound == Sim.W_.CONTROLS:
+			if randf() < 0.4: smoke.add(p - back, randf_range(12, 20), 1.2, Puffs.SMOKE, Color(0.4, 0.4, 0.4, 0.4))
+		elif j.wound == Sim.W_.FIRE:
 			smoke.add(p - back * 0.5, randf_range(34, 60), randf_range(2.5, 4.0), Puffs.SMOKE, Color(0.1, 0.095, 0.09, 0.8))
 			smoke.add(p - back * 0.3, randf_range(20, 34), 0.35, Puffs.FIRE, Color.WHITE)
 			light.add(p - back * 0.3, 70, 0.1, Puffs.GLOW, Color(1, 0.5, 0.2, 0.4))
@@ -756,15 +820,23 @@ func _trails() -> void:
 			foam.add(p + v.spot(-0.5 * v.l / v.m1, 0) + Vector2(randf_range(-5, 5), randf_range(-5, 5)), v.l * 0.2, 6.5, Puffs.SMOKE, Color(0.74, 0.88, 0.91, 0.42))
 			for side: float in [-1.0, 1.0]:
 				foam.add(p + v.spot(0.38 * v.l / v.m1, side * 0.05 * v.l / v.m1), 34, 2.6, Puffs.SMOKE, Color(0.88, 0.95, 0.97, 0.5))
-		var hurt := 1.0 - float(s.hp) / s.max_hp
-		if hurt > 0.2 and randf() < hurt * 0.75:
-			# The same places keep burning.
-			var k := (s.id * 7 + randi() % int(1 + hurt * 4.0)) % 7 / 7.0 - 0.45
-			var o := p + v.along(k)
-			smoke.add(o + Vector2(randf_range(0, 10), randf_range(-22, -4)), randf_range(50, 110) * (0.7 + hurt), randf_range(2.5, 5.0), Puffs.SMOKE, Color(0.1, 0.1, 0.1, 0.65))
-			if hurt > 0.4:
-				smoke.add(o, randf_range(22, 44) * (0.6 + hurt), 0.6, Puffs.FIRE, Color.WHITE)
-				light.add(o, 90, 0.4, Puffs.GLOW, Color(1, 0.45, 0.15, 0.35))
+		var h := s.hull
+		for i in h.n:
+			var f := h.fire[i] / 1000.0
+			if f > 0.0 and randf() < 0.1 + f * 0.55:
+				var o := p + v.section(i, randf_range(-0.03, 0.03))
+				smoke.add(o + Vector2(randf_range(0, 10), randf_range(-24, -4)), randf_range(40, 80) * (0.6 + f), randf_range(2.2, 5.0), Puffs.SMOKE, Color(0.1, 0.1, 0.1, 0.35 + 0.35 * f))
+				if f > 0.12:
+					smoke.add(o, randf_range(18, 36) * (0.6 + f), 0.6, Puffs.FIRE, Color.WHITE)
+					if randf() < 0.5: light.add(o, 60 + 50 * f, 0.4, Puffs.GLOW, Color(1, 0.45, 0.15, 0.3))
+			elif h.burnt[i] > 250 and randf() < 0.04:           # Still smouldering.
+				smoke.add(p + v.section(i), randf_range(34, 60), 3.0, Puffs.SMOKE, Color(0.2, 0.2, 0.2, 0.3))
+			# What the pumps throw overboard.
+			if h.water[i] > 2500 and (_fx_tick + i * 7) % 5 == 0 and h.works("power") > 0:
+				var side := -1.0 if h.side[i] > 0 else 1.0
+				foam.add(p + v.spot((0.46 - 0.92 * (i + 0.5) / h.n) * v.l / v.m1, side * 0.075 * v.l / v.m1), 20, 1.1, Puffs.SMOKE, Color(0.92, 0.98, 1.0, 0.7))
+		if h.flooded() > 20 and _fx_tick % 12 == s.id % 12:     # Oil.
+			foam.add(p + Vector2(randf_range(-30, 30), randf_range(-12, 12)), randf_range(70, 120), 9.0, Puffs.SMOKE, Color(0.02, 0.03, 0.04, 0.3))
 
 
 ## How high an aircraft wants to be, in pixels.
@@ -830,6 +902,8 @@ func _attitude(p: Sim.Jet, v: Array, rot: float, climb: float, delta: float) -> 
 		v[8] = 360.0 * (signf(lean) if absf(lean) > 1.0 else (1.0 if p.id % 2 else -1.0))
 	v[9] = evading
 	var most := 74.0 if nimble and evading else 50.0
+	if p.wound == Sim.W_.CONTROLS:      # Hard to keep level.
+		lean += 34.0 * sin(now * 2.3 + p.id) + 14.0 * sin(now * 5.1)
 	v[1] = lerpf(v[1], clampf(lean, -most, most), 1.0 - exp(-7.5 * delta))
 	v[8] = move_toward(v[8], 0.0, delta * (140.0 + 340.0 * sin(PI * clampf(absf(v[8]) / 360.0, 0.0, 1.0))))
 	var ahead := maxf(60.0, p.speed * K * Sim.TPS)
@@ -1046,6 +1120,12 @@ func _draw_air() -> void:
 			air.draw_circle(q + Vector2(0, 11), 1.8, Color(0.2, 0.22, 0.2))
 			for i in 4:
 				air.draw_primitive(PackedVector2Array([q - Vector2(0, k * 0.4), q + Vector2.from_angle(PI + i * PI / 4) * k * 1.25, q + Vector2.from_angle(PI + (i + 1) * PI / 4) * k * 1.25]), PackedColorArray([Color(1, 0.55, 0.2) if i % 2 else Color.WHITE]), PackedVector2Array())
+	for q: Array in rafts:
+		var a: float = clampf((70.0 - q[2]) / 10.0, 0.0, 1.0) * minf(1.0, q[2])
+		var at_: Vector2 = q[0] + Vector2(0, sin(q[2] * 2.0 + q[0].x) * 1.5)
+		air.draw_circle(at_ + Vector2(1, 2), 5.5, Color(0, 0.05, 0.08, 0.4 * a))
+		air.draw_circle(at_, 5.0, Color(1.0, 0.45, 0.1, a))
+		air.draw_circle(at_ - Vector2(0, 1), 2.6, Color(1.0, 0.72, 0.35, a))
 	if _tp:
 		RenderingServer.canvas_item_add_triangle_array(air.get_canvas_item(), PackedInt32Array(range(_tp.size())), _tp, _tc)
 
@@ -1122,15 +1202,9 @@ func _draw_over() -> void:
 				over.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r * 1.3), p + Vector2(r * 1.3, 0), p + Vector2(0, r * 1.3), p + Vector2(-r * 1.3, 0)]), Color(c, 0.9))
 			if s.slot < 0:
 				over.draw_line(p - Vector2(r * .6, 0), p + Vector2(r * .6, 0), Color.WHITE, 3 * z1)
-		var full := float(s.hp) / s.max_hp
-		if full < 0.999 or s == picked or s == target:
-			var w := clampf(v.l * 0.5, 60, 130) * maxf(1.0, 0.5 * z1)
-			var o := p + Vector2(-w / 2, v.l * 0.16 + 26)
-			over.draw_rect(Rect2(o - Vector2(2, 2), Vector2(w + 4, 11)), Color(0, 0.03, 0.05, 0.75))
-			over.draw_rect(Rect2(o, Vector2(w * v.bar, 7)), Color(1, 0.95, 0.8))
-			over.draw_rect(Rect2(o, Vector2(w * full, 7)), Color(0.3, 0.9, 0.45) if full > 0.6 else (Color(1, 0.8, 0.25) if full > 0.3 else Color(1, 0.3, 0.2)))
-			if not mine:
-				over.draw_rect(Rect2(o - Vector2(2, 2), Vector2(w + 4, 11)), Color(1, 0.3, 0.2, 0.8), false, 1.5)
+		if mine and not s.hull.sound() and s != picked:
+			var blink := 0.55 + 0.45 * sin(now * 6.0)
+			_text(over, p + Vector2(0, v.l * 0.16 + 30), "NEEDS HELP" if s.hull.trouble() > 30 else "DAMAGED", 15, Color(1, 0.55, 0.35, blink) if s.hull.trouble() > 30 else Color(1, 0.8, 0.4, 0.8))
 		if s == picked:
 			over.draw_arc(p, v.l * 0.55, 0, TAU, 48, Color(0.4, 1, 0.6, 0.8), 2.5 * z1)
 	if target:
@@ -1141,9 +1215,6 @@ func _draw_over() -> void:
 		_text(over, p - Vector2(0, r + 24 * maxf(1.0, 0.6 * z1)), target.name, 19, Color(1, 0.62, 0.5))
 	for n: Array in _tags:
 		_text(over, n[0] - Vector2(0, 26 * n[3]), n[1], 15, Color(n[2], minf(1.0, (1.5 - n[3]) * 2.0)))
-	for n: Array in _numbers:
-		var t: float = n[3]
-		_text(over, n[0] - Vector2(0, 40 + 60 * (1.0 - pow(1.0 - minf(t, 1.0), 3.0))), "-%d" % n[1], 30 - 6 * t, Color(n[2], 1.0 - maxf(0.0, t - 0.7) / 0.6))
 
 
 # ---------------------------------------------------------------- the player
@@ -1249,6 +1320,13 @@ func _key(k: int) -> void:
 		KEY_E: strike(50)
 		KEY_R: strike(100)
 		KEY_F: look_at_map(pos(me.carrier.x, me.carrier.y))
+		KEY_H:
+			var worst: Sim.Ship = null
+			for o in me.ships:
+				if not o.hull.sound() and (not worst or o.hull.trouble() + o.hull.burning() * 10 > worst.hull.trouble() + worst.hull.burning() * 10): worst = o
+			if worst:
+				picked = worst
+				look_at_map(pos(worst.x, worst.y))
 		KEY_V:
 			if _last_alert != Vector2.ZERO: look_at_map(_last_alert)
 		KEY_M: cam.zoom = Vector2.ONE * (0.2 if cam.zoom.x > 0.3 else 0.8); look_at_map(SIZE / 2 if cam.zoom.x < 0.3 else get_global_mouse_position())

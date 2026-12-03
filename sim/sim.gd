@@ -19,6 +19,7 @@ const SLOTS := [[6, 0], [4, -4], [4, 4], [0, -6], [0, 6], [9, -4], [9, 4], [-5, 
 
 enum Stance { HUNT, FIGHT, BACK }
 enum Role { SCOUT, DEFEND, STRIKE, AEW }
+enum W_ { NONE, ENGINE, FUEL, FIRE, CONTROLS }
 enum P { READY, QUEUED, CAT, AIR, HOME, TRAP, REARM, GONE }   ## What an aircraft is doing.
 
 class Ship:
@@ -33,8 +34,8 @@ class Ship:
 	var py: int
 	var dir: int
 	var speed := 0
-	var hp: int
-	var max_hp: int
+	var hull: Hull
+	var by: Fleet               ## Who hit it last.
 	var slot := -1              ## Place in the formation, -1 for the carrier.
 	var asm := ""
 	var asm_n := 0
@@ -49,7 +50,6 @@ class Ship:
 	var seen := -99999          ## Last tick the enemy saw it, and where.
 	var lx := 0
 	var ly := 0
-	var hurt := -99999
 	var reload := 0
 	var gun_at := 0
 	var alive := true
@@ -89,7 +89,8 @@ class Jet:
 	var notch_dir := 0
 	var notch_side := 0
 	var notch_d := 0
-	var limp := 0               ## Burning: the tick it goes down.
+	var wound := W_.NONE        ## What is broken on it. It goes home with that.
+	var limp := 0               ## The tick it goes down because of that, if at all.
 	var seen := -99999
 	var engaged := 0            ## Interceptors on their way to it.
 	var dodge := 0
@@ -156,6 +157,8 @@ class Fleet:
 	var deck_free := 0          ## Next tick the catapults are free.
 	var trap_free := 0
 	var arrivals := 0
+	var care := -1              ## The ship the admiral looks after, and the section everybody is sent to.
+	var care_cell := -1
 	var alive := true
 	var stat := {"asm": 0, "hits": 0, "ships": 0, "planes": 0, "stopped": 0, "strikes": 0}
 
@@ -262,6 +265,16 @@ func _run_orders() -> void:
 					f.repeat[o.item] = true
 				else:
 					f.repeat.erase(o.item)
+			"care":
+				f.care = o.ship
+				f.care_cell = o.get("cell", -1)
+			"spares":
+				var s := ship_by_id(o.ship)
+				if s and s.fleet == f and s.hull.wrecks() > 0 and f.points >= spares_cost(s) * 1000:
+					f.points -= spares_cost(s) * 1000
+					for p in s.hull.parts:
+						p.wreck = false
+					events.append(["spares", s])
 			"strike":
 				var t := ship_by_id(o.target)
 				if t:
@@ -274,6 +287,11 @@ func ship_by_id(id: int) -> Ship:
 		if s.id == id:
 			return s
 	return null
+
+
+## Points for new parts, flown out to a ship at sea.
+func spares_cost(s: Ship) -> int:
+	return Data.worth(s.type) * Data.SPARES / 100
 
 
 func shop_item(f: Fleet, id: String) -> Dictionary:
@@ -344,8 +362,7 @@ func _add_ship(f: Fleet, type: String, x: int, y: int, slot: int) -> Ship:
 	s.team = f.team
 	s.x = x; s.y = y; s.px = x; s.py = y
 	s.dir = 0 if f.face == 1 else 512
-	s.hp = d.hp
-	s.max_hp = d.hp
+	s.hull = Hull.new(d)
 	s.slot = slot
 	if d.asm:
 		s.asm = d.asm[0]
@@ -461,7 +478,7 @@ func plan_strike(f: Fleet, t: Ship, pct: int) -> Dictionary:
 		return out
 	var eta := 0
 	for s in f.ships:
-		if s.asm_n <= 0 or not s.asm_queue.is_empty():
+		if s.asm_n <= 0 or not s.asm_queue.is_empty() or s.hull.works("asm") == 0:
 			continue
 		var w: Dictionary = _weapon[s.asm]
 		var d := IMath.dist(t.lx - s.x, t.ly - s.y)
@@ -677,11 +694,13 @@ func sensors(team: int) -> PackedInt64Array:
 
 
 func radar_on(s: Ship) -> bool:
-	return s.fleet.stance != Stance.HUNT or tick < s.fleet.alert_until
+	return s.hull.works("radar") > 0 and (s.fleet.stance != Stance.HUNT or tick < s.fleet.alert_until)
 
 
 ## How visible a ship is, in percent.
 func signature(s: Ship) -> int:
+	if s.hull.burning() > 1:        # The smoke can be seen from far away.
+		return 180
 	if tick < s.loud_until:
 		return 180
 	return 120 if radar_on(s) else 50
@@ -756,10 +775,15 @@ func _step_ship(s: Ship) -> void:
 		# Escorts that are far from the carrier hurry up.
 		if s.slot >= 0 and IMath.dist(s.x - f.carrier.x, s.y - f.carrier.y) > 13 * U:
 			want = want * 5 / 2
-		if s.hp * 3 < s.max_hp:
+		want = want * s.hull.works("engine") / 100
+		if s.hull.flooded() > 40:
 			want = want * 2 / 3
 		var a := IMath.angle(dx, dy)
-		s.dir = IMath.turn(s.dir, a, 3)
+		if s.hull.works("rudder") > 0:
+			s.dir = IMath.turn(s.dir, a, 3)
+		else:                   # Circles until the steering gear is repaired.
+			s.dir = (s.dir + int(tick % 3 == 0)) & 1023
+			want = want / 2
 		var off := absi(((a - s.dir + 512) & 1023) - 512)
 		if off > 128:
 			want = want / 3
@@ -767,18 +791,23 @@ func _step_ship(s: Ship) -> void:
 	s.x += IMath.COS[s.dir] * s.speed / IMath.ONE
 	s.y += IMath.SIN[s.dir] * s.speed / IMath.ONE
 	# Anti-ship missiles waiting for their moment.
-	while not s.asm_queue.is_empty() and s.asm_queue[0][0] <= tick:
+	while not s.asm_queue.is_empty() and s.asm_queue[0][0] <= tick and s.hull.works("asm") > 0:
 		var q: Array = s.asm_queue.pop_front()
 		if s.asm_n > 0:
 			s.asm_n -= 1
 			s.loud_until = tick + 8 * TPS
 			_launch_asm(s, q[1], q[2], q[3], s.dir)
-	for g: Array in s.sams:
+	for k in s.sams.size():
+		var g: Array = s.sams[k]
 		if g[1] > 0 and tick >= g[4]:
+			var runs := s.hull.works("sam0" if k == 0 else "sam1")
+			if runs == 0:
+				g[4] = tick + 10
+				continue
 			var t = _pick_threat(s, _weapon[g[0]].range)
 			if t:
 				g[1] -= 1
-				g[4] = tick + g[3]
+				g[4] = tick + g[3] * 100 / runs * (1 if s.hull.works("radar") > 0 else 3)
 				_launch_interceptor(s, g[0], t)
 			else:
 				g[4] = tick + 4
@@ -830,16 +859,16 @@ func _ciws(s: Ship) -> void:
 			if d < bd:
 				bd = d
 				best = m
-	if best:
+	if best and s.hull.works("ciws") > 0:
 		events.append(["ciws", s, best])
-		if rnd(10000) < s.ciws * (100 - best.evade):
+		if rnd(1000000) < s.ciws * s.hull.works("ciws") * (100 - best.evade):
 			_hit_missile(best, s.fleet)
 
 
 ## Deck guns against ships that come close. The shells need a moment to get there.
 func _guns(s: Ship) -> void:
 	s.gun_at = tick + 10
-	if s.gun.is_empty():
+	if s.gun.is_empty() or s.hull.works("gun") == 0:
 		return
 	var r := roundi(s.gun[0] * U)
 	var best: Ship = null
@@ -852,7 +881,7 @@ func _guns(s: Ship) -> void:
 				best = t
 	if not best:
 		return
-	s.gun_at = tick + roundi(s.gun[3] * TPS)
+	s.gun_at = tick + roundi(s.gun[3] * TPS) * 100 / s.hull.works("gun")
 	s.loud_until = maxi(s.loud_until, tick + 3 * TPS)
 	for i in int(s.gun[2]):
 		var fly := 5 + bd * TPS / (5 * U)
@@ -867,7 +896,7 @@ func _shells() -> void:
 	for e: Array in shells:
 		if tick >= e[0]:
 			landed = true
-			_hurt_ship(e[1], e[2], e[3], "gun")
+			_shell_ship(e[1], e[2], e[3])
 	if landed:
 		shells = shells.filter(func(e: Array) -> bool: return tick < e[0])
 
@@ -878,25 +907,62 @@ func _hit_missile(m: Missile, by: Fleet) -> void:
 	events.append(["stopped", m])
 
 
-func _hurt_ship(t: Ship, dmg: int, by: Fleet, weapon: String) -> void:
+## A missile gets through. Those that skim the sea come in through the side, the others from above.
+func _hurt_ship(t: Ship, m: Missile) -> void:
 	if not t.alive:
 		return
-	t.hp -= dmg
-	t.hurt = tick
-	if weapon != "gun":
-		events.append(["hit", t, dmg, weapon])
-	if t.hp > 0:
+	var h := t.hull
+	var off := ((m.dir - t.dir + 512) & 1023) - 512          # Above zero: it flies towards the starboard side, so it hits the port side.
+	var from := 0
+	if m.skim or rnd(100) < 35:
+		from = -1 if off > 0 else 1
+	# Most hit near the middle. Coming from ahead or astern, they hit that end.
+	var cell := (rnd(h.n) + rnd(h.n)) / 2
+	if absi(off) < 110:
+		cell = h.n - 1 - rnd(h.n / 2)
+	elif absi(off) > 402:
+		cell = rnd(h.n / 2)
+	t.by = _by(m)
+	h.hit(self, cell, int(_weapon[m.type].dmg) * 1000 / int(Data.SHIPS[t.type].stand), m.skim, from)
+	events.append(["hit", t, cell, from, m.type])
+	_fate(t)
+
+
+func _shell_ship(t: Ship, dmg: int, by: Fleet) -> void:
+	if not t.alive:
+		return
+	t.by = by
+	t.hull.shell(self, rnd(t.hull.n), dmg * 1000 / int(Data.SHIPS[t.type].stand))
+
+
+## Once a second for every ship: fire, water and the crew.
+func _damage(s: Ship) -> void:
+	if not s.alive:
+		return
+	var f := s.fleet
+	var yard := f.stance == Stance.BACK and absi(s.x - f.hx) < 14 * U and defcon() > 1
+	var mine := f.care == s.id
+	s.hull.step(self, (Data.FOCUS if mine else 100) * (2 if yard else 1), f.care_cell if mine else -1, yard)
+	# Fire in the hangar takes the aircraft with it.
+	for p in s.hull.parts:
+		if p.kind == "hangar" and s.hull.fire[p.cell] > 350 and rnd(100) < 12:
+			for j in f.planes:
+				if not j.raid and (j.st == P.READY or j.st == P.REARM):
+					j.alive = false
+					events.append(["hangar", s, j])
+					break
+	_fate(s)
+
+
+## Gone, or given up by its crew?
+func _fate(t: Ship) -> void:
+	if not t.alive or t.hull.fate == Hull.Fate.AFLOAT:
 		return
 	t.alive = false
-	t.hp = 0
+	var by := t.by if t.by else _enemy(t.team)
 	by.stat.ships += 1
-	var worth := 1500
-	for n: Dictionary in Data.NATIONS.values():
-		for i: Dictionary in n.shop:
-			if i.id == t.type:
-				worth = i.cost
-	by.points += worth * 200
-	events.append(["sunk", t])
+	by.points += Data.worth(t.type) * 200
+	events.append(["sunk", t, t.hull.fate])
 	if t.slot < 0:
 		t.fleet.alive = false
 		for p in t.fleet.planes:
@@ -924,6 +990,9 @@ func _step_plane(p: Jet) -> void:
 	if p.st < P.AIR or p.st == P.TRAP or p.st == P.REARM:
 		p.x = c.x
 		p.y = c.y
+	if p.limp > 0 and tick >= p.limp and (p.st == P.AIR or p.st == P.HOME):
+		_down(p, _enemy(p.team))
+		return
 	match p.st:
 		P.READY:
 			# Strike jets wait on deck, armed. Everybody else flies as soon as there's room.
@@ -932,9 +1001,9 @@ func _step_plane(p: Jet) -> void:
 		P.QUEUED:
 			if not c.alive:
 				return
-			if tick >= f.deck_free:
+			if tick >= f.deck_free and c.hull.works("cats") > 0:
 				# A strike leaves the deck almost twice as fast as a patrol.
-				f.deck_free = tick + roundi(Data.SHIPS[c.type].launch * TPS * (0.55 if p.on_strike else 1.0))
+				f.deck_free = tick + roundi(Data.SHIPS[c.type].launch * TPS * (0.55 if p.on_strike else 1.0)) * 100 / c.hull.works("cats")
 				p.st = P.CAT
 				p.timer = tick + CAT
 				events.append(["cat", p])
@@ -970,7 +1039,7 @@ func _step_plane(p: Jet) -> void:
 			p.gy = c.y - IMath.SIN[c.dir] * back / IMath.ONE
 			_move_plane(p)
 			if absi(p.x - c.x) + absi(p.y - c.y) < 15000 and tick >= f.trap_free:
-				f.trap_free = tick + 16
+				f.trap_free = tick + (16 if c.hull.works("wires") > 0 else 90)     # Without wires every landing goes into the net.
 				p.st = P.TRAP
 				p.timer = tick + TRAP
 				p.dir = c.dir
@@ -980,6 +1049,12 @@ func _step_plane(p: Jet) -> void:
 			if tick >= p.timer:
 				p.st = P.REARM
 				p.timer = tick + roundi(Data.SHIPS[c.type].rearm * TPS) * 100 / heat()
+				if p.wound != W_.NONE:      # Into the hangar with it.
+					p.timer += roundi(Data.SHIPS[c.type].rearm * TPS) * 2
+					p.wound = W_.NONE
+					p.limp = 0
+					p.speed = roundi(Data.PLANES[p.type].speed * U / TPS)
+					p.turn = Data.PLANES[p.type].turn
 		P.REARM:
 			if tick >= p.timer:
 				_arm(p)
@@ -993,18 +1068,31 @@ func _enemy(team: int) -> Fleet:
 	return null
 
 
-## Hit by a missile or a gun. That is the end of any jet; a big bomber may struggle on for a while.
-func _hit_plane(p: Jet, by: Fleet) -> void:
+## Hit by a missile or a gun. A missile is the end of any jet; a big bomber may struggle on, and a gun often only wounds.
+func _hit_plane(p: Jet, by: Fleet, gun := false) -> void:
 	if not p.alive:
 		return
-	if p.raid and p.limp == 0 and rnd(100) < Data.BOMBER_LIMPS:
-		p.limp = tick + (6 + rnd(22)) * TPS if rnd(100) < Data.BOMBER_LOST else 1 << 40
-		p.speed = p.speed * 6 / 10
-		p.asm_n = 0
-		p.on_strike = true      # Turns for home like one that has fired everything.
-		events.append(["burning", p])
+	if p.wound != W_.NONE or rnd(100) >= (Data.GUN_WOUNDS if gun else (Data.BOMBER_LIMPS if p.raid else 0)):
+		_down(p, by)
 		return
-	_down(p, by)
+	p.wound = 1 + rnd(4)
+	match p.wound:
+		W_.ENGINE:
+			p.speed = p.speed * 65 / 100
+		W_.FUEL:                    # Enough for a while. Who is close to home makes it.
+			p.limp = tick + (25 + rnd(30)) * TPS
+		W_.FIRE:
+			p.speed = p.speed * 8 / 10
+			p.limp = tick + (6 + rnd(20)) * TPS if rnd(100) < 75 else 1 << 40
+		W_.CONTROLS:
+			p.turn = maxi(2, p.turn / 3)
+	p.asm_n = 0
+	if p.raid:
+		p.on_strike = true          # Turns for home like one that has fired everything.
+	else:
+		p.on_strike = false
+		p.st = P.HOME
+	events.append(["burning", p])
 
 
 func _down(p: Jet, by: Fleet) -> void:
@@ -1052,9 +1140,6 @@ func _fly(p: Jet) -> void:
 			_circle(p, 3 * U if p.team == 0 else W - 3 * U, p.gy, 3 * U)
 		if not p.aams.is_empty():
 			_dogfight(p)
-		if p.limp > 0 and tick >= p.limp:
-			_down(p, fleets[0] if fleets[0].team != p.team else _enemy(p.team))
-			return
 		if not p.raid and (tick > p.out_until or not f.alive or (not p.aams.is_empty() and p.aams[0][1] + p.aams[-1][1] == 0 and tick >= p.merged_until)):
 			if not (p.on_strike and p.asm_n > 0 and f.alive):
 				p.st = P.HOME
@@ -1264,7 +1349,7 @@ func _dogfight(p: Jet) -> void:
 		p.next_shot = tick + 16
 		events.append(["guns", p, best])
 		if rnd(100) < Data.GUN_PK:
-			_hit_plane(best, p.fleet)
+			_hit_plane(best, p.fleet, true)
 		return
 	if pick.is_empty():
 		return
@@ -1341,7 +1426,7 @@ func _step_missile(m: Missile) -> void:
 	if d <= m.speed + 1500:
 		if t.alive and absi(t.x - m.x) + absi(t.y - m.y) < 3 * U:
 			m.alive = false
-			_hurt_ship(t, _weapon[m.type].dmg, _by(m), m.type)
+			_hurt_ship(t, m)
 			_by(m).stat.hits += 1
 			return
 		# Nobody here: look around.
@@ -1563,7 +1648,7 @@ func _second() -> void:
 				f.repeat_next += 1
 			elif why != "Not enough points":
 				f.repeat_next += 1
-		for s in f.ships:
+		for s: Ship in f.ships.duplicate():
 			_resupply(s)
 
 
@@ -1580,15 +1665,14 @@ func _resupply(s: Ship) -> void:
 	for g: Array in s.sams:
 		if g[1] < g[2] and defcon() > 1 and tick / TPS % (1 if home else 4) == 0:
 			g[1] += 1
-	if home and defcon() > 1 and tick - s.hurt > 20 * TPS:
-		s.hp = mini(s.max_hp, s.hp + s.max_hp / 400)
+	_damage(s)
 
 
 ## A fingerprint of the battle, to prove that two runs are the same.
 func fingerprint() -> int:
 	var h := tick
 	for s in ships:
-		h = hash([h, s.id, s.x, s.y, s.dir, s.hp, s.asm_n])
+		h = hash([h, s.id, s.x, s.y, s.dir, s.hull.print_(), s.asm_n])
 	for p in planes:
 		h = hash([h, p.id, p.x, p.y, p.st, p.asm_n])
 	for m in missiles:
@@ -1609,6 +1693,7 @@ func dispose() -> void:
 			p.target = null
 		for s in f.ships:
 			s.fleet = null
+			s.by = null
 			s.asm_queue.clear()
 		f.ships.clear()
 		f.planes.clear()

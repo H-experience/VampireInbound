@@ -87,7 +87,8 @@ func _think() -> void:
 		asm_max += s.asm_max
 	var hurt := 0.0
 	for s in f.ships:
-		hurt = maxf(hurt, 1.0 - float(s.hp) / s.max_hp)
+		hurt = maxf(hurt, s.hull.trouble() / 100.0)
+	_repairs()
 	var danger := sim.tick < f.alert_until
 
 	if f.nation == "usa":
@@ -131,6 +132,21 @@ func _think() -> void:
 		_say({"t": "stance", "v": stance})
 	if sim.tick % (20 * Sim.TPS) < int(level.think * Sim.TPS) + 1:
 		_move(spotted, c)
+
+
+## Looks after the ship that needs it most, and buys new parts when there is enough to spend.
+func _repairs() -> void:
+	var worst: Sim.Ship = null
+	var need := 0
+	for s in f.ships:
+		var bad := s.hull.trouble() + s.hull.burning() * 12 + (20 if s.slot < 0 else 0)
+		if not s.hull.sound() and bad > need:
+			need = bad
+			worst = s
+		if s.hull.wrecks() > 1 and f.points > (sim.spares_cost(s) + 60) * 1000:
+			_say({"t": "spares", "ship": s.id})
+	if worst and f.care != worst.id:
+		_say({"t": "care", "ship": worst.id})
 
 
 func _move(spotted: Array[Sim.Ship], c: Sim.Ship) -> void:

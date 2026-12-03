@@ -126,6 +126,18 @@ func _ready() -> void:
 	b.look_at_map(b.pos(foe.x, foe.y)); await wait()
 	await click(b.get_canvas_transform() * b.pos(foe.x, foe.y))
 	check(b.target == foe, "a click on an enemy aims the strike")
+	# A damaged ship.
+	var sick: Sim.Ship = b.me.ships[1]
+	sick.hull.hit(b.sim, 4, 90, true, 1); sick.hull.parts[0].broken = 1000; sick.hull.parts[0].wreck = true
+	await wait(0.2); await key(KEY_H); await wait(0.3)
+	check(b.picked == sick and b.me.care == sick.id, "H looks after the damaged ship")
+	await click(hot("Section 5 of")); await wait(0.2)
+	check(b.me.care_cell == 4, "a click on a section sends the crew there")
+	var had := b.me.points
+	await click(hot("Flies new parts")); await wait(0.2)
+	check(sick.hull.wrecks() == 0 and b.me.points < had, "new parts can be bought")
+	await click(hot("Leave her")); await wait(0.2)
+	check(b.picked == null and b.me.care == -1, "the panel closes")
 	await key(KEY_R); await wait(0.5)
 	check(b.me.stat.strikes == 1 and b.me.stat.asm > 0, "R fires (%d missiles)" % b.me.stat.asm)
 	await key(KEY_ESCAPE)
@@ -141,7 +153,7 @@ func _ready() -> void:
 	check(not b.hud.menu and not b.paused, "Continue closes it")
 	# The end.
 	var c := b.sim.fleets[1].carrier
-	c.hp = 1
+	c.hull.fate = Hull.Fate.ABANDONED
 	b.sim._launch_asm(b.me.ships[1], "harpoon", c, 0, 0)
 	b.sim.missiles[-1].x = c.x - 12000; b.sim.missiles[-1].y = c.y; b.sim.missiles[-1].tried = true; b.sim.missiles[-1].evade = 100
 	for i in 40:

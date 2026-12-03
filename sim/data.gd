@@ -30,22 +30,31 @@ const WEAPONS := {
 	"r73": {"name": "R-73", "kind": "aam", "range": 5.0, "speed": 2.8, "pk_msl": 20, "shake": 32, "agile": 110, "cone": 250, "ir": true},
 }
 
+## cells: watertight sections, counted from the bow. parts: [kind, name, section]. mags: sections with a magazine. hands: work the crew does in a second.
+## stand: a hit of this much damage at once would finish the ship for sure. Everything else is decided by sim/hull.gd.
 ## gun: range, damage of a shell, shells in a salvo, seconds between salvos.
 ## sam: [weapon, rounds, seconds between shots]. ciws: percent chance per burst, five bursts a second.
 const SHIPS := {
-	"nimitz": {"name": "Nimitz class", "role": "Aircraft carrier", "hp": 8500, "size": 3.2, "asm": [], "sam": [["sparrow", 24, 0.8]], "ciws": 7,
+	"nimitz": {"name": "Nimitz class", "role": "Aircraft carrier", "tons": 97000, "cells": 16, "hands": 36, "mags": [4, 11], "stand": 11500, "size": 3.2, "asm": [], "sam": [["sparrow", 24, 0.8]], "ciws": 7,
+		"parts": [["cats", "Bow catapults", 3], ["cats", "Waist catapults", 7], ["radar", "Island and radar", 10], ["control", "Damage control", 8], ["power", "Forward reactor", 6], ["power", "Aft reactor", 9], ["engine", "Forward engine room", 7], ["engine", "Aft engine room", 10], ["hangar", "Hangar", 8], ["wires", "Arresting wires", 13], ["sam0", "Forward Sea Sparrow", 2], ["sam0", "Aft Sea Sparrow", 14], ["ciws", "Forward Phalanx", 1], ["ciws", "Aft Phalanx", 15], ["rudder", "Steering gear", 15]],
 		"deck": 42, "launch": 1.3, "rearm": 30.0, "names": ["USS Theodore Roosevelt", "USS Nimitz", "USS Abraham Lincoln"]},
-	"ticonderoga": {"name": "Ticonderoga class", "role": "Air defence cruiser", "hp": 1000, "size": 2.1, "asm": ["harpoon", 8], "sam": [["sm2", 60, 0.45]], "ciws": 6, "gun": [5.5, 17, 2, 1.3],
+	"ticonderoga": {"name": "Ticonderoga class", "role": "Air defence cruiser", "tons": 9800, "cells": 10, "hands": 13, "mags": [2, 8], "stand": 1000, "size": 2.1, "asm": ["harpoon", 8], "sam": [["sm2", 60, 0.45]], "ciws": 6, "gun": [5.5, 17, 2, 1.3],
+		"parts": [["gun", "Forward gun", 1], ["sam0", "Forward launch cells", 2], ["radar", "Bridge and Aegis radar", 3], ["control", "Damage control", 4], ["power", "Forward generators", 4], ["engine", "Forward engine room", 5], ["ciws", "Phalanx guns", 5], ["engine", "Aft engine room", 6], ["power", "Aft generators", 7], ["sam0", "Aft launch cells", 8], ["asm", "Harpoon launchers", 9], ["rudder", "Steering gear", 9]],
 		"names": ["USS Leyte Gulf", "USS Vella Gulf", "USS Normandy", "USS Anzio"]},
-	"burke": {"name": "Arleigh Burke class", "role": "Destroyer", "hp": 800, "size": 1.9, "asm": ["harpoon", 8], "sam": [["sm2", 40, 0.7]], "ciws": 6, "gun": [5.5, 17, 1, 0.9],
+	"burke": {"name": "Arleigh Burke class", "role": "Destroyer", "tons": 8400, "cells": 10, "hands": 13, "mags": [2, 8], "stand": 800, "size": 1.9, "asm": ["harpoon", 8], "sam": [["sm2", 40, 0.7]], "ciws": 6, "gun": [5.5, 17, 1, 0.9],
+		"parts": [["gun", "Gun", 1], ["sam0", "Forward launch cells", 2], ["radar", "Bridge and Aegis radar", 3], ["ciws", "Forward Phalanx", 3], ["control", "Damage control", 4], ["power", "Forward generators", 4], ["engine", "Forward engine room", 5], ["engine", "Aft engine room", 6], ["asm", "Harpoon launchers", 6], ["power", "Aft generators", 7], ["ciws", "Aft Phalanx", 7], ["sam0", "Aft launch cells", 8], ["rudder", "Steering gear", 9]],
 		"names": ["USS Arleigh Burke", "USS Barry", "USS Stout", "USS Mitscher", "USS Laboon", "USS Ramage"]},
-	"kuznetsov": {"name": "Kuznetsov class", "role": "Aircraft-carrying cruiser", "hp": 4600, "size": 3.0, "asm": ["granit", 12], "sam": [["kinzhal", 64, 0.6]], "ciws": 8,
+	"kuznetsov": {"name": "Kuznetsov class", "role": "Aircraft-carrying cruiser", "tons": 58000, "cells": 14, "hands": 18, "mags": [3, 10], "stand": 4600, "size": 3.0, "asm": ["granit", 12], "sam": [["kinzhal", 64, 0.6]], "ciws": 8,
+		"parts": [["cats", "Ski jump and deck", 1], ["asm", "Granit silos", 3], ["radar", "Island and radar", 8], ["control", "Damage control", 7], ["power", "Forward generators", 5], ["power", "Aft generators", 9], ["engine", "Forward boiler room", 6], ["engine", "Aft boiler room", 8], ["hangar", "Hangar", 7], ["wires", "Arresting wires", 11], ["sam0", "Forward Kinzhal", 2], ["sam0", "Aft Kinzhal", 12], ["ciws", "Forward Kortik", 2], ["ciws", "Aft Kortik", 12], ["rudder", "Steering gear", 13]],
 		"deck": 24, "launch": 2.0, "rearm": 34.0, "names": ["Admiral Kuznetsov"]},
-	"kirov": {"name": "Kirov class", "role": "Nuclear missile cruiser", "hp": 1900, "size": 2.6, "asm": ["granit", 20], "sam": [["s300f", 60, 0.5], ["kinzhal", 48, 0.8]], "ciws": 8, "gun": [5.5, 12, 2, 0.8],
+	"kirov": {"name": "Kirov class", "role": "Nuclear missile cruiser", "tons": 25000, "cells": 12, "hands": 12, "mags": [3, 4, 10], "stand": 1900, "size": 2.6, "asm": ["granit", 20], "sam": [["s300f", 60, 0.5], ["kinzhal", 48, 0.8]], "ciws": 8, "gun": [5.5, 12, 2, 0.8],
+		"parts": [["asm", "Granit silos", 4], ["sam0", "S-300F drums", 3], ["sam1", "Kinzhal", 1], ["radar", "Bridge and radar", 5], ["control", "Damage control", 6], ["power", "Reactor", 6], ["power", "Aft generators", 8], ["engine", "Forward engine room", 7], ["engine", "Aft engine room", 8], ["ciws", "Forward Kortik", 2], ["ciws", "Aft Kortik", 9], ["gun", "Gun", 10], ["rudder", "Steering gear", 11]],
 		"names": ["Pyotr Velikiy", "Admiral Nakhimov"]},
-	"slava": {"name": "Slava class", "role": "Missile cruiser", "hp": 1300, "size": 2.25, "asm": ["bazalt", 16], "sam": [["s300f", 64, 0.6]], "ciws": 8, "gun": [5.5, 12, 2, 0.8],
+	"slava": {"name": "Slava class", "role": "Missile cruiser", "tons": 11500, "cells": 10, "hands": 9, "mags": [3, 7], "stand": 1300, "size": 2.25, "asm": ["bazalt", 16], "sam": [["s300f", 64, 0.6]], "ciws": 8, "gun": [5.5, 12, 2, 0.8],
+		"parts": [["gun", "Gun", 0], ["asm", "Bazalt launchers", 3], ["radar", "Bridge and radar", 4], ["control", "Damage control", 5], ["power", "Forward generators", 4], ["engine", "Forward engine room", 5], ["engine", "Aft engine room", 6], ["power", "Aft generators", 6], ["ciws", "Forward AK-630", 1], ["ciws", "Midships AK-630", 5], ["sam0", "S-300F drums", 7], ["rudder", "Steering gear", 9]],
 		"names": ["Marshal Ustinov", "Varyag", "Moskva"]},
-	"sovremenny": {"name": "Sovremenny class", "role": "Destroyer", "hp": 850, "size": 1.9, "asm": ["moskit", 8], "sam": [["uragan", 48, 0.8]], "ciws": 8, "gun": [5.5, 11, 4, 1.5],
+	"sovremenny": {"name": "Sovremenny class", "role": "Destroyer", "tons": 7900, "cells": 10, "hands": 9, "mags": [2, 8], "stand": 850, "size": 1.9, "asm": ["moskit", 8], "sam": [["uragan", 48, 0.8]], "ciws": 8, "gun": [5.5, 11, 4, 1.5],
+		"parts": [["gun", "Forward gun", 1], ["sam0", "Forward Uragan", 2], ["asm", "Moskit launchers", 3], ["radar", "Bridge and radar", 3], ["control", "Damage control", 4], ["power", "Forward generators", 4], ["engine", "Boiler room", 5], ["engine", "Turbine room", 6], ["power", "Aft generators", 7], ["ciws", "AK-630 guns", 4], ["sam0", "Aft Uragan", 8], ["gun", "Aft gun", 8], ["rudder", "Steering gear", 9]],
 		"names": ["Nastoychivyy", "Bespokoynyy", "Besstrashnyy", "Rastoropnyy", "Gremyashchiy"]},
 }
 
@@ -88,8 +97,10 @@ const DEFCON := [100, 130, 170, 230, 320]
 const NOTCH_CHAFF := 12      ## Chaff makes the notch better by this much.
 const NOTCH_LATE := 40       ## A fighter that is not sideways in time only has this part of the chance.
 const BIG_DECOY := 50        ## Bombers and radar planes: the whole chance.
-const BOMBER_LIMPS := 22     ## A bomber survives its first hit, burning.
-const BOMBER_LOST := 75      ## And still goes down on the way home.
+const BOMBER_LIMPS := 30     ## A bomber survives its first missile, damaged.
+const GUN_WOUNDS := 45       ## Any aircraft survives a burst from a gun, damaged.
+const FOCUS := 300           ## Percent of the normal work a crew does while the admiral looks after the ship.
+const SPARES := 8            ## Percent of the price of a ship for new parts, flown out to it.
 const GUN_BURSTS := 5
 const GUN_PK := 30
 const SHIP_CHAFF_PK := 20
@@ -103,3 +114,12 @@ const ZONE_INCOME := 2.0   ## More for each sea zone held.
 
 static func label(id: String) -> String:
 	return (SHIPS[id] if SHIPS.has(id) else PLANES[id]).name
+
+
+## What a ship costs in the shop. Carriers can't be bought.
+static func worth(type: String) -> int:
+	for n: Dictionary in NATIONS.values():
+		for i: Dictionary in n.shop:
+			if i.id == type:
+				return i.cost
+	return 1500

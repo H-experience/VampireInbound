@@ -25,7 +25,9 @@ var white := 0.0
 var jolt := Vector2.ZERO
 var dying := -1.0
 var shown := 0.0
-var bar := 1.0             ## Hull shown as the pale part of the bar, catching up slowly.
+var lean := Vector3.ZERO    ## What the shader shows: list, trim and how deep it lies. Follows the battle slowly.
+var fate := 0
+var down := {}             ## Systems that were out when we last looked.
 var halves: Array[Sprite2D] = []
 var _raw := 0.0
 
@@ -41,6 +43,9 @@ func setup(ship: Sim.Ship, battle) -> ShipView:
 	hull.scale = Vector2.ONE * l / Art.meta[s.type].px
 	hull.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	hull.material.set_shader_parameter("seed", fmod(s.id * 7.31, 50.0))
+	var half: float = Art.meta[s.type].px / 2.0
+	hull.material.set_shader_parameter("halfsize", Vector2(half, half * (0.23 if s.slot < 0 else 0.125)))
+	hull.material.set_shader_parameter("sections", float(s.hull.n))
 	deck.material = Art.material(s.team)
 	deck.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	deck.draw.connect(_draw_deck)
@@ -55,6 +60,11 @@ func setup(ship: Sim.Ship, battle) -> ShipView:
 func spot(x: float, y: float, z := 0.0) -> Vector2:
 	var v := Vector2(x, y).rotated(heading) * m1
 	return Vector2(v.x, v.y * Art.TILT - z * m1 * Art.RISE)
+
+
+## The middle of a section, counted from the bow.
+func section(i: int, side := 0.0) -> Vector2:
+	return along(0.46 - 0.92 * (i + 0.5) / s.hull.n, side)
 
 
 ## The same, but along the hull from -0.5 (stern) to 0.5 (bow).
@@ -86,19 +96,41 @@ func update(delta: float, alpha: float) -> void:
 	# Riding the swell a little.
 	hull.position = jolt + Vector2(0, sin(b.now * 1.1 + s.id) * (0.8 if s.slot < 0 else 1.6))
 	deck.position = hull.position
-	var full := float(s.hp) / s.max_hp
 	hull.material.set_shader_parameter("white", white)
-	hull.material.set_shader_parameter("hurt", 1.0 - full)
 	hull.material.set_shader_parameter("heading", heading)
+	var h := s.hull
+	lean = lean.lerp(Vector3(h.list / 260.0, h.trim / 170.0, h.flooded() / 190.0), 1.0 - exp(-0.8 * delta))
+	hull.position += Vector2(0, lean.z * l * 0.02)
+	show_damage(hull.material)
 	var see: bool = s.team == b.me.team or b.reveal or b.sim.visible(s)
 	shown = move_toward(shown, 1.0 if see else 0.0, delta * 3.0)
 	modulate.a = shown
 	visible = shown > 0.01
-	bar = maxf(full, bar - delta * 0.25 * maxf(0.2, bar - full) * 4.0)
 	if s.slot < 0 and visible:
 		deck.visible = b.cam.zoom.x > 0.3
 		if deck.visible:
 			deck.queue_redraw()
+
+
+func show_damage(m: ShaderMaterial) -> void:
+	var char_ := PackedFloat32Array()
+	for x in s.hull.burnt:
+		char_.append(clampf(x / 700.0, 0.0, 1.0))
+	char_.resize(16)
+	m.set_shader_parameter("burnt", char_)
+	m.set_shader_parameter("float_", lean)
+
+
+## What somebody who looks at it can tell.
+func looks() -> String:
+	var h := s.hull
+	var a := PackedStringArray()
+	var fires := h.burning()
+	if fires: a.append("on fire" if fires < 4 else "burning badly")
+	if absi(h.list) > 50: a.append("leaning")
+	if h.flooded() > 35: a.append("low in the water")
+	if s.speed < 20 and h.works("engine") == 0: a.append("stopped")
+	return ", ".join(a)
 
 
 func _draw_deck() -> void:
@@ -153,13 +185,58 @@ func _draw_deck() -> void:
 			Art.draw(deck, p.type, q, dir, size)
 
 
-func sink() -> void:
+func sink(how: int) -> void:
 	dying = 0.0
-	white = 1.0
+	fate = how
+	if how == Hull.Fate.EXPLODED:
+		white = 1.0
+	deck.visible = false
+	hull.material.set_shader_parameter("white", 0.0)
+
+
+## The crew is off, or she can't float any more: the sea takes its time.
+func _go_under(delta: float) -> void:
+	var big := s.slot < 0
+	var length := (44.0 if big else 30.0) * (0.75 if fate != Hull.Fate.ABANDONED else 1.0)
+	var before := dying
+	dying += delta
+	var t := clampf(dying / length, 0.0, 1.0)
+	var h := s.hull
+	var over := 1.0 if h.list >= 0 else -1.0
+	var nose := 1.0 if h.trim >= 0 else -1.0
+	var rolls := fate == Hull.Fate.ROLLED
+	var goal := Vector3(over * (1.7 if rolls else 0.45), nose * (0.35 if rolls else 1.25), 0.0)
+	var k := t * t * (3.0 - 2.0 * t)
+	var now := lean.lerp(goal, k)
+	now.z = lerpf(lean.z, 2.9, pow(t, 2.2))
+	hull.material.set_shader_parameter("float_", now)
+	hull.scale = Vector2.ONE * l / Art.meta[s.type].px * (1.0 - 0.07 * t)
+	hull.position = Vector2(0, l * 0.035 * t)
+	if shown <= 0.0:
+		pass
+	elif randf() < delta * (26.0 if big else 16.0):
+		var i := randi() % h.n
+		var p := position + section(i, randf_range(-0.03, 0.03))
+		if h.fire[i] > 60 and t < 0.75:
+			b.smoke.add(p, randf_range(60, 130), randf_range(2.5, 5.0), Puffs.SMOKE, Color(0.09, 0.085, 0.08, 0.75 * (1.0 - t)))
+			b.smoke.add(p, randf_range(26, 48), 0.6, Puffs.FIRE, Color.WHITE)
+		b.foam.add(position + section(i, randf_range(-0.08, 0.08)), randf_range(40, 100) * (0.5 + t), 3.0, Puffs.SMOKE, Color(0.78, 0.9, 0.92, 0.25 + 0.35 * t))
+		if t > 0.5:      # Air bursts out of the hull.
+			b.smoke.add(p - Vector2(0, 12), randf_range(30, 70), 1.2, Puffs.SMOKE, Color(0.88, 0.95, 0.97, 0.6))
+	if int(dying * 0.8) != int(before * 0.8) and dying < length * 0.4:      # Life rafts.
+		b.rafts.append([position + section(randi() % h.n, 0.07 * (1 if randf() < 0.5 else -1)), Vector2.from_angle(randf() * TAU) * randf_range(5, 11), 0.0])
+	if dying > length:
+		b.foam.add(position, l * 0.9, 9.0, Puffs.SMOKE, Color(0.02, 0.03, 0.04, 0.5))        # Oil.
+		b.foam.add(position, l * 0.7, 2.0, Puffs.RING, Color(0.9, 0.96, 1, 0.8))
+		queue_free()
+		b.ship_views.erase(s.id)
 
 
 ## Explosions run along the hull, it breaks in two, and both halves slide under.
 func _sink(delta: float) -> void:
+	if fate != Hull.Fate.EXPLODED:
+		_go_under(delta)
+		return
 	var before := dying
 	dying += delta
 	white = move_toward(white, 0.0, delta * 3.0)

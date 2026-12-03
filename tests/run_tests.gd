@@ -149,7 +149,7 @@ func _load() -> void:
 		var sim := duel(1)
 		for f in sim.fleets:
 			for s in f.ships:
-				s.hp = 1 << 30
+				s.hull.hands = 1 << 20
 			for i in 85:
 				var p := sim._add_plane(f, "su33" if f.team else "f14b")
 				p.st = Sim.P.AIR

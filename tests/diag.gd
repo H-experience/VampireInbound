@@ -14,7 +14,7 @@ func _ready() -> void:
 			var k := ""
 			match e[0]:
 				"asm": k = "fired " + e[1].type
-				"hit": k = "hit by " + e[3]
+				"hit": k = "hit by " + e[4]
 				"stopped": k = "stopped " + e[1].type
 				"down": k = "down " + e[1].type
 				"sam", "aam": k = "shot " + e[1].type
@@ -31,5 +31,5 @@ func _ready() -> void:
 					var k := "%s.%s" % [p.type, ["sc", "def", "str", "aew"][p.role]]
 					t[k] = t.get(k, 0) + 1
 				print("     %s pts %d st %d at %d,%d  %s  %s" % [f.nation, f.points / 1000, f.stance, f.carrier.x / 10000 if f.carrier else 0, f.carrier.y / 10000 if f.carrier else 0, t,
-					", ".join(f.ships.map(func(s: Sim.Ship) -> String: return "%s %d%% asm%d sam%s" % [s.type, 100 * s.hp / s.max_hp, s.asm_n, s.sams.map(func(g: Array) -> int: return g[1])]))])
+					", ".join(f.ships.map(func(s: Sim.Ship) -> String: return "%s trouble%d asm%d sam%s" % [s.type, s.hull.trouble(), s.asm_n, s.sams.map(func(g: Array) -> int: return g[1])]))])
 	get_tree().quit()
