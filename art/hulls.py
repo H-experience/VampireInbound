@@ -2,10 +2,11 @@
 import sys; from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bpy, math
-import kit, ships
+import kit, ships, subs
 from kit import mat
 
 DRAFT = {"nimitz": 12.5, "kuznetsov": 11.5, "kirov": 9.5}
+AXIS = {"losangeles": -3.4, "oscar": -3.6}
 SCREWS = {"nimitz": (4, 3.6), "kuznetsov": (4, 3.4)}
 calls = []
 real = kit.Model.hull
@@ -16,7 +17,10 @@ join = kit.Model.join
 
 def under(self):
     """Bottom, bulb, shafts, screws and rudders."""
-    name = self.sort; mine = [c for c in calls if c[0] is self]; _, half, flare = max(mine, key=lambda c: c[1][0][0] - c[1][-1][0])
+    name = self.sort; mine = [c for c in calls if c[0] is self]
+    if name in AXIS:      # A submarine is whole already, and lies deep.
+        o = join(self); o.data.transform(kit.Matrix.Translation((0, 0, AXIS[name]))); return o
+    _, half, flare = max(mine, key=lambda c: c[1][0][0] - c[1][-1][0])
     d = DRAFT.get(name, 7.5); x0 = half[0][0]; x1 = half[-1][0]; span = x0 - x1
     red = mat("bottom", (0.3, 0.035, 0.025), dirt=0.2); bronze = mat("bronze", (0.5, 0.3, 0.08), dirt=0); grey = mat("shaft", (0.2, 0.2, 0.2), dirt=0)
     def width(x):
@@ -56,7 +60,7 @@ def base(m):
     return tuple(b.default_value)[:3]
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-for name, (build, length, px) in ships.ALL.items():
+for name, (build, length, px) in {**ships.ALL, **subs.ALL}.items():
     if args and name not in args: continue
     kit.clear(); calls.clear(); kit.Model.sort = name; o = build(); me = o.data
     cols = [base(m) for m in me.materials]; at = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")

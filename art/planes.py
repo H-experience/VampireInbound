@@ -85,6 +85,39 @@ def ka31(rotors=False):
             for a in (k, k + 120, k + 240): m.box((math.cos(math.radians(a)) * 4, math.sin(math.radians(a)) * 4, z), (8, .45, .14), BLACK(), rot=a)
     return m.join()      # The rotors are drawn by the game.
 
+def ka27(rotors=False):
+    """The Ka-31's older brother, against submarines: a radome under the chin, buoys on the flanks."""
+    m = Model("ka27"); g = paint("top", (0.40, 0.47, 0.52), [((0.33, 0.39, 0.44), .3)], .3, lines=(1.5, 1.2)); d = paint("low", (0.28, 0.34, 0.39), soot=(0, -3)); t = TEAM()
+    m.body([(5.2, .5, .5, 0), (4.6, 1.1, 1.1, .1), (2.4, 1.35, 1.35, .25), (-1.2, 1.35, 1.3, .3), (-3.0, .9, .9, .5), (-6.2, .35, .35, .8)], g, power=2.8); m.body([(5.0, .55, .3, .5), (4.2, 1.0, .7, .55), (3.0, 1.05, .5, .95)], GLASS())
+    m.body([(5.75, .1, .1, -.75), (5.4, .75, .42, -.75), (4.4, 1.1, .55, -.8), (3.2, .8, .45, -.85), (2.6, .1, .1, -.8)], CREAM())                          # The chin radome.
+    m.body([(2.4, .8, .45, 1.8), (0, .95, .55, 1.9), (-2.2, .5, .4, 1.7)], d, power=3); m.tube((0, 0, 2.2), (0, 0, 4.6), .22, STEEL()); m.box((2.45, .42, 1.6), (.12, .55, .45), BLACK(), both=True)
+    m.tube((1.9, 1.4, -.9), (-1.3, 1.4, -.9), .36, d, both=True); m.box((-1.9, 1.2, -.75), (1.1, .5, 1.1), mat("buoys", (.72, .55, .16), .5), both=True); m.box((3.3, 0, 1.64), (.9, 1.4, .06), d)
+    m.wing((-5.2, -6.4, 0), (-5.3, -6.4, 1.9), d, .2, (.9, .9)); m.fin((-5.1, -6.5, .1), (-5.4, -6.6, 2.2), t, 1.9, 0, .2, both=True); m.box((1.0, 0, 2.33), (1.2, .9, .12), t); m.box((.3, 1.36, .2), (1.2, .08, .7), t, both=True); m.tube((-5.9, 0, 1.1), (-6.8, 0, 1.15), .13, RED())
+    if rotors:
+        for z, k in ((3.2, 0), (4.4, 60)):
+            for a in (k, k + 120, k + 240): m.box((math.cos(math.radians(a)) * 4, math.sin(math.radians(a)) * 4, z), (8, .45, .14), BLACK(), rot=a)
+    return m.join()
+
+def sh60(rotors=False):
+    """The mast stands at x = 0, so the long tail reaches far back. The tail rotor is in the sheet, the big one is drawn by the game."""
+    m = Model("sh60"); g = paint("top", (0.34, 0.385, 0.42), [((0.29, 0.335, 0.37), .3)], .25, lines=(1.7, 1.3), soot=(-1.5, -7)); d = paint("low", (0.25, 0.29, 0.325), lines=(1.7, 1.3), soot=(0, -3)); t = TEAM(); k = BLACK()
+    m.body([(5.0, .25, .25, -.45), (4.6, .7, .6, -.35), (3.7, 1.05, .95, -.1), (2.6, 1.2, 1.2, .1), (-2.4, 1.2, 1.2, .1), (-3.6, .95, .95, .3), (-5.0, .55, .6, .5), (-8.6, .3, .38, .7), (-9.2, .12, .2, .8)], g, power=3)
+    m.body([(4.25, .55, .15, .35), (3.7, .96, .4, .55), (2.8, 1.12, .48, .8), (2.2, 1.0, .25, 1.05)], GLASS(), power=3); m.box((3.35, 0, .9), (1.5, .14, .24), g, shift=-.1); m.box((2.3, 0, 1.22), (.5, 1.9, .14), d)
+    m.body([(2.0, .35, .3, 1.5), (1.2, .62, .5, 1.6), (-1.6, .7, .5, 1.6), (-3.2, .25, .25, 1.35)], d, power=3); m.body([(1.0, .34, .36, 1.55, 1.0), (-.6, .46, .42, 1.55, 1.05), (-2.4, .4, .38, 1.5, 1.1)], g, power=3, both=True)               # Gearbox and the two engines.
+    m.tube((1.02, 1.0, 1.55), (.9, 1.0, 1.55), .3, k, both=True); m.tube((-2.2, 1.1, 1.5), (-3.2, 1.35, 1.6), .36, BURNT(), .34, both=True); m.tube((-3.15, 1.34, 1.6), (-3.25, 1.36, 1.6), .27, k, both=True)
+    m.tube((0, 0, 1.9), (0, 0, 2.75), .24, STEEL()); m.tube((0, 0, 2.6), (0, 0, 2.85), .6, STEEL(), .45)
+    m.tube((2.6, 0, -1.5), (2.6, 0, -1.08), 1.15, CREAM(), 1.15, 24); m.box((4.2, .85, -.95), (.8, .35, .5), d, both=True)                                          # Search radar under the cockpit, ESM boxes on the nose.
+    m.box((.2, 1.2, -.75), (1.8, .12, 1.4), k)                                                                                                         # The sonobuoy launcher on the left.
+    for i in range(5):
+        for j in range(5): m.box((.85 - i * .33, 1.27, -.7 + j * .26), (.2, .06, .17), mat("buoy", (.62, .65, .66), .5, dirt=0))
+    m.box((-1.7, 1.45, -.75), (1.3, .7, .18), d, both=True); m.tube((-.2, 1.75, -.85), (-2.8, 1.75, -.85), .17, WHITE()); m.tube((-1.0, -1.75, -.85), (-2.2, -1.75, -.85), .2, YELLOW(), .12)                    # Torpedo, and the magnetic bird on the right.
+    m.wing((-7.9, -9.0, .2), (-8.0, -9.0, 2.2), d, .18, (.55, .55)); m.fin((-7.7, -9.3, .8), (-9.4, -10.2, 3.0), g, 0, 0, .3); m.fin((-8.75, -9.85, 2.2), (-9.25, -10.15, 2.85), t, 0, 0, .36)
+    for a in (35, 125, 215, 305): c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); m.rings([[(-9.75 + c * r - s * q, y - .3 * s * r / 1.68, 2.75 + s * r + c * q) for r, q in ((0, -.1), (1.68, -.1), (1.68, .1), (0, .1))] for y in (-.42, -.48)], k)
+    m.box((-5.6, 0, 1.0), (.5, 1.0, .1), t); m.box((-.5, 0, 2.06), (1.3, .9, .1), t); m.box((1.6, 1.2, -.1), (.8, .08, .8), t, both=True)
+    if rotors:
+        for a in (25, 115, 205, 295): c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); m.box((c * 4.0, s * 4.0, 2.8), (7.6, .5, .12), k, rot=a); m.box((c * 7.95, s * 7.95, 2.8), (.6, .5, .13), STEEL(), rot=a - 18)
+    return m.join()
+
 def tu22():
     m = Model("tu22"); g = paint("top", (0.50, 0.54, 0.56), [((.43, .47, .50), .3)], .1, lines=(3.1, 2.3), soot=(-15, -22)); d = paint("low", (0.38, 0.42, 0.45), lines=(3.1, 2.3), soot=(-17, -23)); w = mat("belly", (.75, .77, .76), .5); t = TEAM()
     m.body([(21, .03, .03, -.4), (18.6, .7, .7, -.2), (15.5, 1.05, 1.15, .1), (11, 1.25, 1.35, .3), (5, 1.3, 1.3, .35), (-4, 1.4, 1.2, .3), (-13, 1.5, 1.1, .3), (-20, 1.3, .9, .3)], g); m.body([(16.2, .3, .15, .95), (15.2, .75, .5, 1.1), (13.2, .8, .5, 1.3), (11.6, .2, .1, 1.45)], GLASS())
@@ -113,12 +146,14 @@ def b52():
     return m.join()
 
 # name: (model, length in metres, pixels)
-ALL = {"f14b": (f14(13), 20.5, 72), "f14b_swept": (f14(50), 20.5, 72), "fa18c": (fa18, 17.5, 62), "su33": (su33, 22.4, 74), "e2c": (e2c, 24.8, 76), "ka31": (ka31, 13, 50), "tu22m3": (tu22, 43.5, 118), "b52g": (b52, 57, 150)}
+ALL = {"f14b": (f14(13), 20.5, 72), "f14b_swept": (f14(50), 20.5, 72), "fa18c": (fa18, 17.5, 62), "su33": (su33, 22.4, 74), "e2c": (e2c, 24.8, 76), "ka31": (ka31, 13, 50), "ka27": (ka27, 13, 50), "sh60": (sh60, 19.8, 76), "tu22m3": (tu22, 43.5, 118), "b52g": (b52, 57, 150)}
+
+HELOS = {"ka31": ka31, "ka27": ka27, "sh60": sh60}      # Their portraits have rotors.
 
 # How far the nose points up, and how far it rolls. Fighters can go all the way round when they are level or begin to dive.
 TURN = (-48, -24, 0, 24, 48); ROUND = tuple(i * 24 for i in range(15))
 def poses(n):
-    if n == "ka31": return ((0, (0,)),)
+    if n in HELOS: return ((0, (0,)),)
     if n == "b52g": return ((-12, TURN), (0, TURN))
     if n in ("e2c", "tu22m3"): return ((-16, TURN), (0, TURN), (16, TURN))
     return ((-40, TURN), (-20, ROUND), (0, ROUND), (20, TURN), (40, TURN))
