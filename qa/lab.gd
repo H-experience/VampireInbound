@@ -3,6 +3,7 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
+	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
 	"strike_rus": [34.0, "russia", 0.5], "strike_usa": [46.0, "usa", 0.55],
 	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [33.0, "usa", 1.9], "flares": [14.0, "russia", 1.5],
@@ -22,6 +23,9 @@ func _ready() -> void:
 		if a.begins_with("--clip="):
 			clip = a.trim_prefix("--clip=")
 	seed(hash(clip))
+	Sfx.keep = false
+	for k: String in Sfx.level:
+		if k == "names" or k.begins_with("log_"): Sfx.level[k] = 1.0 if k in ["log_kill", "log_ours", "log_theirs"] else 0.0
 	left = CLIPS[clip][0]
 	if clip in ["menu", "arsenal", "settings"]:
 		var m: Control = load("res://game/menu.tscn").instantiate()
@@ -576,6 +580,101 @@ func _bombers() -> void:
 	at(7.0, func() -> void: b.buy("tu22m3"))
 	at(14.0, func() -> void: b.set_marker(Vector2(34, 22) * Battle.PX))
 	follow = func() -> void: look(b.me.carrier.x / float(Sim.U) - 5.0, b.me.carrier.y / float(Sim.U))
+
+
+## A strike that gets ready, and then is told not to wait any longer.
+func _progress() -> void:
+	place(0, 25, 30)
+	place(1, 56, 30)
+	b.sim.fleets[1].stance = 1
+	b.order({"t": "air", "scout": 0, "defend": 20})
+	for i in 2: b.sim._add_plane(b.me, "b52g")
+	_skip(45)
+	know(0)
+	look(30, 30)
+	at(1.5, func() -> void:
+		know(0)
+		b.strike(100))
+	at(22.0, func() -> void: _point_at("Stop waiting"))
+	at(25.0, func() -> void: _press_hot("Stop waiting"))
+	at(26.0, func() -> void: b.hud.mouse = Vector2(800, 300))
+	follow = func() -> void:
+		if b.sim.tick % 40 == 0: know(0)
+		if t > 34.0: look(lerpf(b.cam.position.x / Battle.PX, 50, 0.012), 30)
+
+
+func _log() -> void:
+	_battle()
+	at(12.0, func() -> void: _point_at("The kill log"))
+	at(13.0, func() -> void: _press_hot("The kill log"))
+	at(17.0, func() -> void: _press_hot("Ships hit and"))
+	at(21.0, func() -> void: _press_hot("Anti-ship missiles that"))
+	at(25.0, func() -> void: _press_hot("What happened to them"))
+	at(29.0, func() -> void: _press_hot("What happened to them"))
+	at(30.0, func() -> void: b.hud.mouse = Vector2(1300, 130))
+
+
+func _names() -> void:
+	_battle()
+	at(2.0, func() -> void: b.names_held = true)
+	at(10.0, func() -> void: b.names_held = false)
+	at(12.0, func() -> void: b.names_held = true)
+	var go := follow
+	follow = func() -> void:
+		go.call()
+		if t > 12.0: b.cam.zoom = b.cam.zoom.lerp(Vector2.ONE * (1.0 if t < 19.0 else 0.3), 0.03)
+
+
+## Everybody who can get out gets out.
+func _eject() -> void:
+	_empty()
+	b.hud.visible = false
+	b.cam.position = Vector2(50, 30) * Battle.PX
+	var H := Wrecks.How
+	Engine.time_scale = 0.8
+	# The last one: 0 normal, 1 too low, 2 upside down
+	var show := [["f14b", 0, H.BACK, 6.4, 0], ["su33", 1, H.WING, 6.4, 0], ["fa18c", 0, H.BURST, 5.6, 0], ["fa18c", 0, H.BACK, 3.6, 1], ["f14b", 0, H.BACK, 4.2, 2],
+		["tu22m3", 1, H.BACK, 7.0, 0], ["b52g", 0, H.WING, 7.2, 0], ["e2c", 0, H.WING, 5.0, 0], ["ka31", 1, H.BACK, 4.4, 0]]
+	var now := [null]
+	var when := 0.1
+	for i in show.size():
+		var s: Array = show[i]
+		at(when, func() -> void:
+			b.sim.planes.clear()
+			for f in b.sim.fleets: f.planes.clear()
+			b.wrecks.all.clear()
+			b.pilots.all.clear()
+			b.cam.zoom = Vector2.ONE * (2.1 if s[0] in ["b52g", "tu22m3"] else 3.2)
+			now[0] = _solo(s[0], s[1], 47, 31 if s[1] == 0 else 30, 30 if s[1] == 0 else 980))
+		at(when + 0.7, func() -> void:
+			var p: Sim.Jet = now[0]
+			now[0] = null
+			p.alive = false
+			b._jet_down(p, s[2], 1.0)
+			for w in b.wrecks.all:
+				if s[4] == 1: w.h = 24.0
+				if s[4] == 2:
+					w.turn = PI
+					w.spin = 0.0
+					w.to_spin = 0.0)
+		when += s[3]
+	follow = func() -> void:
+		var to := Vector2.ZERO
+		var n := 0.0
+		if now[0] and now[0].alive:
+			now[0].seen = b.sim.tick
+			now[0].role = Sim.Role.SCOUT
+			to = b.over_sea(now[0])
+			n = 1.0
+		else:
+			for w in b.wrecks.all:
+				if w.part in ["", "hull", "front"]:
+					to += w.at()
+					n += 1.0
+			for m in b.pilots.all:
+				to += m.at() * 2.0
+				n += 2.0
+		if n > 0.0: b.cam.position = b.cam.position.lerp(to / n + Vector2(0, 10), 0.14 if b.cam.position.distance_to(to / n) < 400 else 1.0)
 
 
 func _both_play() -> void:

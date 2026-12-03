@@ -35,6 +35,8 @@ class Piece:
 	var t := 0.0
 	var breaks := INF         ## When it comes apart, or the fuel goes up.
 	var how := How.WING
+	var crew: Array = []      ## Who still sits in it, see Pilots.CREW.
+	var wait := 0.0           ## Until the next one leaves.
 
 	func at() -> Vector2:
 		return p - Vector2(0, h)
@@ -48,7 +50,8 @@ func _init(battle: Battle) -> void:
 			tex[n] = load("res://assets/units/wreck_%s.png" % n)
 
 
-func down(j: Sim.Jet, how := -1) -> void:
+## out: the chance that the crew gets out, if chance should not decide.
+func down(j: Sim.Jet, how := -1, out := -1.0) -> void:
 	var v: Array = b.jet_looks.get(j.id, [])
 	var w := Piece.new()
 	w.type = j.type
@@ -69,6 +72,10 @@ func down(j: Sim.Jet, how := -1) -> void:
 		w.how = How.BACK
 	# A fighter is torn apart at once or a moment later. A bomber burns first, until the metal gives way.
 	w.breaks = randf_range(0.7, 1.4) if w.big else maxf(0.0, randf_range(-0.2, 0.3))
+	var chance := out if out >= 0.0 else (0.4 if w.how == How.BURST else 0.75)
+	if randf() < chance and all.size() < MOST:
+		w.crew = Pilots.CREW[j.type].duplicate()
+		w.wait = randf_range(0.12, 0.7)
 	b.explode(w.at(), 1.0 if w.big else 0.6, false)
 	if w.breaks > 0.0:
 		all.append(w)
@@ -145,22 +152,23 @@ func _break(w: Piece) -> void:
 	b.sound("snap", q, -5.0 if w.big else -8.0)
 	if w.part == "hull":          # What was left of it blows up as well.
 		for n: String in ["front", "core", "tail"]:
-			_piece(w, n)
+			_seat(w, _piece(w, n))
 		_piece(w, "wing", not w.flip)
 		return
 	match w.how:
 		How.WING:
 			var right := randf() < 0.5
 			var o := _piece(w, "hull", right)
+			_seat(w, o)
 			if not few and randf() < 0.3:
 				o.breaks = randf_range(1.2, 2.0) if w.big else randf_range(0.6, 1.1)
 			_piece(w, "wing", right)
 		How.BACK:
-			_piece(w, "front")
+			_seat(w, _piece(w, "front"))
 			_piece(w, "back")
 		How.BURST:
 			for n: String in ["front", "core", "tail", "wing"]:
-				_piece(w, n)
+				_seat(w, _piece(w, n))
 			_piece(w, "wing", true)
 	if few:
 		return
@@ -172,6 +180,28 @@ func _break(w: Piece) -> void:
 	elif w.type != "ka31":
 		for i in 2 if w.how == How.BURST else int(randf() < 0.7):
 			_piece(w, "engine", i % 2 == 0)
+
+
+## The crew stays with the part that has the cockpit.
+func _seat(w: Piece, o: Piece) -> void:
+	if o.part in ["front", "hull"]:
+		o.crew = w.crew
+		o.wait = w.wait
+
+
+func _leave(w: Piece, delta: float) -> void:
+	w.wait -= delta
+	if w.wait > 0.0:
+		return
+	var kind: int = w.crew.pop_front()
+	w.wait = randf_range(0.22, 0.4)
+	if kind == 0 and randf() < 0.35:         # Never made it to the door.
+		return
+	var nose: float = 0.0 if w.part == "front" else Battle.JET[w.type] * 0.3
+	var f := Vector2.from_angle(w.dir) * Vector2(1, Art.TILT)
+	if b.cam.zoom.x > 0.35 and kind != 0 and b._tags.size() < 10 and Pilots.CREW[w.type].size() == w.crew.size() + 1:
+		b._tags.append([w.at() - Vector2(0, 30), "EJECT EJECT", Color(1.0, 0.9, 0.55), 0.0])
+	b.pilots.out(w.p + f * nose, w.h, w.v, w.vh, w.dir, w.turn, kind)
 
 
 func step(delta: float) -> void:
@@ -195,6 +225,8 @@ func step(delta: float) -> void:
 			var r := 15.0 if w.big else 34.0
 			w.p += Vector2.from_angle(w.dir).orthogonal() * sin(w.turn) * r * delta
 			w.h += cos(w.turn) * r * delta
+		if w.crew and w.h > 3.0:
+			_leave(w, delta)
 		if puff:
 			_burn(w, d[2])
 		if w.t > w.breaks and w.h > 12.0:

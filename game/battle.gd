@@ -56,11 +56,11 @@ var deck_spots := {}                      ## id: [place, direction, size] where 
 var msl_looks := {}                       ## id: [height it was let go at (below zero: from a ship), height now, height a tick ago, where the smoke has got to, how fast it climbs]
 var clouds: ColorRect
 var wrecks: Wrecks                        ## Aircraft on their way down.
-var _chutes: Array = []                   ## [place, height, age]
+var pilots: Pilots                        ## Crews that got out.
 var _care := -1
 var _look := 0.0
 var _told := {}
-var rafts: Array = []                     ## [place, drift, age]
+var rafts: Array = []                     ## [place, drift, age, size if not 1]
 var mood := 0.0                           ## How hot the music is.
 var _fight := 0.0
 var banner := ""
@@ -68,6 +68,9 @@ var banner_t := 0.0
 var inbound := 0                          ## Enemy missiles we can see.
 var inbound_eta := 0.0
 var feed: Array = []                      ## [text, colour, time]
+var kills: Array = []                     ## The kill log: {t, kind, lost: team, who, team, with, what, n, p}
+var names_held := false                   ## Alt is down.
+var _alt_at := -9.0
 var frozen_hud := false                   ## For recordings: ignore the real mouse.
 
 var water: ColorRect
@@ -123,6 +126,7 @@ func _ready() -> void:
 	add_child(ground)
 	add_child(ships)
 	wrecks = Wrecks.new(self)
+	pilots = Pilots.new(self)
 	smoke = Puffs.new().setup(32768)
 	add_child(smoke)
 	add_child(shades)
@@ -358,7 +362,43 @@ func _can_see(m: Sim.Missile) -> bool:
 	return _seen_msl[m.id]
 
 
+## Keeps what happened for the kill log. who and with may be empty.
+func _log(kind: String, lost: int, what: String, who: String, with: String, p: Vector2) -> void:
+	if not who and not with:
+		who = "Enemy fire" if lost == me.team else "Our fire"
+	elif lost == me.team and not Data.PLANES.has(who) and not reveal:      # We only know the name of a ship we know about.
+		for s in sim.ships:
+			if s.name == who and not sim.known(s):
+				who = "Unseen ship"
+	if Data.PLANES.has(who):
+		who = Data.PLANES[who].name.get_slice(" ", 0)
+	if Data.WEAPONS.has(with):
+		with = Data.WEAPONS[with].name
+	for k in range(kills.size() - 1, maxi(-1, kills.size() - 9), -1):
+		var o: Dictionary = kills[k]
+		if o.kind == kind and o.lost == lost and o.what == what and o.who == who and o.with == with and now - o.t < 6.0 and kind != "kill":
+			o.n += 1
+			o.t = now
+			return
+	kills.append({"t": now, "at": sim.tick, "kind": kind, "lost": lost, "what": what, "who": who, "with": with, "n": 1, "p": p})
+	if kills.size() > 600:
+		kills.pop_front()
+
+
 func _event(e: Array) -> void:
+	match e[0]:
+		"hit":
+			_log("damage", e[1].team, e[1].name, e[5] if e.size() > 5 else "", e[4], pos(e[1].x, e[1].y))
+		"burning":
+			_log("damage", e[1].team, Data.PLANES[e[1].type].name.get_slice(" ", 0), e[2] if e.size() > 2 else "", e[3] if e.size() > 3 else "", pos(e[1].x, e[1].y))
+		"down":
+			_log("kill", e[1].team, Data.PLANES[e[1].type].name.get_slice(" ", 0), e[2] if e.size() > 2 else "", e[3] if e.size() > 3 else "", pos(e[1].x, e[1].y))
+		"sunk":
+			_log("kill", e[1].team, e[1].name, e[3] if e.size() > 3 else "", e[4] if e.size() > 4 else "", pos(e[1].x, e[1].y))
+		"hangar":
+			_log("kill", e[1].team, Data.PLANES[e[2].type].name.get_slice(" ", 0), "Hangar fire", "", pos(e[1].x, e[1].y))
+		"stopped":
+			_log("stop", e[1].team, Data.WEAPONS[e[1].type].name, e[2] if e.size() > 2 else "", e[3] if e.size() > 3 else "", pos(e[1].x, e[1].y))
 	match e[0]:
 		"asm":
 			var m: Sim.Missile = e[1]
@@ -453,6 +493,10 @@ func _event(e: Array) -> void:
 			_ship_hit(e[1], e[2], e[3], e[4])
 		"sunk":
 			_ship_sunk(e[1], e[2])
+		"now":
+			if e[1] == me.id:
+				say("Firing now. Whoever is not in reach yet follows.", Color(0.6, 1.0, 0.7))
+				Sfx.play("strike", -4.0, 0.0)
 		"recall":
 			if e[1] == me.id: say("Strike called off.", Color(1, 0.85, 0.5))
 		"hangar":
@@ -489,11 +533,11 @@ func _event(e: Array) -> void:
 		"strike":
 			if e[1] == me.id:
 				if e[5] > 0 and e[2] > e[5] and e[3] == e[4]:
-					say("Strike ordered: %d missiles from ships and aircraft, all there in %d seconds." % [e[2], e[4] / Sim.TPS], Color(0.6, 1.0, 0.7))
+					say("Strike ordered: %d missiles from ships and aircraft, all there in %d seconds." % [e[2], (e[4] + Sim.LATE) / Sim.TPS], Color(0.6, 1.0, 0.7))
 				elif e[5] > 0:
-					say("Missiles away! %d from the ships, first hits in %d seconds." % [e[5], e[3] / Sim.TPS], Color(0.6, 1.0, 0.7))
+					say("Missiles away! %d from the ships, first hits in %d seconds." % [e[5], (e[3] + Sim.LATE) / Sim.TPS], Color(0.6, 1.0, 0.7))
 				if e[2] > e[5] and not (e[5] > 0 and e[3] == e[4]):
-					say("Air strike launching: %d missiles, over the target in %d seconds." % [e[2] - e[5], e[4] / Sim.TPS], Color(0.6, 1.0, 0.7))
+					say("Air strike launching: %d missiles, over the target in %d seconds." % [e[2] - e[5], (e[4] + Sim.LATE) / Sim.TPS], Color(0.6, 1.0, 0.7))
 				Sfx.play("strike", -4.0, 0.0)
 		"bought":
 			if e[1] == me.id:
@@ -594,15 +638,11 @@ func _ship_sunk(s: Sim.Ship, how: int) -> void:
 
 
 ## how: which way it comes apart, see Wrecks.How. Usually chance decides.
-func _jet_down(j: Sim.Jet, how := -1) -> void:
+func _jet_down(j: Sim.Jet, how := -1, out := -1.0) -> void:
 	if j.team != me.team and not sim.visible(j) and not reveal:
 		return
 	var p := over_sea(j)
-	wrecks.down(j, how)
-	if Data.PLANES[j.type].aam and randf() < 0.6:
-		var v: Array = jet_looks.get(j.id, [])
-		var h: float = v[3] if v else 90.0
-		_chutes.append([p + Vector2(0, h) - Vector2.from_angle(j.dir * TAU / 1024.0) * 20.0, h + 14.0, -0.5])
+	wrecks.down(j, how, out)
 	sound("fireball", p, -5.0)
 	_fight = 8.0
 
@@ -616,13 +656,7 @@ func _fall(delta: float) -> void:
 		q[0] += q[1] * delta
 		q[1] *= exp(-0.12 * delta)
 	rafts = rafts.filter(func(q: Array) -> bool: return q[2] < 70.0)
-	for c: Array in _chutes:
-		c[2] += delta
-		c[1] -= 15.0 * delta
-		c[0].x += 7.0 * delta
-		if c[1] <= 0.0:
-			foam.add(c[0], 40, 1.2, Puffs.RING, Color(0.9, 0.95, 1, 0.7))
-	_chutes = _chutes.filter(func(c: Array) -> bool: return c[1] > 0.0)
+	pilots.step(delta)
 
 
 ## Something heavy hits the water: a tall column, spray and rings.
@@ -1123,21 +1157,14 @@ func _draw_air() -> void:
 	for f: Array in _sparks:
 		if f[0] == "past" and f[3] >= 0.0:
 			Art.draw(air, f[5], f[1], Art.true_dir(f[2].angle()), MSL_PX[f[5]])
-	for c: Array in _chutes:
-		if c[2] > 0.0:
-			var q: Vector2 = c[0] - Vector2(sin(c[2] * 1.7) * 4.0, c[1])
-			var k := minf(1.0, c[2] * 2.5) * 6.5
-			air.draw_line(q - Vector2(k, 0), q + Vector2(0, 11), Color(0.9, 0.9, 0.85, 0.5), 1.0)
-			air.draw_line(q + Vector2(k, 0), q + Vector2(0, 11), Color(0.9, 0.9, 0.85, 0.5), 1.0)
-			air.draw_circle(q + Vector2(0, 11), 1.8, Color(0.2, 0.22, 0.2))
-			for i in 4:
-				air.draw_primitive(PackedVector2Array([q - Vector2(0, k * 0.4), q + Vector2.from_angle(PI + i * PI / 4) * k * 1.25, q + Vector2.from_angle(PI + (i + 1) * PI / 4) * k * 1.25]), PackedColorArray([Color(1, 0.55, 0.2) if i % 2 else Color.WHITE]), PackedVector2Array())
+	pilots.draw(air)
 	for q: Array in rafts:
 		var a: float = clampf((70.0 - q[2]) / 10.0, 0.0, 1.0) * minf(1.0, q[2])
 		var at_: Vector2 = q[0] + Vector2(0, sin(q[2] * 2.0 + q[0].x) * 1.5)
-		air.draw_circle(at_ + Vector2(1, 2), 5.5, Color(0, 0.05, 0.08, 0.4 * a))
-		air.draw_circle(at_, 5.0, Color(1.0, 0.45, 0.1, a))
-		air.draw_circle(at_ - Vector2(0, 1), 2.6, Color(1.0, 0.72, 0.35, a))
+		var rs: float = q[3] if q.size() > 3 else 1.0
+		air.draw_circle(at_ + Vector2(1, 2) * rs, 5.5 * rs, Color(0, 0.05, 0.08, 0.4 * a))
+		air.draw_circle(at_, 5.0 * rs, Color(1.0, 0.45, 0.1, a))
+		air.draw_circle(at_ - Vector2(0, 1), 2.6 * rs, Color(1.0, 0.72, 0.35, a))
 	if _tp:
 		RenderingServer.canvas_item_add_triangle_array(air.get_canvas_item(), PackedInt32Array(range(_tp.size())), _tp, _tc)
 
@@ -1196,8 +1223,64 @@ func _text(ci: CanvasItem, p: Vector2, text: String, size: float, c: Color) -> v
 	ci.draw_set_transform(Vector2.ZERO)
 
 
+## A name under everything we can see. Where many of a kind are close together they share one.
+func _names() -> void:
+	var view := get_canvas_transform()
+	var screen_ := get_viewport_rect().grow(40)
+	screen_.size.y -= BOTTOM
+	var spots := {}
+	var add := func(p: Vector2, text: String, team: int, size: float, wide: float) -> void:
+		var q := view * p
+		if not screen_.has_point(q):
+			return
+		var k := [text, team, int(q.x / wide), int(q.y / 34.0)]
+		if spots.has(k):
+			spots[k][0] += q
+			spots[k][1] += 1
+		else:
+			spots[k] = [q, 1, text, team, size]
+	for v: ShipView in ship_views.values():
+		if v.dying < 0.0 and v.shown > 0.5:
+			add.call(v.position + Vector2(0, v.l * 0.11 + 26), v.s.name, v.s.team, 15.0, 30.0)
+			if cam.zoom.x > 0.4:
+				add.call(v.position + Vector2(0, v.l * 0.11 + 26 + 14 / cam.zoom.x), Data.SHIPS[v.s.type].name, v.s.team, 11.0, 30.0)
+	for p in sim.planes:
+		var v: Array = jet_looks.get(p.id, [])
+		if v and v[2] > 0.5:
+			add.call(_jet_at(p, v) + Vector2(0, JET[p.type] * 0.42 + 8), Data.PLANES[p.type].name.get_slice(" ", 0), p.team, 12.0, 90.0)
+	for m in sim.missiles:
+		if _can_see(m):
+			add.call(at(m, alpha) + Vector2(0, 16 - height(m)), Data.WEAPONS[m.type].name, m.team, 10.0, 130.0)
+	var rows := {}
+	over.draw_set_transform_matrix(view.affine_inverse())
+	for s: Array in spots.values():
+		var q: Vector2 = s[0] / s[1]
+		var text: String = s[2] if s[1] == 1 else "%s x%d" % [s[2], s[1]]
+		var w := Hud.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(s[4])).x
+		# Moves down until nothing else is written there.
+		for i in 5:
+			var free := true
+			for x in range(int((q.x - w / 2) / 24.0), int((q.x + w / 2) / 24.0) + 1):
+				if rows.has(Vector2i(x, int(q.y / 14.0))): free = false
+			if free: break
+			q.y += 14.0
+		for x in range(int((q.x - w / 2) / 24.0), int((q.x + w / 2) / 24.0) + 1):
+			rows[Vector2i(x, int(q.y / 14.0))] = true
+		var c: Color = Art.TEAM[s[3]].lightened(0.5)
+		over.draw_string_outline(Hud.BOLD, q - Vector2(w / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(s[4]), 4, Color(0, 0.04, 0.07, 0.85))
+		over.draw_string(Hud.BOLD, q - Vector2(w / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(s[4]), c)
+	over.draw_set_transform(Vector2.ZERO)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		names_held = false        # Alt-Tab.
+
+
 func _draw_over() -> void:
 	var z1 := 1.0 / cam.zoom.x
+	if names_held or Sfx.level.names > 0.0:
+		_names()
 	for v: ShipView in ship_views.values():
 		if v.dying >= 0.0 or v.shown < 0.5:
 			continue
@@ -1282,6 +1365,19 @@ func _unhandled_input(e: InputEvent) -> void:
 			_click(get_canvas_transform().affine_inverse() * e.position)
 	elif e is InputEventMouseMotion and _drag:
 		cam.position -= e.relative / cam.zoom.x
+	elif e is InputEventKey and e.keycode == KEY_ALT:
+		if e.echo:
+			return
+		names_held = e.pressed
+		if e.pressed:
+			var t := Time.get_ticks_msec() / 1000.0
+			if t - _alt_at < 0.35:
+				Sfx.set_level("names", 1.0 - Sfx.level.names)
+				Sfx.save()
+				say("Nameplates stay on." if Sfx.level.names > 0.0 else "Nameplates only while you hold Alt.")
+				_alt_at = -9.0
+			else:
+				_alt_at = t
 	elif e is InputEventKey and e.pressed and not e.echo:
 		_key(e.physical_keycode)
 
@@ -1371,9 +1467,11 @@ func _key(k: int) -> void:
 		KEY_Q: strike(25)
 		KEY_E: strike(50)
 		KEY_R:
-			if planning: fire_plan()
+			if hud.holding(): order({"t": "now"})
+			elif planning: fire_plan()
 			else: strike(100)
 		KEY_T: plan(not planning)
+		KEY_L: hud.log_open = not hud.log_open
 		KEY_F: look_at_map(pos(me.carrier.x, me.carrier.y))
 		KEY_H:
 			var worst: Sim.Ship = null

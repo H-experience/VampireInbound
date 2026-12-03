@@ -54,6 +54,8 @@ func scene() -> Node:
 	return get_tree().current_scene
 
 func _ready() -> void:
+	Sfx.keep = false
+	Sfx.level.names = 0.0
 	# Step aside, so the game can change scenes as usual.
 	await get_tree().process_frame
 	get_tree().current_scene = null
@@ -145,6 +147,9 @@ func _ready() -> void:
 	await key(KEY_T); check(b.planning, "T opens it again")
 	await click(hot("Fires as planned")); await wait(0.2)
 	check(b.me.stat.strikes == 1 and not b.planning, "FIRE starts the strike")
+	check(b.hud.holding() and hot("Stop waiting").x > 0, "the panel shows how far it is")
+	await click(hot("Stop waiting")); await wait(0.3)
+	check(b.me.stat.asm > 0, "FIRE NOW does (%d missiles)" % b.me.stat.asm)
 	await click(hot("Calls off")); await wait(0.3)
 	check(not b.hud._waiting(), "and it can be called off")
 	b.me.stat.strikes = 0
@@ -162,8 +167,25 @@ func _ready() -> void:
 	check(b.picked == null and b.me.care == -1, "the panel closes")
 	await key(KEY_R); await wait(0.5)
 	check(b.me.stat.strikes == 1 and b.me.stat.asm > 0, "R fires (%d missiles)" % b.me.stat.asm)
+	# Names and the kill log.
+	for d: int in [0, 1]:
+		var e := InputEventKey.new()
+		e.physical_keycode = KEY_ALT; e.keycode = KEY_ALT; e.pressed = d == 0
+		_send(e); await wait()
+		check(b.names_held == (d == 0), "names while Alt is down" if d == 0 else "and not after it")
+	await wait(0.5); key(KEY_ALT); key(KEY_ALT); await wait()
+	check(Sfx.level.names == 1.0, "pressing Alt twice keeps them")
+	await wait(0.5); key(KEY_ALT); key(KEY_ALT); await wait()
+	check(Sfx.level.names == 0.0, "and twice again does not")
+	await key(KEY_L); check(b.hud.log_open, "L opens the kill log")
+	var damage: float = Sfx.level.log_damage
+	await click(hot("Ships hit and")); check(Sfx.level.log_damage != damage, "the filters can be clicked")
+	await key(KEY_L); check(not b.hud.log_open, "L closes it")
 	await key(KEY_ESCAPE)
 	check(b.hud.menu and b.paused, "Escape opens the menu")
+	var tick_: Rect2 = b.hud._sliders.tick_box()
+	await click(b.hud._sliders.get_global_transform() * tick_.get_center())
+	check(Sfx.level.names == 1.0, "the box for nameplates")
 	var lv: Dictionary = Sfx.level.duplicate()
 	await slide(b.hud._sliders, 0, 0.3)
 	check(absf(Sfx.level.music - 0.3) < 0.03, "the music slider in the pause menu (%.2f)" % Sfx.level.music)
