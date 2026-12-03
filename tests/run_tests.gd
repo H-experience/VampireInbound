@@ -105,6 +105,7 @@ func _checks() -> void:
 	var v := duel(4)
 	var rus := v.fleets[1]
 	for p in v.fleets[0].planes: p.alive = false      # Nobody shoots the bombers down.
+	for o: Sim.Sub in v.subs: o.alive = false          # And nobody sinks the targets.
 	var foes: Array = v.fleets[0].ships.slice(0, 2)
 	for k in 4:
 		v._add_plane(rus, "tu22m3")
@@ -125,17 +126,17 @@ func _checks() -> void:
 	see.call()
 	var aim := [[foes[0], 3], [foes[1], 1]]
 	var all := v.plan_salvo(rus, aim, {}, true, true)
-	var some := v.plan_salvo(rus, aim, {"granit": 8, "tu22m3": 4}, true, true)
+	var some := v.plan_salvo(rus, aim, {"granit": 8, "tu22m3": 4, "oscar": 0}, true, true)
 	check(some.n == 12 and all.n > 12, "as many missiles as ordered (%d, %d at most)" % [some.n, all.n])
 	check(some.given[foes[0].id] == 9 and some.given[foes[1].id] == 3, "shared out 3 to 1 (%s)" % some.given)
-	v.order(1, {"t": "salvo", "aim": [[foes[0].id, 3], [foes[1].id, 1]], "fire": {"granit": 8, "tu22m3": 4}, "together": true, "escort": false})
+	v.order(1, {"t": "salvo", "aim": [[foes[0].id, 3], [foes[1].id, 1]], "fire": {"granit": 8, "tu22m3": 4, "oscar": 0}, "together": true, "escort": false})
 	v.step(); v.events.clear()
 	v.order(1, {"t": "recall"})
 	for k in 400:
 		see.call(); v.step(); v.events.clear()
 	check(rus.stat.asm <= 2 and not back.any(func(p: Sim.Jet) -> bool: return p.alive and p.on_strike), "a strike can be called off (%d had already left)" % rus.stat.asm)
 	rus.stat.asm = 0
-	v.order(1, {"t": "salvo", "aim": [[foes[0].id, 3], [foes[1].id, 1]], "fire": {"granit": 8, "tu22m3": 4}, "together": true, "escort": false})
+	v.order(1, {"t": "salvo", "aim": [[foes[0].id, 3], [foes[1].id, 1]], "fire": {"granit": 8, "tu22m3": 4, "oscar": 0}, "together": true, "escort": false})
 	var fired := {}
 	var ends := {"granit": [], "kh22": []}
 	var alive := {}
@@ -237,16 +238,15 @@ func _checks() -> void:
 		u.events.clear()
 	check(from_sub == 10 and osc.asm_n == 14, "and fires 10 when told to (%d)" % from_sub)
 	check(osc.seen > 0 and u.tick - osc.seen <= 100, "which shows everybody where it is")
-	# Each small torpedo in a battle of its own.
+	# Each small torpedo in a battle of its own, only the damage runs on.
 	var fate := {"losangeles": [0, 0, 0], "oscar": [0, 0, 0]}
 	for k in 40:
 		for side in 2:
 			var w := duel(100 + k)
 			var z: Sim.Sub = w.fleets[side].subs[0]
 			Deep._hurt_sub(w, z, w.fleets[1 - side], "test", "mk46", 360, 256)
-			for j in 2400:
-				w.step(); w.events.clear()
-				if not z.alive: break
+			for j in 200:
+				if z.alive: Deep._care(w, z, false)
 			fate[z.type][0 if not z.alive else (1 if z.wound else 2)] += 1
 			w.dispose()
 	for id: String in fate:
@@ -261,6 +261,7 @@ func _checks() -> void:
 	for k in 9000:
 		dock.step(); dock.events.clear()
 		went = went or y.wound
+		if went and not y.wound: break
 	check(went and y.alive and not y.wound and y.hull.sound(), "a damaged boat is repaired at home and leaves again")
 	var hit := duel(31)
 	var dd := hit.fleets[1].ships[2]

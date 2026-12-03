@@ -54,7 +54,7 @@ static func _care(sim: Sim, s: Sim.Sub, home: bool) -> void:
 	var f := s.fleet
 	var h := s.hull
 	var mine := f.care == s.id
-	h.press = 100 if s.up else PRESS
+	h.press = 100 if s.up or home else PRESS
 	h.step(sim, (Data.FOCUS if mine else 100) * (2 if home else 1), f.care_cell if mine else -1, home and sim.defcon() > 1)
 	if h.fate != Hull.Fate.AFLOAT:
 		lost(sim, s)
