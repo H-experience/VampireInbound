@@ -397,6 +397,10 @@ func _event(e: Array) -> void:
 			_log("kill", e[1].team, e[1].name, e[3] if e.size() > 3 else "", e[4] if e.size() > 4 else "", pos(e[1].x, e[1].y))
 		"hangar":
 			_log("kill", e[1].team, Data.PLANES[e[2].type].name.get_slice(" ", 0), "Hangar fire", "", pos(e[1].x, e[1].y))
+		"deck":
+			var sees: bool = e[1].team == me.team or reveal or sim.visible(e[1])
+			if sees and e[3] != "fire":
+				_log("damage" if e[3] == "hurt" else "kill", e[1].team, Data.PLANES[e[2].type].name.get_slice(" ", 0) + " on deck", e[4], "" if e[5] == "fire" else e[5], pos(e[1].x, e[1].y))
 		"stopped":
 			_log("stop", e[1].team, Data.WEAPONS[e[1].type].name, e[2] if e.size() > 2 else "", e[3] if e.size() > 3 else "", pos(e[1].x, e[1].y))
 	match e[0]:
@@ -499,6 +503,12 @@ func _event(e: Array) -> void:
 				Sfx.play("strike", -4.0, 0.0)
 		"recall":
 			if e[1] == me.id: say("Strike called off.", Color(1, 0.85, 0.5))
+		"deck":
+			if ship_views.has(e[1].id):
+				ship_views[e[1].id].on_deck(e[2], e[3])
+			if e[1].team == me.team and e[3] == "fire" and not _told.get("deck", -99.0) > now - 15.0:
+				_told["deck"] = now
+				say("Jets are burning on deck!", Color(1, 0.5, 0.35))
 		"hangar":
 			if e[1].team == me.team and not _told.get("hangar", -99.0) > now - 8.0:
 				_told["hangar"] = now

@@ -71,6 +71,17 @@ const PLANES := {
 	"b52g": {"name": "B-52G Stratofortress", "role": "Heavy bomber", "hp": 2, "speed": 0.95, "turn": 4, "aam": [], "asm": ["harpoon", 8], "reach": 21.0, "cm": [8, 10], "see": [12.0, 10.0, 4.0], "stay": 9999.0, "cost": 115, "raid": true},
 }
 
+## Places for jets on deck: metres forward, metres to starboard, which way they face.
+const PARK := {
+	"nimitz": [[152, 13, 2.5], [139, 14, 2.5], [126, 15, 2.5], [113, 16, 2.5], [100, 18, 2.5], [84, 20, 2.5], [24, 26, 2.2], [-62, 25, 2.4], [-76, 24, 2.4], [-108, 25, 2.4],
+		[-121, 22, 2.4], [-134, 18, 2.4], [66, 16, 2.6], [52, 14, 2.6], [10, 12, 2.8], [-4, 12, 2.8], [-18, 13, 2.8], [80, 2, 3.1], [-146, 14, 2.4], [38, 12, 2.6]],
+	"kuznetsov": [[86, 18, 2.5], [72, 22, 2.5], [38, 27, 2.3], [-34, 27, 2.4], [-70, 27, 2.4], [-84, 25, 2.4], [-98, 24, 2.4], [-112, 21, 2.4], [-126, 17, 2.4], [88, -16, -2.5],
+		[74, -18, -2.5], [60, -22, -2.5], [46, -25, -2.5], [60, 12, 2.6], [-44, 13, 2.7], [-58, 13, 2.7]],
+}
+## Length in metres, for what happens on deck.
+const LONG := {"nimitz": 333, "kuznetsov": 306}
+const CLEAR := 25.0            ## Seconds until the deck crew has pushed a burnt-out jet over the side.
+
 const NATIONS := {
 	"usa": {
 		"name": "USA", "carrier": "nimitz", "escorts": ["ticonderoga", "burke", "burke"],

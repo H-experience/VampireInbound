@@ -37,6 +37,8 @@ class Piece:
 	var how := How.WING
 	var crew: Array = []      ## Who still sits in it, see Pilots.CREW.
 	var wait := 0.0           ## Until the next one leaves.
+	var roll := INF           ## How far it was turned over when the first one left. The others go right after.
+	var late := 0.0           ## How long they have waited for it to turn upright.
 
 	func at() -> Vector2:
 		return p - Vector2(0, h)
@@ -193,15 +195,24 @@ func _leave(w: Piece, delta: float) -> void:
 	w.wait -= delta
 	if w.wait > 0.0:
 		return
+	var all_: Array = Pilots.CREW[w.type]
+	var n := all_.size() - w.crew.size()
+	if w.roll == INF and w.crew[0] != 0:
+		# It tumbles: most crews pull the handle when the sky is above them, if there is time for that.
+		w.late += delta
+		if cos(w.turn) < 0.45 and w.late < 0.9 and w.h > 45.0:
+			return
+		w.roll = w.turn
 	var kind: int = w.crew.pop_front()
-	w.wait = randf_range(0.22, 0.4)
+	# The back seat goes first, the pilot 0.4 seconds later.
+	w.wait = 0.4 if all_.size() == 2 else randf_range(0.22, 0.34)
 	if kind == 0 and randf() < 0.35:         # Never made it to the door.
 		return
 	var nose: float = 0.0 if w.part == "front" else Battle.JET[w.type] * 0.3
 	var f := Vector2.from_angle(w.dir) * Vector2(1, Art.TILT)
 	if b.cam.zoom.x > 0.35 and kind != 0 and b._tags.size() < 10 and Pilots.CREW[w.type].size() == w.crew.size() + 1:
 		b._tags.append([w.at() - Vector2(0, 30), "EJECT EJECT", Color(1.0, 0.9, 0.55), 0.0])
-	b.pilots.out(w.p + f * nose, w.h, w.v, w.vh, w.dir, w.turn, kind)
+	b.pilots.out(w.p + f * nose, w.h, w.v, w.vh, w.dir, w.roll if kind != 0 else w.turn, kind, (n - (all_.size() - 1) * 0.5) * (1.4 if all_.size() == 2 else 0.8))
 
 
 func step(delta: float) -> void:
@@ -251,6 +262,36 @@ func _burn(w: Piece, fire: float) -> void:
 		b.light.add(q, 95 * k, 0.1, Puffs.GLOW, Color(1.0, 0.5, 0.18, 0.13 * hot))
 		b.smoke.add(q + Vector2.from_angle(randf() * TAU) * 4 * k, randf_range(16, 30) * k, randf_range(0.25, 0.45), Puffs.FIRE, Color.WHITE)
 	b.smoke.add(q - w.v * 0.03, randf_range(22, 40) * k, randf_range(1.6, 3.4) * (0.5 + 0.5 * fire), Puffs.SMOKE, Color(0.08, 0.075, 0.07, 0.35 + 0.42 * fire))
+
+
+## One piece of an aircraft, wherever somebody wants to have it.
+func part(ci: CanvasItem, type: String, name: String, at: Vector2, dir: float, turn: float, l: float, tint := Color.WHITE, flip := false) -> void:
+	var w := Piece.new()
+	w.type = type
+	w.part = name
+	w.dir = dir
+	w.turn = turn
+	w.flip = flip
+	_draw(ci, w, at, tint, l)
+
+
+## Thrown up from a deck by an explosion, at this spot on screen and this high.
+func toss(type: String, team: int, q: Vector2, name: String, h: float) -> void:
+	if all.size() > MOST or not meta[type].has(name):
+		return
+	var w := Piece.new()
+	w.type = type
+	w.team = team
+	w.part = name
+	w.h = h
+	w.p = q + Vector2(0, h)
+	w.dir = randf() * TAU
+	w.v = Vector2.from_angle(randf() * TAU) * randf_range(70, 130)
+	w.vh = randf_range(50, 80)
+	w.spin = randf_range(-9, 9)
+	w.to_spin = w.spin
+	w.yaw = randf_range(-4, 4)
+	all.append(w)
 
 
 func shades(ci: CanvasItem) -> void:

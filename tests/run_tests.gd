@@ -189,6 +189,33 @@ func _checks() -> void:
 	check(left[1] > 60 and left[1] < 120, "but some survive cannon hits (%d of 200)" % left[1])
 	check(left[2] > 30 and left[2] < 90, "a big bomber sometimes flies on (%d of 200)" % left[2])
 
+	print("Jets on deck")
+	var dk := duel(12)
+	var own := dk.fleets[0]
+	dk.order(0, {"t": "air", "scout": 0, "defend": 0})
+	for k in 1200:
+		dk.step(); dk.events.clear()
+	var stand := own.planes.filter(func(p: Sim.Jet) -> bool: return p.spot >= 0)
+	var spots := {}
+	for p: Sim.Jet in stand: spots[p.spot] = true
+	check(stand.size() >= 12 and spots.size() == stand.size(), "every parked jet has its own place (%d)" % stand.size())
+	var count := own.planes.size()
+	var fires := 0
+	var mending := 0
+	for k in 3:
+		dk._deck_blast(own.carrier, int(Data.PARK.nimitz[stand[k * 3].spot][0]), int(Data.PARK.nimitz[stand[k * 3].spot][1]), 18, ["tu22m3", "kh22"])
+	for p in own.planes:
+		fires += int(p.burns > 0)
+		mending += int(p.mend)
+	check(fires > 0 and mending > 0, "hits next to them burn some and damage others (%d, %d)" % [fires, mending])
+	check(not own.planes.any(func(p: Sim.Jet) -> bool: return (p.burns > 0 or p.mend) and (p.st == Sim.P.READY or p.on_strike)), "none of those can fly")
+	for k in 400:
+		dk.step(); dk.events.clear()
+	check(own.planes.size() < count and own.planes.size() > count - 16, "some are lost, not all (%d of %d left)" % [own.planes.size(), count])
+	for k in 4000:
+		dk.step(); dk.events.clear()
+	check(not own.planes.any(func(p: Sim.Jet) -> bool: return p.burns > 0 or p.mend), "the rest is repaired in the end")
+
 	print("Damage")
 	var sim := duel(3)
 	var lost := [0, 0, 0]

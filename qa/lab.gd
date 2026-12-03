@@ -3,6 +3,7 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
+	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
 	"strike_rus": [34.0, "russia", 0.5], "strike_usa": [46.0, "usa", 0.55],
@@ -638,6 +639,43 @@ func _names() -> void:
 		if t > 12.0: b.cam.zoom = b.cam.zoom.lerp(Vector2.ONE * (1.0 if t < 19.0 else 0.3), 0.03)
 
 
+## Hits on a carrier with a full deck. Nobody aimed at the jets.
+func _deckfire(nation := 0) -> void:
+	place(0, 30, 30)
+	place(1, 82, 30)
+	b.hud.visible = false
+	b.sim.zones.clear()
+	var f := b.sim.fleets[nation]
+	var c := f.carrier
+	for o in b.sim.fleets:
+		for q in o.ships:
+			if q != c:
+				q.y = 6 * Sim.U
+				q.py = q.y
+			q.asm_n = 0
+	b.sim.order(nation, {"t": "air", "scout": 0, "defend": 0})
+	b.sim.fleets[1 - nation].planes.clear()
+	b.sim.planes = b.sim.planes.filter(func(p: Sim.Jet) -> bool: return p.fleet == f)
+	c.x = 45 * Sim.U
+	c.y = 30 * Sim.U
+	c.px = c.x
+	c.py = c.y
+	f.mx = c.x
+	f.my = c.y
+	c.dir = 40
+	var hits := [[3.0, 7, "kh22"], [12.0, 3, "kh22"], [19.0, 11, "granit"]] if nation == 0 else [[3.0, 9, "harpoon"], [8.0, 3, "harpoon"], [8.6, 4, "harpoon"]]
+	for h: Array in hits:
+		at(h[0], func() -> void:
+			_strike_at(c, h[2], h[1], 0)
+			c.by_what = ["tu22m3" if nation == 0 else "fa18c", h[2]]
+			b.sim._deck_blast(c, b.sim._deck_x(c, h[1]), 16, 10 + int(Data.WEAPONS[h[2]].dmg) / 10, c.by_what))
+	follow = func() -> void: b.cam.position = b.pos(c.x, c.y)
+
+
+func _deckhit() -> void:
+	_deckfire(1)
+
+
 ## Everybody who can get out gets out.
 func _eject() -> void:
 	_empty()
@@ -682,13 +720,20 @@ func _eject() -> void:
 			to = b.over_sea(now[0])
 			n = 1.0
 		else:
-			for w in b.wrecks.all:
-				if w.part in ["", "hull", "front"]:
-					to += w.at()
-					n += 1.0
+			# Keeps the whole crew in the picture.
+			var box := Rect2()
 			for m in b.pilots.all:
-				to += m.at() * 2.0
-				n += 2.0
+				box = box.expand(m.at()) if box.size != Vector2.ZERO else Rect2(m.at() - Vector2(40, 40), Vector2(80, 80))
+			if box.size != Vector2.ZERO:
+				to = box.get_center()
+				n = 1.0
+				var fit := minf(900.0 / (box.size.x + 160.0), 560.0 / (box.size.y + 160.0))
+				b.cam.zoom = b.cam.zoom.lerp(Vector2.ONE * clampf(fit, 1.6, 3.2 if not b.wrecks.all.any(func(w: Wrecks.Piece) -> bool: return w.big) else 2.1), 0.05)
+			else:
+				for w in b.wrecks.all:
+					if w.part in ["", "hull", "front"]:
+						to += w.at()
+						n += 1.0
 		if n > 0.0: b.cam.position = b.cam.position.lerp(to / n + Vector2(0, 10), 0.14 if b.cam.position.distance_to(to / n) < 400 else 1.0)
 
 

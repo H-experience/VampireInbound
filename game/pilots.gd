@@ -32,8 +32,8 @@ func _init(battle: Battle) -> void:
 	b = battle
 
 
-## kind as in CREW. roll: how far the aircraft is turned over, dir: where its nose points.
-func out(p: Vector2, h: float, v: Vector2, vh: float, dir: float, roll: float, kind: int) -> void:
+## kind as in CREW. apart: seats leave at an angle, so that they do not hit each other. roll: how far the aircraft is turned over, dir: where its nose points.
+func out(p: Vector2, h: float, v: Vector2, vh: float, dir: float, roll: float, kind: int, apart := 0.0) -> void:
 	var m := Man.new()
 	m.p = p
 	m.h = h
@@ -47,7 +47,8 @@ func out(p: Vector2, h: float, v: Vector2, vh: float, dir: float, roll: float, k
 		var up := cos(roll) * kind
 		m.burn = 0.42
 		m.push = Vector3(side.x * sin(roll) * 330.0 * kind, side.y * sin(roll) * 330.0 * kind, 370.0 * up)
-		m.v += Vector2(m.push.x, m.push.y) * 0.15 + Vector2.from_angle(randf() * TAU) * 12.0
+		m.push += Vector3(side.x, side.y, 0) * apart * 100.0
+		m.v += Vector2(m.push.x, m.push.y) * 0.15 + Vector2.from_angle(randf() * TAU) * 5.0
 		m.vh = minf(m.vh, 40.0) + 50.0 * up      # A steep fall uses up the rocket.
 		m.opens = randf_range(0.95, 1.25)
 		# The canopy or hatch goes first.
