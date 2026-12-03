@@ -1315,6 +1315,7 @@ func _step_missile(m: Missile) -> void:
 			if not m.tried and d < 3 * U:
 				m.tried = true
 				if _defend(t, m):
+					_chase_decoy(m)
 					return
 		var a := IMath.angle(dx, dy)
 		m.dir = IMath.turn(m.dir, a, m.agile + (tick - m.lit) * 10)
@@ -1335,6 +1336,7 @@ func _step_missile(m: Missile) -> void:
 	if not m.tried and d < 4 * U and t.alive:
 		m.tried = true
 		if _ship_decoys(t, m):
+			_chase_decoy(m)
 			return
 	if d <= m.speed + 1500:
 		if t.alive and absi(t.x - m.x) + absi(t.y - m.y) < 3 * U:

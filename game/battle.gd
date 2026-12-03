@@ -48,7 +48,7 @@ var picked: Sim.Ship                      ## Own ship whose details are shown.
 var ship_views := {}
 var jet_looks := {}                       ## id: [direction, bank, how visible, height, what is left of the step from the deck, size on deck, seconds in the air]
 var deck_spots := {}                      ## id: [place, direction, size] where a jet was last drawn before it took off or landed.
-var msl_looks := {}                       ## id: [height it was let go at (below zero: from a ship), height now, height a tick ago, where the smoke has got to]
+var msl_looks := {}                       ## id: [height it was let go at (below zero: from a ship), height now, height a tick ago, where the smoke has got to, how fast it climbs]
 var clouds: ColorRect
 var wrecks: Wrecks                        ## Aircraft on their way down.
 var _chutes: Array = []                   ## [place, height, age]
@@ -593,7 +593,7 @@ func over_sea(j: Sim.Jet) -> Vector2:
 func _let_go(m: Sim.Missile, j: Sim.Jet) -> void:
 	var v: Array = jet_looks.get(j.id, [])
 	var h: float = v[3] if v else 90.0
-	msl_looks[m.id] = [h, h, h, Vector2.INF]
+	msl_looks[m.id] = [h, h, h, Vector2.INF, 0.0]
 
 
 ## The motor lights: only now it is loud and bright.
@@ -690,13 +690,15 @@ func _trails() -> void:
 		here[m.id] = true
 		var l: Array = msl_looks.get(m.id, [])
 		if l.is_empty():
-			l = [-1.0, _plan_height(m), 0.0, Vector2.INF]
+			l = [-1.0, _plan_height(m), 0.0, Vector2.INF, 0.0]
 			l[2] = l[1]
 			msl_looks[m.id] = l
 		else:
 			l[2] = l[1]
-			# No steeper than half the way up the screen, so it never jumps.
-			l[1] = minf(_plan_height(m), l[2] + maxf(2.5, m.speed * K * 0.8))
+			# Climbs and dives in a curve, also when it picks a new target.
+			var most := maxf(2.5, m.speed * K * 0.8)
+			l[4] = lerpf(l[4], clampf(_plan_height(m) - l[2], -most, most), 0.3 if sim.tick >= m.lit else 1.0)
+			l[1] = l[2] + l[4]
 		if sim.tick == maxi(m.lit, m.born + 1) and l[0] >= 0.0:
 			_ignite(m)
 		if sim.tick < m.lit or not _can_see(m):
