@@ -6,7 +6,7 @@ const CLIPS := {   # seconds, side, zoom
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
 	"strike_rus": [34.0, "russia", 0.5], "strike_usa": [46.0, "usa", 0.55],
 	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [33.0, "usa", 1.9], "flares": [14.0, "russia", 1.5],
-	"notch": [24.0, "russia", 1.35], "crash": [47.0, "usa", 3.2], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
+	"notch": [24.0, "russia", 1.35], "rolls": [32.0, "usa", 3.0], "crash": [47.0, "usa", 3.2], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
 	"controls": [30.0, "usa", 0.6], "b52": [47.0, "usa", 0.62], "slava": [22.0, "russia", 0.8], "sink": [20.0, "usa", 1.0], "map": [24.0, "russia", 0.2], "battle": [40.0, "usa", 0.45],
 }
 var b: Battle
@@ -483,6 +483,37 @@ func _notch() -> void:
 			if p.alive: sum += b.at(p, b.alpha) / Battle.PX; n += 1
 		if n: eye[0] = eye[0].lerp(sum / n + Vector2(2.2, -0.4), 0.05)
 		b.cam.position = eye[0] * Battle.PX
+
+
+## Close up: every aircraft dives, levels out over the waves and climbs back. Fighters roll into the dive.
+func _rolls() -> void:
+	_empty()
+	var show := [["su33", 1, 7.5], ["f14b", 0, 7.5], ["fa18c", 0, 7.5], ["tu22m3", 1, 5.0], ["e2c", 0, 4.5]]
+	var who := [null]
+	var when := 0.1
+	for i in show.size():
+		var s: Array = show[i]
+		at(when, func() -> void:
+			for p in b.sim.planes: p.alive = false
+			who[0] = _solo(s[0], s[1], 47, 30, 0)
+			who[0].aams.clear()
+			b.cam.zoom = Vector2.ONE * (3.0 if i < 3 else 2.0)
+			b.cam.position = b.at(who[0], b.alpha) - Vector2(0, 90))
+		at(when + 1.2, func() -> void:
+			if i < 3:
+				who[0].notch_dir = 190 if i % 2 == 0 else 834
+				who[0].notch_until = b.sim.tick + 55
+			else:
+				who[0].gy = who[0].y + (40 if i == 3 else -40) * Sim.U)
+		if i < 3:
+			at(when + 5.4, func() -> void:
+				who[0].gy = who[0].y
+				who[0].dodge = b.sim.tick + 26)
+		when += s[2]
+	follow = func() -> void:
+		if not who[0]: return
+		who[0].role = Sim.Role.SCOUT
+		b.cam.position = b.cam.position.lerp(b.over_sea(who[0]) + Vector2(0, 10), 0.12)
 
 
 ## What a hit looks like on every kind of aircraft.

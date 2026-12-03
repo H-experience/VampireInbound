@@ -220,30 +220,31 @@ def scene(w, h, span_x, samples=40, tilt=TILT, catcher=True, persp=False):
 
 def finish(path, out, levels=26, strength=1.0):
     """Firmer contrast and fewer shades with a fine dither, so the sheet looks like sprites and not like a photo."""
-    im = bpy.data.images.load(str(path)); w, h = im.size; a = np.array(im.pixels[:], np.float32).reshape(h, w, 4); rgb, al = a[..., :3], a[..., 3:]
+    im = bpy.data.images.load(str(path)); w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(h, w, 4); rgb, al = a[..., :3], a[..., 3:]
     c = np.clip((rgb - 0.5) * 1.14 + 0.5, 0, 1); grey = c.mean(2, keepdims=True); c = np.clip(grey + (c - grey) * 1.25, 0, 1)
     bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], np.float32) / 16 - 0.47
     d = np.tile(bayer, (h // 4 + 1, w // 4 + 1))[:h, :w, None]; c = np.clip(np.round(c * levels + d * 0.55 * strength) / levels, 0, 1)
     al = np.where(al < 0.03, 0, al); al = np.where((rgb.max(2, keepdims=True) < 0.05) & (al < 0.99), al * 0.5, al);  # Softer shadows.
-    a[..., :3] = c; a[..., 3:] = al; im.pixels = a.ravel().tolist(); im.filepath_raw = str(out); im.file_format = "PNG"; im.save(); bpy.data.images.remove(im)
+    a[..., :3] = c; a[..., 3:] = al; im.pixels.foreach_set(a.ravel()); im.filepath_raw = str(out); im.file_format = "PNG"; im.save(); bpy.data.images.remove(im)
 
 def clear():
     bpy.ops.wm.read_factory_settings(use_empty=True); _mats.clear()
 
-def sheet(name, build, length, px, banks=(0,), shadow=True, dirs=DIRS, pad=1.16, samples=48, variants=None):
-    """One picture with every direction. length is the longest side in metres, px how many pixels that gets."""
-    clear(); cell = int(math.ceil(px * pad / 4) * 4); mpp = length / px; cols = 8 if len(banks) == 1 else 16
-    rows = dirs * len(banks) // cols; o = build(); o.hide_render = False
+def sheet(name, build, length, px, poses=((0, (0,)),), shadow=True, dirs=DIRS, pad=1.16, samples=48, variants=None):
+    """One picture with every direction. length is the longest side in metres, px how many pixels that gets.
+    poses: [(how far the nose points up, the rolls that exist for it), ...] in degrees."""
+    flat = [(p, b) for p, bs in poses for b in bs]
+    clear(); cell = int(math.ceil(px * pad / 4) * 4); mpp = length / px; cols = 8 if len(flat) == 1 else (16 if len(flat) < 8 else 32); rows = dirs * len(flat) // cols; o = build(); o.hide_render = False
     s = scene(cols * cell, rows * cell, cols * cell * mpp, samples, catcher=shadow); ct = math.cos(math.radians(TILT)); k = 0
-    for b in banks:
+    for p, b in flat:
         for i in range(dirs):
             q = o if k == 0 else o.copy()
             if k: s.collection.objects.link(q)
             cx = (k % cols + 0.5 - cols / 2) * cell * mpp; cy = -(k // cols + 0.5 - rows / 2) * cell * mpp / ct
-            q.matrix_world = Matrix.Translation((cx, cy, 0)) @ Matrix.Rotation(-i * math.tau / dirs, 4, "Z") @ Matrix.Rotation(math.radians(b), 4, "X"); k += 1
+            q.matrix_world = Matrix.Translation((cx, cy, 0)) @ Matrix.Rotation(-i * math.tau / dirs, 4, "Z") @ Matrix.Rotation(math.radians(-p), 4, "Y") @ Matrix.Rotation(math.radians(b), 4, "X"); k += 1
     raw = TMP / f"{name}.png"; s.render.filepath = str(raw); bpy.ops.render.render(write_still=True); finish(raw, OUT / f"{name}.png")
     meta = OUT / "units.json"; j = json.loads(meta.read_text()) if meta.exists() else {}
-    j[name] = {"cell": cell, "cols": cols, "dirs": dirs, "banks": list(banks), "px": px, "length": length}; meta.write_text(json.dumps(j, indent=1, sort_keys=True)); print("SHEET", name, cell * cols, cell * rows)
+    j[name] = {"cell": cell, "cols": cols, "dirs": dirs, "poses": [[p, len(b)] for p, b in poses], "px": px, "length": length}; meta.write_text(json.dumps(j, indent=1, sort_keys=True)); print("SHEET", name, cell * cols, cell * rows)
 
 def icon(name, build, length, sea, w=440, h=270, yaw=-35, fit=1.14):
     """A colourful portrait for the buttons."""
