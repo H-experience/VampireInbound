@@ -784,9 +784,21 @@ func _menu(w: float, h: float) -> void:
 	_box(Rect2(r.position + Vector2(100, 212), Vector2(300, 56)), "Main menu", b.leave)
 
 
+var _watched := 5.0     ## How long the end screen waits for the carrier.
+
+
 func _end(w: float, h: float) -> void:
-	var a := clampf(over - 5.0, 0.0, 1.0)
+	# The carrier goes down first, the numbers come when she is gone or when you have seen enough.
+	if over <= _watched:
+		for v: ShipView in b.ship_views.values():
+			if v.s.slot < 0 and v.dying >= 0.0 and over < 70.0:
+				_watched = maxf(_watched, over + 1.5)
+	var a := clampf(over - _watched, 0.0, 1.0)
 	if a <= 0.0:
+		if over > 5.0:
+			_hot.clear()
+			_hot.append([Rect2(0, 0, w, h), func() -> void: _watched = over - 0.001, Callable(), ""])
+			txt(Vector2(0, h - Battle.BOTTOM - 24), "Click for the result", 16, Color(1, 1, 1, 0.6 * clampf(over - 5.0, 0.0, 1.0)), FONT, 1, w)
 		return
 	var won := b.sim.winner == b.me.team
 	draw_rect(Rect2(0, 0, w, h), Color(0, 0.02, 0.04, 0.6 * a))
