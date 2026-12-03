@@ -156,7 +156,7 @@ func _strike_usa() -> void:
 			look(lerpf(b.cam.position.x / Battle.PX, 47, 0.01), 30)
 
 
-## Six B-52s come in from land and let go of 72 Harpoons.
+## Six B-52s come in from land and let go of 48 Harpoons.
 func _b52() -> void:
 	place(0, 25, 30)
 	place(1, 49, 30)
@@ -652,7 +652,9 @@ func _eject() -> void:
 			p.alive = false
 			b._jet_down(p, s[2], 1.0)
 			for w in b.wrecks.all:
-				if s[4] == 1: w.h = 24.0
+				if s[4] == 1:
+					w.h = 48.0
+					w.vh = -150.0
 				if s[4] == 2:
 					w.turn = PI
 					w.spin = 0.0

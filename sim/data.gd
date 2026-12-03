@@ -35,7 +35,7 @@ const WEAPONS := {
 ## gun: range, damage of a shell, shells in a salvo, seconds between salvos.
 ## sam: [weapon, rounds, seconds between shots]. ciws: percent chance per burst, five bursts a second.
 const SHIPS := {
-	"nimitz": {"name": "Nimitz class", "role": "Aircraft carrier", "tons": 97000, "cells": 16, "hands": 36, "mags": [4, 11], "stand": 9300, "size": 3.2, "asm": [], "sam": [["sparrow", 24, 0.8]], "ciws": 7,
+	"nimitz": {"name": "Nimitz class", "role": "Aircraft carrier", "tons": 97000, "cells": 16, "hands": 36, "mags": [4, 11], "stand": 8800, "size": 3.2, "asm": [], "sam": [["sparrow", 24, 0.8]], "ciws": 7,
 		"parts": [["cats", "Bow catapults", 3], ["cats", "Waist catapults", 7], ["radar", "Island and radar", 10], ["control", "Damage control", 8], ["power", "Forward reactor", 6], ["power", "Aft reactor", 9], ["engine", "Forward engine room", 7], ["engine", "Aft engine room", 10], ["hangar", "Hangar", 8], ["wires", "Arresting wires", 13], ["sam0", "Forward Sea Sparrow", 2], ["sam0", "Aft Sea Sparrow", 14], ["ciws", "Forward Phalanx", 1], ["ciws", "Aft Phalanx", 15], ["rudder", "Steering gear", 15]],
 		"deck": 42, "launch": 1.3, "rearm": 30.0, "names": ["USS Theodore Roosevelt", "USS Nimitz", "USS Abraham Lincoln"]},
 	"ticonderoga": {"name": "Ticonderoga class", "role": "Air defence cruiser", "tons": 9800, "cells": 10, "hands": 13, "mags": [2, 8], "stand": 1000, "size": 2.1, "asm": ["harpoon", 8], "sam": [["sm2", 60, 0.45]], "ciws": 6, "gun": [5.5, 17, 2, 1.3],
@@ -44,7 +44,7 @@ const SHIPS := {
 	"burke": {"name": "Arleigh Burke class", "role": "Destroyer", "tons": 8400, "cells": 10, "hands": 13, "mags": [2, 8], "stand": 800, "size": 1.9, "asm": ["harpoon", 8], "sam": [["sm2", 40, 0.7]], "ciws": 6, "gun": [5.5, 17, 1, 0.9],
 		"parts": [["gun", "Gun", 1], ["sam0", "Forward launch cells", 2], ["radar", "Bridge and Aegis radar", 3], ["ciws", "Forward Phalanx", 3], ["control", "Damage control", 4], ["power", "Forward generators", 4], ["engine", "Forward engine room", 5], ["engine", "Aft engine room", 6], ["asm", "Harpoon launchers", 6], ["power", "Aft generators", 7], ["ciws", "Aft Phalanx", 7], ["sam0", "Aft launch cells", 8], ["rudder", "Steering gear", 9]],
 		"names": ["USS Arleigh Burke", "USS Barry", "USS Stout", "USS Mitscher", "USS Laboon", "USS Ramage"]},
-	"kuznetsov": {"name": "Kuznetsov class", "role": "Aircraft-carrying cruiser", "tons": 58000, "cells": 14, "hands": 18, "mags": [3, 10], "stand": 5100, "size": 3.0, "asm": ["granit", 12], "sam": [["kinzhal", 64, 0.6]], "ciws": 8,
+	"kuznetsov": {"name": "Kuznetsov class", "role": "Aircraft-carrying cruiser", "tons": 58000, "cells": 14, "hands": 18, "mags": [3, 10], "stand": 5700, "size": 3.0, "asm": ["granit", 12], "sam": [["kinzhal", 64, 0.6]], "ciws": 8,
 		"parts": [["cats", "Ski jump and deck", 1], ["asm", "Granit silos", 3], ["radar", "Island and radar", 8], ["control", "Damage control", 7], ["power", "Forward generators", 5], ["power", "Aft generators", 9], ["engine", "Forward boiler room", 6], ["engine", "Aft boiler room", 8], ["hangar", "Hangar", 7], ["wires", "Arresting wires", 11], ["sam0", "Forward Kinzhal", 2], ["sam0", "Aft Kinzhal", 12], ["ciws", "Forward Kortik", 2], ["ciws", "Aft Kortik", 12], ["rudder", "Steering gear", 13]],
 		"deck": 24, "launch": 2.0, "rearm": 34.0, "names": ["Admiral Kuznetsov"]},
 	"kirov": {"name": "Kirov class", "role": "Nuclear missile cruiser", "tons": 25000, "cells": 12, "hands": 12, "mags": [3, 4, 10], "stand": 1900, "size": 2.6, "asm": ["granit", 20], "sam": [["s300f", 60, 0.5], ["kinzhal", 48, 0.8]], "ciws": 8, "gun": [5.5, 12, 2, 0.8],
@@ -67,8 +67,8 @@ const PLANES := {
 	"e2c": {"name": "E-2C Hawkeye", "role": "Radar plane", "hp": 1, "cm": [2, 4], "speed": 0.6, "turn": 6, "aam": [], "asm": [], "see": [25.0, 32.0, 17.0], "stay": 240.0, "cost": 120, "aew": true},
 	"su33": {"name": "Su-33", "role": "Air superiority fighter", "hp": 1, "speed": 1.25, "turn": 12, "aam": [["r27", 6], ["r27t", 2], ["r73", 4]], "asm": [], "cm": [5, 4], "see": [10.0, 15.0, 8.0], "stay": 120.0, "cost": 55},
 	"ka31": {"name": "Ka-31", "role": "Radar helicopter", "hp": 1, "cm": [3, 2], "speed": 0.4, "turn": 8, "aam": [], "asm": [], "see": [20.0, 25.0, 13.0], "stay": 240.0, "cost": 80, "aew": true},
-	"tu22m3": {"name": "Tu-22M3", "role": "Long-range bomber", "hp": 2, "speed": 1.35, "turn": 5, "aam": [], "asm": ["kh22", 2], "cm": [6, 8], "see": [12.0, 10.0, 4.0], "stay": 9999.0, "cost": 65, "raid": true},
-	"b52g": {"name": "B-52G Stratofortress", "role": "Heavy bomber", "hp": 2, "speed": 0.95, "turn": 4, "aam": [], "asm": ["harpoon", 12], "reach": 21.0, "cm": [8, 10], "see": [12.0, 10.0, 4.0], "stay": 9999.0, "cost": 140, "raid": true},
+	"tu22m3": {"name": "Tu-22M3", "role": "Long-range bomber", "hp": 2, "speed": 1.35, "turn": 5, "aam": [], "asm": ["kh22", 2], "cm": [6, 8], "see": [12.0, 10.0, 4.0], "stay": 9999.0, "cost": 55, "raid": true},
+	"b52g": {"name": "B-52G Stratofortress", "role": "Heavy bomber", "hp": 2, "speed": 0.95, "turn": 4, "aam": [], "asm": ["harpoon", 8], "reach": 21.0, "cm": [8, 10], "see": [12.0, 10.0, 4.0], "stay": 9999.0, "cost": 115, "raid": true},
 }
 
 const NATIONS := {
@@ -76,14 +76,14 @@ const NATIONS := {
 		"name": "USA", "carrier": "nimitz", "escorts": ["ticonderoga", "burke", "burke"],
 		"wing": [["f14b", 10], ["fa18c", 16], ["e2c", 2]],
 		"shop": [
-			{"id": "f14b", "n": 2, "cost": 110}, {"id": "fa18c", "n": 2, "cost": 100}, {"id": "b52g", "n": 2, "cost": 280}, {"id": "e2c", "n": 1, "cost": 120},
+			{"id": "f14b", "n": 2, "cost": 110}, {"id": "fa18c", "n": 2, "cost": 100}, {"id": "b52g", "n": 2, "cost": 230}, {"id": "e2c", "n": 1, "cost": 120},
 			{"id": "burke", "n": 1, "cost": 450}, {"id": "ticonderoga", "n": 1, "cost": 650},
 		]},
 	"russia": {
 		"name": "Russia", "carrier": "kuznetsov", "escorts": ["kirov", "sovremenny", "sovremenny"],
 		"wing": [["su33", 16], ["ka31", 2]],
 		"shop": [
-			{"id": "su33", "n": 2, "cost": 110}, {"id": "tu22m3", "n": 4, "cost": 260}, {"id": "ka31", "n": 1, "cost": 80},
+			{"id": "su33", "n": 2, "cost": 110}, {"id": "tu22m3", "n": 4, "cost": 220}, {"id": "ka31", "n": 1, "cost": 80},
 			{"id": "sovremenny", "n": 1, "cost": 450}, {"id": "slava", "n": 1, "cost": 750}, {"id": "kirov", "n": 1, "cost": 900},
 		]},
 }

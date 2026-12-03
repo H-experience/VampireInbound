@@ -46,9 +46,9 @@ func out(p: Vector2, h: float, v: Vector2, vh: float, dir: float, roll: float, k
 	if m.seat:
 		var up := cos(roll) * kind
 		m.burn = 0.42
-		m.push = Vector3(side.x * sin(roll) * 330.0 * kind, side.y * sin(roll) * 330.0 * kind, 420.0 * up)
+		m.push = Vector3(side.x * sin(roll) * 330.0 * kind, side.y * sin(roll) * 330.0 * kind, 370.0 * up)
 		m.v += Vector2(m.push.x, m.push.y) * 0.15 + Vector2.from_angle(randf() * TAU) * 12.0
-		m.vh = maxf(m.vh, 0.0) * 0.5 + 60.0 * up
+		m.vh = minf(m.vh, 40.0) + 50.0 * up      # A steep fall uses up the rocket.
 		m.opens = randf_range(0.95, 1.25)
 		# The canopy or hatch goes first.
 		b._sparks.append(["scrap", m.at(), v * 0.5 + side * randf_range(-40, 40) - Vector2(0, 90 * up), 0.0, 0.9, 0.7])
@@ -78,7 +78,7 @@ func step(delta: float) -> void:
 			m.open = move_toward(m.open, 1.0, delta * 2.2)
 		if m.open > 0.0:
 			m.v = m.v.lerp(Vector2(7.0, 0.0), 1.0 - exp(-2.6 * delta))
-			m.vh = lerpf(m.vh, -13.0, 1.0 - exp(-3.2 * m.open * delta))
+			m.vh = lerpf(m.vh, -27.0, 1.0 - exp(-3.2 * m.open * delta))
 		else:
 			m.vh -= DROP * delta
 			m.v *= exp(-0.5 * delta)
