@@ -203,8 +203,10 @@ func _ready() -> void:
 	for i in 40:
 		await wait(0.5)
 		if b.hud.over > 6.5: break
-	check(b.sim.winner == 0 and b.hud.over > 6.0, "the end screen comes")
+	check(b.sim.winner == 0 and b.hud.over > 6.0 and b.hud._hot.size() == 1, "the carrier goes down before the end screen comes")
 	if b.hud.over > 6.0:
+		await click(b.hud.size / 2.0); await wait(1.5)
+		check(b.hud._hot.size() == 2, "a click brings the end screen")
 		await click(b.hud._hot[0][0].get_center()); await wait(0.5)
 		check(scene() is Battle and scene() != b and scene().sim.tick < 100, "Fight again")
 		b = scene() as Battle

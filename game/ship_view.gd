@@ -28,7 +28,7 @@ var shown := 0.0
 var lean := Vector3.ZERO    ## What the shader shows: list, trim and how deep it lies. Follows the battle slowly.
 var fate := 0
 var down := {}             ## Systems that were out when we last looked.
-var halves: Array[Sprite2D] = []
+var end: Sinking           ## Takes over when she goes down.
 var _raw := 0.0
 
 
@@ -185,99 +185,21 @@ func _draw_deck() -> void:
 			Art.draw(deck, p.type, q, dir, size)
 
 
-func sink(how: int) -> void:
+## as_ picks one of Sinking.How, otherwise what happened to her and chance decide.
+func sink(how: int, as_ := -1) -> void:
 	dying = 0.0
 	fate = how
-	if how == Hull.Fate.EXPLODED:
-		white = 1.0
 	deck.visible = false
 	hull.material.set_shader_parameter("white", 0.0)
+	end = Sinking.new().setup(self, how, as_)
+	add_child(end)
 
 
-## The crew is off, or she can't float any more: the sea takes its time.
-func _go_under(delta: float) -> void:
-	var big := s.slot < 0
-	var length := (44.0 if big else 30.0) * (0.75 if fate != Hull.Fate.ABANDONED else 1.0)
-	var before := dying
-	dying += delta
-	var t := clampf(dying / length, 0.0, 1.0)
-	var h := s.hull
-	var over := 1.0 if h.list >= 0 else -1.0
-	var nose := 1.0 if h.trim >= 0 else -1.0
-	var rolls := fate == Hull.Fate.ROLLED
-	var goal := Vector3(over * (1.7 if rolls else 0.45), nose * (0.35 if rolls else 1.25), 0.0)
-	var k := t * t * (3.0 - 2.0 * t)
-	var now := lean.lerp(goal, k)
-	now.z = lerpf(lean.z, 2.9, pow(t, 2.2))
-	hull.material.set_shader_parameter("float_", now)
-	hull.scale = Vector2.ONE * l / Art.meta[s.type].px * (1.0 - 0.07 * t)
-	hull.position = Vector2(0, l * 0.035 * t)
-	if shown <= 0.0:
-		pass
-	elif randf() < delta * (26.0 if big else 16.0):
-		var i := randi() % h.n
-		var p := position + section(i, randf_range(-0.03, 0.03))
-		if h.fire[i] > 60 and t < 0.75:
-			b.smoke.add(p, randf_range(60, 130), randf_range(2.5, 5.0), Puffs.SMOKE, Color(0.09, 0.085, 0.08, 0.75 * (1.0 - t)))
-			b.smoke.add(p, randf_range(26, 48), 0.6, Puffs.FIRE, Color.WHITE)
-		b.foam.add(position + section(i, randf_range(-0.08, 0.08)), randf_range(40, 100) * (0.5 + t), 3.0, Puffs.SMOKE, Color(0.78, 0.9, 0.92, 0.25 + 0.35 * t))
-		if t > 0.5:      # Air bursts out of the hull.
-			b.smoke.add(p - Vector2(0, 12), randf_range(30, 70), 1.2, Puffs.SMOKE, Color(0.88, 0.95, 0.97, 0.6))
-	if int(dying * 0.8) != int(before * 0.8) and dying < length * 0.4:      # Life rafts.
-		b.rafts.append([position + section(randi() % h.n, 0.07 * (1 if randf() < 0.5 else -1)), Vector2.from_angle(randf() * TAU) * randf_range(5, 11), 0.0])
-	if dying > length:
-		b.foam.add(position, l * 0.9, 9.0, Puffs.SMOKE, Color(0.02, 0.03, 0.04, 0.5))        # Oil.
-		b.foam.add(position, l * 0.7, 2.0, Puffs.RING, Color(0.9, 0.96, 1, 0.8))
-		queue_free()
-		b.ship_views.erase(s.id)
-
-
-## Explosions run along the hull, it breaks in two, and both halves slide under.
 func _sink(delta: float) -> void:
-	if fate != Hull.Fate.EXPLODED:
-		_go_under(delta)
-		return
-	var before := dying
 	dying += delta
-	white = move_toward(white, 0.0, delta * 3.0)
-	var big := s.slot < 0
-	var length := 11.0 if big else 7.0
-	if visible or shown > 0.0:
-		if dying < length * 0.45 and int(dying * 6.0) != int(before * 6.0):
-			b.explode(position + along(randf_range(-0.45, 0.45), randf_range(-0.04, 0.04)), randf_range(0.7, 1.6) * (1.5 if big else 1.0), false)
-			white = maxf(white, 0.35)
-		if randf() < delta * 26.0:
-			b.smoke.add(position + along(randf_range(-0.4, 0.4)), randf_range(70, 170), randf_range(3, 7), Puffs.SMOKE, Color(0.09, 0.085, 0.08, 0.8))
-			b.foam.add(position + spot(randf_range(-0.5, 0.5) * l / m1, randf_range(-0.1, 0.1) * l / m1), randf_range(50, 130), 3.0, Puffs.SMOKE, Color(0.75, 0.88, 0.9, 0.5))
-	if halves:
-		var t := clampf((dying - length * 0.2) / (length * 0.8), 0.0, 1.0)
-		var d := spot(1, 0).normalized()
-		for i in 2:
-			var side := 1.0 if i == 0 else -1.0
-			var h := halves[i]
-			h.position = d * side * l * 0.09 * sqrt(t) + Vector2(0, l * 0.05 * t * t)
-			h.rotation = hull.rotation + side * 0.3 * t * (1.0 if cos(heading) >= 0.0 else -1.0)
-			h.scale = hull.scale * Vector2(1.0 - 0.12 * t, 1.0 - 0.25 * t)
-			h.material.set_shader_parameter("drown", t)
-			h.material.set_shader_parameter("white", white)
-	else:
-		hull.material.set_shader_parameter("white", white)
-		if dying > length * 0.2:
-			_split()
-			b.explode(position, 3.4 if big else 2.2, true)
-	if dying > length:
+	hull.modulate.a = 1.0 - smoothstep(0.1, 0.9, dying)      # The 3D hull lies on top, only the sprite's shadow is left to fade.
+	hull.visible = dying < 0.9
+	end.step(delta)
+	if end.over:
 		queue_free()
 		b.ship_views.erase(s.id)
-
-
-func _split() -> void:
-	var d := spot(1, 0).normalized().rotated(-hull.rotation)
-	for side: float in [1.0, -1.0]:
-		var h: Sprite2D = hull.duplicate()
-		h.material = hull.material.duplicate()
-		h.material.set_shader_parameter("cut", Vector3(d.x, d.y, side))
-		h.material.set_shader_parameter("hurt", 1.0)
-		add_child(h)
-		halves.append(h)
-	hull.visible = false
-	deck.visible = false
