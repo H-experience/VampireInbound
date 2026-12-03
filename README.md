@@ -29,6 +29,8 @@ Damage: there are no hit points. `sim/hull.gd` models a ship as sections from th
 
 Jets on deck: every parked jet has a place (`Data.PARK`, `_deck` in `sim/sim.gd`). Nobody aims at them, but a hit on the carrier burns or damages what stands near it (`_deck_blast`), and armed jets blow up and take their neighbours with them.
 
+Submarines: `sim/deep.gd` is everything under water, `game/depths.gd` draws it. `Sim.subs` is a list of its own, so radar, guns and anti-ship missiles can't touch a submerged boat. There is one order for all of them, hunt or guard (key G). They fire torpedoes on their own; their missiles are a row in the strike plan, and firing gives them away. They are found by sonar of ships and of other boats, by the sonar that helicopters lower into the water, and by their own noise (`noise` in `sim/data.gd`). A hit opens sections and breaks systems like on a ship (`Hull.crush`), but the pressure lets the water in much faster (`PRESS`). A boat that floods blows its tanks and comes up, where its crew can get out and everybody can shoot at it. `skin` is what the outer hull keeps away, `sinks` how much of the boat may be under water.
+
 Strikes: `plan_salvo` in `sim/sim.gd` takes targets with shares and a number of missiles for each kind of shooter. `plan_strike` is the quick version behind Q, E and R, which the computer player also uses. Bombers wait behind the carrier (`_hold`). `Fleet.op` and `strike_state` say how far a strike is, the order `now` ends the waiting (`_fire_now`). A B-52 fires from further away (`reach`) than a ship with the same missile.
 
 Wrecks: `art/wrecks.py` cuts the aircraft models into pieces and films them tumbling, `art/pack_wrecks.py` packs them. After a change to an aircraft:
@@ -44,6 +46,7 @@ The kill log is `_log` in `game/battle.gd` and `_kill_log` in `game/hud.gd`. Nam
 
 - `sim/` the battle in whole numbers, without graphics. Everything, also the AI, acts through `Sim.order()`, so a seed and the order log replay exactly. That is the base for multiplayer.
 - `sim/data.gd` every unit and weapon.
+- `sim/deep.gd` submarines, torpedoes, sonar and helicopters.
 - `sim/admiral.gd` the computer player. It only looks at what its own side has spotted.
 - `game/sfx.gd` sounds, music and the saved settings (`user://settings.cfg`).
 - `game/` everything on screen. It reads the simulation and never changes it.

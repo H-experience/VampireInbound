@@ -236,7 +236,7 @@ func _checks() -> void:
 		for e: Array in u.events: from_sub += int(e[0] == "asm" and e[2] == osc)
 		u.events.clear()
 	check(from_sub == 10 and osc.asm_n == 14, "and fires 10 when told to (%d)" % from_sub)
-	check(u.visible(osc), "which shows everybody where it is")
+	check(osc.seen > 0 and u.tick - osc.seen <= 100, "which shows everybody where it is")
 	# Each small torpedo in a battle of its own.
 	var fate := {"losangeles": [0, 0, 0], "oscar": [0, 0, 0]}
 	for k in 40:

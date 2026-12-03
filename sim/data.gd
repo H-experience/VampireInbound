@@ -73,11 +73,11 @@ const SHIPS := {
 	# skin: percent of a hit that stays outside, in the space between the two hulls. sinks: percent of the whole boat that may be under water.
 	"losangeles": {"name": "Los Angeles class", "role": "Attack submarine", "tons": 6900, "cells": 8, "hands": 7, "mags": [], "stand": 600, "size": 1.5, "asm": ["harpoon", 12], "sam": [], "ciws": 0, "sinks": 18,
 		"parts": [["sonar", "Sonar sphere", 0], ["asm", "Missile tubes", 1], ["tubes", "Torpedo room", 2], ["control", "Control room", 3], ["tanks", "Ballast tanks", 4], ["power", "Reactor", 5], ["engine", "Turbines", 6], ["rudder", "Propeller and rudders", 7]],
-		"sub": true, "sonar": 6.5, "towed": 0, "noise": 50, "tubes": ["mk48", 4], "skin": 10,
+		"sub": true, "sonar": 6.5, "towed": 0, "noise": 50, "tubes": ["mk48", 4], "skin": 25,
 		"names": ["USS Los Angeles", "USS Dallas", "USS Greeneville", "USS Cheyenne", "USS Topeka", "USS Annapolis"]},
 	"oscar": {"name": "Oscar II class", "role": "Cruise missile submarine", "tons": 19400, "cells": 10, "hands": 8, "mags": [], "stand": 1200, "size": 1.95, "asm": ["granit", 24], "sam": [], "ciws": 0, "sinks": 30,
 		"parts": [["sonar", "Sonar", 0], ["tubes", "Torpedo room", 1], ["tanks", "Ballast tanks", 2], ["control", "Control room", 3], ["asm", "Forward Granit tubes", 3], ["asm", "Aft Granit tubes", 5], ["power", "Forward reactor", 6], ["power", "Aft reactor", 7], ["engine", "Turbines", 8], ["rudder", "Propellers and rudders", 9]],
-		"sub": true, "sonar": 5.0, "towed": 0, "noise": 85, "tubes": ["type65", 4], "skin": 45,
+		"sub": true, "sonar": 5.0, "towed": 0, "noise": 85, "tubes": ["type65", 4], "skin": 20,
 		"names": ["Omsk", "Tomsk", "Smolensk", "Orel", "Tver", "Voronezh"]},
 }
 

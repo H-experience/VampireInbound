@@ -5,6 +5,7 @@ extends RefCounted
 
 const U := Sim.U
 const TPS := Sim.TPS
+const PRESS := 700            ## Percent of the normal force of the water on a submerged boat.
 const LOST := 40 * TPS         ## How long everybody keeps searching where a submarine was last heard.
 const ARMS := 3 * U            ## Decoys work against a torpedo that is closer than this.
 const POSTS := [[8, -5], [8, 5], [-4, 0]]
@@ -53,7 +54,7 @@ static func _care(sim: Sim, s: Sim.Sub, home: bool) -> void:
 	var f := s.fleet
 	var h := s.hull
 	var mine := f.care == s.id
-	h.press = 100 if s.up else 260
+	h.press = 100 if s.up else PRESS
 	h.step(sim, (Data.FOCUS if mine else 100) * (2 if home else 1), f.care_cell if mine else -1, home and sim.defcon() > 1)
 	if h.fate != Hull.Fate.AFLOAT:
 		lost(sim, s)
