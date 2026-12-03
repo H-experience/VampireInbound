@@ -1,0 +1,436 @@
+extends Node
+## Stages clips inside the real game. Record them with:  python3 qa/record.py
+## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
+
+const CLIPS := {   # seconds, side, zoom
+	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
+	"strike_rus": [34.0, "russia", 0.5], "strike_usa": [46.0, "usa", 0.55],
+	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [26.0, "usa", 2.4], "flares": [14.0, "russia", 1.5],
+	"controls": [30.0, "usa", 0.6], "b52": [47.0, "usa", 0.62], "slava": [22.0, "russia", 0.8], "sink": [20.0, "usa", 1.0], "map": [24.0, "russia", 0.2], "battle": [40.0, "usa", 0.45],
+}
+var b: Battle
+var clip := "holds"
+var left := 10.0
+var cue: Array = []       ## [time, what to do]
+var follow: Callable
+var t := 0.0
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--clip="):
+			clip = a.trim_prefix("--clip=")
+	seed(hash(clip))
+	left = CLIPS[clip][0]
+	if clip in ["menu", "arsenal"]:
+		var m: Control = load("res://game/menu.tscn").instantiate()
+		add_child(m)
+		if clip == "arsenal":
+			m.arsenal.call_deferred()
+			var show := ["f14b", "phoenix", "amraam", "sidewinder", "b52g", "kuznetsov", "slava", "bazalt", "r73", "su33"]
+			for i in show.size():
+				at(i * 1.6, func() -> void:
+					var a: Arsenal = m.get_child(-1)
+					a.side = "usa" if i < 5 else "russia"
+					a.pick = show[i])
+		return
+	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11}
+	b = load("res://game/battle.tscn").instantiate()
+	add_child(b)
+	b.frozen_hud = true
+	b.hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.cam.zoom = Vector2.ONE * CLIPS[clip][2]
+	b.admirals.clear()
+	call("_" + clip)
+
+
+func _process(delta: float) -> void:
+	t += delta
+	while not cue.is_empty() and cue[0][0] <= t:
+		cue.pop_front()[1].call()
+	if follow.is_valid():
+		follow.call()
+	left -= delta
+	if left <= 0.0:
+		get_tree().quit()
+
+
+func at(time: float, f: Callable) -> void:
+	cue.append([time, f])
+
+
+func look(x: float, y: float) -> void:
+	b.look_at_map(Vector2(x, y) * Battle.PX)
+
+
+## Puts a whole fleet somewhere, in formation.
+func place(fleet: int, x: int, y: int) -> void:
+	var f := b.sim.fleets[fleet]
+	f.mx = x * Sim.U
+	f.my = y * Sim.U
+	for s in f.ships:
+		s.x = f.mx + (Sim.SLOTS[s.slot][0] * Sim.U * f.face if s.slot >= 0 else 0)
+		s.y = f.my + (Sim.SLOTS[s.slot][1] * Sim.U if s.slot >= 0 else 0)
+		s.px = s.x
+		s.py = s.y
+	for p in f.planes:
+		if not p.raid:
+			p.x = f.mx; p.y = f.my; p.px = p.x; p.py = p.y
+
+
+func know(team: int) -> void:
+	for s in b.sim.ships:
+		if s.team != team:
+			s.seen = b.sim.tick
+			s.lx = s.x
+			s.ly = s.y
+
+
+func launch(n: int, weapon: String, from: int, to: int, x: float, y: float) -> void:
+	var src := b.sim.fleets[from].ships[1]
+	for i in n:
+		var ts := b.sim.fleets[to].ships
+		var target: Sim.Ship = ts[i % ts.size()]
+		target.seen = b.sim.tick; target.lx = target.x; target.ly = target.y
+		b.sim._launch_asm(src, weapon, target, b.sim._fan() / 3, 512 if from else 0)
+		var m: Sim.Missile = b.sim.missiles[-1]
+		m.x = int((x + randf() * 5.0) * Sim.U)
+		m.y = int((y + (randf() - 0.5) * 17.0) * Sim.U)
+		m.px = m.x
+		m.py = m.y
+		m.born -= 60
+
+
+func _deck() -> void:
+	b.order({"t": "air", "scout": 20, "defend": 80})
+	b.sim.fleets[0].carrier.dir = 0
+	follow = func() -> void: look(b.me.carrier.x / float(Sim.U), b.me.carrier.y / float(Sim.U))
+
+
+func _deck_rus() -> void:
+	_deck()
+
+
+func _strike_rus() -> void:
+	place(0, 22, 30)
+	place(1, 62, 30)
+	b.order({"t": "stance", "v": 1})
+	for i in 4: b.sim._add_plane(b.me, "tu22m3")
+	know(0)
+	look(27, 30)
+	at(2.0, func() -> void:
+		know(0)
+		b.strike(100))
+	follow = func() -> void:
+		if b.sim.tick % 40 == 0: know(0)
+		# Travel along with the first missiles.
+		var far := 0.0
+		for m in b.sim.missiles:
+			if m.kind == 0 and m.team == 0: far = maxf(far, m.x / float(Sim.U))
+		if far > 0.0:
+			var c: float = (b.cam.position.x) / Battle.PX
+			look(lerpf(c, clampf(far - 4.0, 27, 58), 0.05), 30)
+
+
+func _strike_usa() -> void:
+	place(0, 25, 30)
+	place(1, 56, 30)
+	b.sim.fleets[1].stance = 1
+	b.order({"t": "air", "scout": 0, "defend": 20})
+	_skip(10)
+	know(0)
+	look(30, 30)
+	at(2.0, func() -> void:
+		know(0)
+		b.strike(100))
+	follow = func() -> void:
+		if b.sim.tick % 40 == 0: know(0)
+		if t > 26.0:
+			look(lerpf(b.cam.position.x / Battle.PX, 47, 0.01), 30)
+
+
+## Six B-52s come in from land and let go of 72 Harpoons.
+func _b52() -> void:
+	place(0, 25, 30)
+	place(1, 49, 30)
+	b.order({"t": "air", "scout": 20, "defend": 80})
+	b.sim.fleets[1].stance = 1
+	for i in 6:
+		var p := b.sim._add_plane(b.me, "b52g")
+		p.x = (12 + i % 2 * 2) * Sim.U; p.y = (25 + i * 2) * Sim.U; p.px = p.x; p.py = p.y; p.gx = p.x + Sim.U * 4; p.gy = p.y
+	know(0)
+	look(20, 30)
+	at(0.5, func() -> void:
+		know(0)
+		b.strike(100))
+	follow = func() -> void:
+		if b.sim.tick % 40 == 0: know(0)
+		var x := 0.0
+		var n := 0
+		for p in b.me.planes:
+			if p.raid and p.asm_n > 0: x += p.x / float(Sim.U); n += 1
+		look(lerpf(b.cam.position.x / Battle.PX, x / n + 5.0 if n else 56.0, 0.012 if not n else 0.05), 30)
+
+
+## A Slava empties its tubes.
+func _slava() -> void:
+	place(0, 25, 30)
+	place(1, 60, 30)
+	var k := b.me.ships[1]
+	b.me.ships.erase(k)
+	b.sim.ships.erase(k)
+	var s: Sim.Ship = b.sim._add_ship(b.me, "slava", k.x, k.y, k.slot)
+	for o in b.me.ships:
+		if o != s: o.asm_n = 0
+	for p in b.me.planes: p.asm_n = 0
+	know(0)
+	look(30, 30)
+	at(2.0, func() -> void:
+		know(0)
+		b.strike(100))
+	follow = func() -> void:
+		if b.sim.tick % 40 == 0: know(0)
+		var far := 0.0
+		for m in b.sim.missiles:
+			if m.kind == 0 and m.team == 0: far = maxf(far, m.x / float(Sim.U))
+		if far > 36.0: look(lerpf(b.cam.position.x / Battle.PX, minf(far - 2.0, 56), 0.05), 30)
+
+
+func _holds() -> void:
+	place(0, 40, 30)
+	b.order({"t": "stance", "v": 1})
+	look(45, 30)
+	at(0.5, func() -> void: launch(22, "granit", 1, 0, 68, 30))
+
+
+func _breaks() -> void:
+	place(0, 40, 30)
+	for s in b.me.ships:
+		for g: Array in s.sams: g[1] = 9
+		if s.slot >= 0: s.hp = s.max_hp / 2
+	look(45, 30)
+	at(0.5, func() -> void: launch(40, "granit", 1, 0, 66, 30))
+	at(2.0, func() -> void: launch(16, "moskit", 1, 0, 62, 30))
+
+
+func _dogfight() -> void:
+	place(0, 33, 30)
+	place(1, 67, 30)
+	look(50, 30)
+	for f in b.sim.fleets:
+		f.stance = 1
+		var i := 0
+		for p in f.planes:
+			if p.aams.is_empty(): continue
+			i += 1
+			if i > 14: break
+			p.st = Sim.P.AIR
+			p.role = Sim.Role.DEFEND
+			p.out_until = 1 << 30
+			p.x = (50 - 9 * f.face) * Sim.U + i % 3 * 12000
+			p.y = (22 + i) * Sim.U
+			p.px = p.x; p.py = p.y
+			p.dir = 0 if f.face == 1 else 512
+			p.gx = 50 * Sim.U; p.gy = p.y
+
+
+## Every air-to-air missile on its own, one after the other, against a jet that can't be shot down.
+func _missiles() -> void:
+	b.sim.zones.clear()
+	var shows := [["f14b", "phoenix", 0, 9.0], ["fa18c", "amraam", 0, 7.5], ["f14b", "aim7", 0, 6.5], ["fa18c", "sidewinder", 0, 2.6], ["su33", "r27", 1, 7.5], ["su33", "r27t", 1, 6.5], ["su33", "r73", 1, 2.9]]
+	for f in b.sim.fleets:
+		f.planes.clear()
+	b.sim.planes.clear()
+	b.hud.visible = false
+	look(50, 30)
+	b.cam.position = Vector2(50, 30) * Battle.PX
+	b.reveal = true
+	Engine.time_scale = 0.6
+	var now := [shows[0], null]
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var card := Control.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(card)
+	card.draw.connect(func() -> void:
+		var s: Array = now[0]
+		var d: Dictionary = Data.WEAPONS[s[1]]
+		var r := Rect2(40, card.size.y - 300, 700, 260)
+		card.draw_rect(r, Color(0.02, 0.07, 0.1, 0.88))
+		card.draw_rect(r, Art.TEAM[0 if s[2] == 0 else 1], false, 3.0)
+		Art.draw_icon(card, s[1], s[2], Rect2(r.position + Vector2(10, 10), Vector2(330, 240)))
+		card.draw_string(Hud.BOLD, r.position + Vector2(350, 80), d.name, HORIZONTAL_ALIGNMENT_LEFT, 340, 34, Color.WHITE)
+		card.draw_string(Hud.FONT, r.position + Vector2(350, 122), "from the " + Data.label(s[0]), HORIZONTAL_ALIGNMENT_LEFT, 340, 22, Color(0.75, 0.85, 0.9))
+		card.draw_string(Hud.FONT, r.position + Vector2(350, 165), "Follows heat" if d.get("ir", false) else ("Guided by the jet" if d.get("led", false) else "Has its own radar"), HORIZONTAL_ALIGNMENT_LEFT, 340, 24, Hud.GOLD)
+		card.draw_string(Hud.FONT, r.position + Vector2(350, 200), "Flares fool it" if d.get("ir", false) else "Chaff fools it", HORIZONTAL_ALIGNMENT_LEFT, 340, 24, Hud.GREEN))
+	follow = func() -> void:
+		card.queue_redraw()
+		for p in b.sim.planes:
+			p.seen = b.sim.tick
+			p.role = Sim.Role.SCOUT
+			if p != now[1]: p.speed = 350 if now[0][3] < 4 else p.speed      # Stay close enough for the short ones.
+		var at_: Vector2 = b.cam.position
+		if now[1]: at_ = b.at(now[1], b.alpha) + Vector2(60, 20)
+		for m in b.sim.missiles:
+			if m.type == now[0][1]:
+				at_ = b.at(m, b.alpha) - Vector2(0, b.height(m))
+				break
+		b.cam.position = b.cam.position.lerp(at_, 0.12)
+	for i in shows.size():
+		at(0.4 + i * 3.6, func() -> void:
+			for p in b.sim.planes: p.alive = false
+			var s: Array = shows[i]
+			var a := _solo(s[0], s[2], 50 - s[3] * 0.62, 31.5, 0)
+			var t := _solo("su33" if s[2] == 0 else "fa18c", 1 - s[2], 50 + s[3] * 0.3, 29.0, 150)
+			t.hp = 99
+			t.engaged = -1
+			var w: Array = a.aams.filter(func(x: Array) -> bool: return x[0] == s[1])[0]
+			a.aams = [w]
+			w[1] = 2
+			t.aams.clear()
+			now[0] = s
+			now[1] = a
+			a.next_shot = b.sim.tick + 12
+			b.cam.position = b.at(a, b.alpha))
+
+
+func _solo(type: String, team: int, x: float, y: float, dir: int) -> Sim.Jet:
+	var p := b.sim._add_plane(b.sim.fleets[team], type)
+	p.st = Sim.P.AIR
+	p.role = Sim.Role.SCOUT
+	p.out_until = 1 << 30
+	p.x = int(x * Sim.U); p.y = int(y * Sim.U)
+	p.px = p.x; p.py = p.y
+	p.dir = dir
+	p.gx = p.x + (60 if cos(dir * TAU / 1024) > 0 else -60) * Sim.U
+	p.gy = p.y
+	p.seen = b.sim.tick
+	return p
+
+
+## A tail chase: flares and chaff, close up.
+func _flares() -> void:
+	b.sim.zones.clear()
+	for f in b.sim.fleets: f.planes.clear()
+	b.sim.planes.clear()
+	b.hud.visible = false
+	var prey: Array = []
+	var hunters: Array = []
+	at(0.2, func() -> void:
+		for i in 3:
+			var p := _solo("su33", 0, 44 + i * 1.6, 9 + i * 1.9, 0)
+			p.hp = 99
+			p.aams.clear()
+			prey.append(p)
+			hunters.append(_solo("fa18c", 1, 41.6 + i * 1.5, 9.3 + i * 1.9, 0)))
+	follow = func() -> void:
+		for i in prey.size():
+			var p: Sim.Jet = prey[i]
+			var h: Sim.Jet = hunters[i]
+			p.flares = 9; p.chaff = 9; p.hp = 99; p.seen = b.sim.tick
+			p.gx = p.x + 30 * Sim.U; p.gy = int((10 + i * 1.9 + 5 * sin(t * 1.3 + i)) * Sim.U)
+			h.aams = [["sidewinder", 9, 40000, 9]] if i != 1 or t > 8.0 else [["amraam", 9, 120000, 9]]
+			h.speed = p.speed
+			h.gx = p.x; h.gy = p.y
+			h.hp = 99
+		if prey:
+			b.cam.position = b.at(prey[1], b.alpha) - Vector2(90, 20)
+
+
+## Uses the panel the way a player would, with a drawn pointer.
+func _controls() -> void:
+	place(0, 25, 30)
+	place(1, 58, 30)
+	b.sim.fleets[1].stance = 1
+	b.me.points = 700000
+	look(33, 30)
+	var p := Sprite2D.new()
+	var dot := Node2D.new()
+	dot.draw.connect(func() -> void:
+		dot.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(0, 30), Vector2(8, 23), Vector2(21, 22)]), Color.WHITE)
+		dot.draw_polyline(PackedVector2Array([Vector2.ZERO, Vector2(0, 30), Vector2(8, 23), Vector2(21, 22), Vector2.ZERO]), Color.BLACK, 2.0))
+	b.hud.add_child(dot)
+	dot.position = Vector2(900, 500)
+	var goal := [Vector2(900, 500)]
+	follow = func() -> void:
+		dot.position = dot.position.lerp(goal[0], 0.07)
+		b.hud.mouse = dot.position
+	var hot := func(tip: String) -> Array:
+		for h: Array in b.hud._hot:
+			if h[3].contains(tip): return h
+		return []
+	var press := func(time: float, tip: String, right := false) -> void:
+		at(time, func() -> void: goal[0] = hot.call(tip)[0].get_center())
+		at(time + 1.7, func() -> void: hot.call(tip)[2 if right else 1].call())
+	press.call(1.0, "Radars on. You see")
+	at(4.0, func() -> void: goal[0] = b.hud._bar.position + b.hud._bar.size * Vector2(0.65, 0.5))
+	at(5.3, func() -> void: b.hud._split = 1)
+	at(5.4, func() -> void: goal[0] = b.hud._bar.position + b.hud._bar.size * Vector2(0.4, 0.5))
+	for i in 12:
+		at(5.5 + i * 0.1, func() -> void: b.hud._drag_air(dot.position))
+	at(6.8, func() -> void:
+		b.hud._send_air()
+		b.hud._split = -1)
+	press.call(8.0, "Arleigh Burke class. Destroyer")
+	press.call(10.5, "Strike fighter", true)
+	at(13.0, func() -> void: goal[0] = Vector2(1150, 330))
+	at(14.6, func() -> void: b.set_marker(b.cam.get_canvas_transform().affine_inverse() * dot.position))
+	at(16.0, func() -> void: know(0))
+	press.call(17.0, "Fires all of everything")
+	for i in 14: at(18.8 + i, func() -> void: know(0))
+	cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+
+
+func _sink() -> void:
+	place(0, 25, 30)
+	place(1, 50, 30)
+	for s in b.sim.fleets[1].ships:
+		for g: Array in s.sams: g[1] = 0
+		s.ciws = 0
+	b.sim.fleets[1].carrier.hp = 600
+	b.sim.fleets[1].carrier.chaff = 0
+	b.sim.fleets[1].planes.clear()
+	b.sim.planes = b.sim.planes.filter(func(p: Sim.Jet) -> bool: return p.team == 0)
+	b.sim.fleets[1].stance = 1
+	look(49, 30)
+	follow = func() -> void:
+		if b.sim.tick % 10 == 0: know(0)
+	at(0.5, func() -> void:
+		launch(10, "harpoon", 0, 1, 39, 30)
+		for m in b.sim.missiles:
+			if m.kind != 0: continue
+			m.target = b.sim.fleets[1].carrier
+			m.hp = 999
+			m.tried = true)
+
+
+func _both_play() -> void:
+	b.admirals = [Admiral.new(b.sim, 0, "normal", 9), Admiral.new(b.sim, 1, "normal", 11)]
+
+
+func _skip(seconds: int) -> void:
+	for i in seconds * Sim.TPS:
+		for a: Admiral in b.admirals: a.step()
+		b.sim.step()
+		b.sim.events.clear()
+
+
+## The whole sea at once, from just before a big exchange.
+func _map() -> void:
+	_both_play()
+	var asm := 0
+	while asm < 25 and b.sim.tick < 12000:
+		_skip(1)
+		asm = b.sim.missiles.filter(func(m: Sim.Missile) -> bool: return m.kind == 0).size()
+	b.reveal = true
+	look(50, 30)
+
+
+func _battle() -> void:
+	_both_play()
+	var asm := 0
+	while (asm < 45 or b.sim.tick < 5000) and b.sim.tick < 16000:
+		_skip(1)
+		asm = b.sim.missiles.filter(func(m: Sim.Missile) -> bool: return m.kind == 0).size()
+	follow = func() -> void:
+		look(b.me.carrier.x / float(Sim.U) + 7, b.me.carrier.y / float(Sim.U))

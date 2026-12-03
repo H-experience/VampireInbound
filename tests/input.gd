@@ -1,0 +1,148 @@
+extends Node
+## Plays through the real window with real mouse and key events, from the menu to the end screen and back.
+## godot res://tests/input.tscn     (needs a screen)
+var fails := 0
+var b: Battle
+
+func check(ok: bool, what: String) -> void:
+	print("  ok    " if ok else "  FAIL  ", what)
+	if not ok: fails += 1
+
+func wait(s := 0.15) -> void:
+	await get_tree().create_timer(s).timeout
+
+func _send(e: InputEvent) -> void:
+	get_viewport().push_input(e, true)
+
+func move(p: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = p; e.global_position = p
+	_send(e)
+	if b: b.hud.mouse = p
+
+func press(p: Vector2, button := MOUSE_BUTTON_LEFT, down := true) -> void:
+	var e := InputEventMouseButton.new()
+	e.position = p; e.global_position = p; e.button_index = button; e.pressed = down
+	_send(e)
+
+func click(p: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	move(p); press(p, button); press(p, button, false)
+	await wait()
+
+func key(k: int) -> void:
+	for d: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = k; e.keycode = k; e.pressed = d
+		_send(e)
+	await wait()
+
+func hot(tip: String) -> Vector2:
+	for h: Array in b.hud._hot:
+		if h[3].contains(tip): return h[0].get_center()
+	return Vector2(-1, -1)
+
+func box(label: String) -> Vector2:
+	# End screen and pause menu buttons, by their order.
+	for i in b.hud._hot.size(): if b.hud._hot[i][3] == "" and i == int(label): return b.hud._hot[i][0].get_center()
+	return Vector2(-1, -1)
+
+func scene() -> Node:
+	return get_tree().current_scene
+
+func _ready() -> void:
+	# Step aside, so the game can change scenes as usual.
+	await get_tree().process_frame
+	get_tree().current_scene = null
+	get_tree().change_scene_to_file("res://game/menu.tscn")
+	await wait(0.4)
+	var m := scene()
+	check(m._hot.size() >= 7, "the menu is there")
+	await click(m._hot[1][0].get_center())
+	check(m._side == "russia", "Russia can be picked")
+	await click(m._hot[0][0].get_center())
+	await click(m._hot[2][0].get_center())
+	check(m._side == "usa" and m._level == "easy", "USA and easy can be picked")
+	await click(m._hot[-1][0].get_center())
+	var a: Node = m.get_child(-1)
+	check(a is Arsenal, "the arsenal opens")
+	await click(a._hot[9][0].get_center())
+	check(a.pick != "f14b", "another item can be picked (%s)" % a.pick)
+	await key(KEY_ESCAPE)
+	check(not (m.get_child(-1) is Arsenal), "Escape closes it")
+	await click(m._hot[5][0].get_center())
+	await wait(0.6)
+	b = scene() as Battle
+	check(b != null and b.me.nation == "usa", "SET SAIL starts the battle")
+	if not b: return _end()
+	var mid := Vector2(1200, 300)
+	await click(mid, MOUSE_BUTTON_RIGHT)
+	check(absi(b.me.mx - b.me.hx) > 10000, "right-click moves the fleet marker")
+	await key(KEY_X)
+	check(b.me.stance == Sim.Stance.FIGHT, "X: fight")
+	await click(hot("Radars off."))
+	check(b.me.stance == Sim.Stance.HUNT, "the silent button")
+	var was: Array = b.me.air.duplicate()
+	var bar := b.hud._bar
+	var from := bar.position + Vector2(bar.size.x * (was[0] + was[1]) / 100.0, 20)
+	move(from); press(from); await wait()
+	move(from + Vector2(60, 0)); await wait()
+	press(from + Vector2(60, 0), MOUSE_BUTTON_LEFT, false); await wait()
+	check(b.me.air != was, "dragging a divider changes the air plan %s to %s" % [was, b.me.air])
+	var planes := b.me.planes.size()
+	await key(KEY_1); await wait(0.2)
+	check(b.me.points < 200000 and b.me.arrivals + b.me.planes.size() > planes, "1 buys jets")
+	await click(hot("Strike fighter"), MOUSE_BUTTON_RIGHT)
+	check(b.me.repeat.has("fa18c"), "right-click keeps buying")
+	await click(hot("Strike fighter"), MOUSE_BUTTON_RIGHT)
+	check(not b.me.repeat.has("fa18c"), "and again stops it")
+	await key(KEY_SPACE)
+	var t := b.sim.tick; await wait(0.3)
+	check(b.paused and b.sim.tick == t, "space pauses")
+	await key(KEY_SPACE); await key(KEY_TAB)
+	check(not b.paused and b.speed == 1, "and continues, Tab speeds up")
+	var z := b.cam.zoom.x
+	press(mid, MOUSE_BUTTON_WHEEL_UP); await wait()
+	check(b.cam.zoom.x > z, "the wheel zooms")
+	await key(KEY_M)
+	check(b.cam.zoom.x < 0.25, "M shows the map")
+	await key(KEY_M); await key(KEY_F)
+	var at := b.cam.position
+	await click(b.hud._map.position + b.hud._map.size * 0.6)
+	check(b.cam.position.distance_to(at) > 500, "a click on the small map moves the view")
+	# An enemy in sight, close enough to shoot at.
+	for s in b.sim.fleets[1].ships:
+		s.x = b.me.carrier.x + 14 * Sim.U + s.slot * 20000; s.y = b.me.carrier.y + s.slot * 20000
+		s.px = s.x; s.py = s.y; s.lx = s.x; s.ly = s.y; s.seen = b.sim.tick
+	await wait(0.4)
+	var foe: Sim.Ship = b.sim.fleets[1].ships[1]
+	b.look_at_map(b.pos(foe.x, foe.y)); await wait()
+	await click(b.get_canvas_transform() * b.pos(foe.x, foe.y))
+	check(b.target == foe, "a click on an enemy aims the strike")
+	await key(KEY_R); await wait(0.5)
+	check(b.me.stat.strikes == 1 and b.me.stat.asm > 0, "R fires (%d missiles)" % b.me.stat.asm)
+	await key(KEY_ESCAPE)
+	check(b.hud.menu and b.paused, "Escape opens the menu")
+	await click(b.hud._hot[0][0].get_center())
+	check(not b.hud.menu and not b.paused, "Continue closes it")
+	# The end.
+	var c := b.sim.fleets[1].carrier
+	c.hp = 1
+	b.sim._launch_asm(b.me.ships[1], "harpoon", c, 0, 0)
+	b.sim.missiles[-1].x = c.x - 12000; b.sim.missiles[-1].y = c.y; b.sim.missiles[-1].tried = true; b.sim.missiles[-1].hp = 99
+	for i in 40:
+		await wait(0.5)
+		if b.hud.over > 6.5: break
+	check(b.sim.winner == 0 and b.hud.over > 6.0, "the end screen comes")
+	if b.hud.over > 6.0:
+		await click(b.hud._hot[0][0].get_center()); await wait(0.5)
+		check(scene() is Battle and scene() != b and scene().sim.tick < 100, "Fight again")
+		b = scene() as Battle
+		await key(KEY_ESCAPE)
+		await click(b.hud._hot[2][0].get_center()); await wait(0.4)
+		b = null
+		check(scene().name == "Menu" or scene().has_method("arsenal"), "Main menu")
+	_end()
+
+func _end() -> void:
+	print("All good" if fails == 0 else "%d failed" % fails)
+	get_tree().quit()

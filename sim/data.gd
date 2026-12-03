@@ -1,0 +1,94 @@
+class_name Data
+## Every unit and weapon. Names and roles are real, numbers are arcade.
+## Distances are in map units (a screen is about 20 wide), speeds in units per second, times in seconds.
+
+const WEAPONS := {
+	# Anti-ship missiles. hp is how many hits it takes to stop one; skim means it flies low and is spotted late.
+	"granit": {"name": "P-700 Granit", "kind": "asm", "range": 60.0, "speed": 1.5, "dmg": 175, "hp": 2, "skim": false},
+	"moskit": {"name": "P-270 Moskit", "kind": "asm", "range": 14.0, "speed": 1.6, "dmg": 100, "hp": 1, "skim": true},
+	"bazalt": {"name": "P-500 Bazalt", "kind": "asm", "range": 40.0, "speed": 1.6, "dmg": 110, "hp": 1, "skim": false},
+	"kh22": {"name": "Kh-22", "kind": "asm", "range": 27.0, "speed": 2.0, "dmg": 124, "hp": 2, "skim": false},
+	"harpoon": {"name": "Harpoon", "kind": "asm", "range": 15.0, "speed": 1.0, "dmg": 77, "hp": 1, "skim": true},
+	# Ship-launched defence. Hit chances in percent against missiles and aircraft.
+	"sm2": {"name": "SM-2", "kind": "sam", "range": 18.0, "speed": 3.0, "pk_msl": 70, "pk_air": 55},
+	"sparrow": {"name": "Sea Sparrow", "kind": "sam", "range": 5.0, "speed": 2.6, "pk_msl": 60, "pk_air": 55},
+	"s300f": {"name": "S-300F", "kind": "sam", "range": 10.0, "speed": 3.2, "pk_msl": 54, "pk_air": 65},
+	"uragan": {"name": "Uragan", "kind": "sam", "range": 7.0, "speed": 2.8, "pk_msl": 42, "pk_air": 55},
+	"kinzhal": {"name": "Kinzhal", "kind": "sam", "range": 4.5, "speed": 2.6, "pk_msl": 48, "pk_air": 50},
+	# Air-to-air. ir: follows heat, so flares fool it. Everything else follows radar, so chaff does.
+	# led: the shooter must keep lighting up the target. If it is shot down, the missile is lost.
+	# agile: how fast it turns right after launch. cone: how far off the nose it can be fired.
+	"phoenix": {"name": "AIM-54 Phoenix", "kind": "aam", "range": 20.0, "speed": 3.4, "pk_msl": 65, "pk_air": 44, "agile": 10, "cone": 120},
+	"amraam": {"name": "AIM-120 AMRAAM", "kind": "aam", "range": 12.0, "speed": 3.4, "pk_msl": 55, "pk_air": 60, "agile": 30, "cone": 170},
+	"aim7": {"name": "AIM-7 Sparrow", "kind": "aam", "range": 9.0, "speed": 3.2, "pk_msl": 35, "pk_air": 48, "agile": 24, "cone": 130, "led": true},
+	"sidewinder": {"name": "AIM-9 Sidewinder", "kind": "aam", "range": 4.0, "speed": 2.7, "pk_msl": 20, "pk_air": 72, "agile": 60, "cone": 130, "ir": true},
+	"r27": {"name": "R-27ER", "kind": "aam", "range": 13.0, "speed": 3.3, "pk_msl": 40, "pk_air": 46, "agile": 20, "cone": 150, "led": true},
+	"r27t": {"name": "R-27ET", "kind": "aam", "range": 9.0, "speed": 3.2, "pk_msl": 25, "pk_air": 50, "agile": 20, "cone": 130, "ir": true},
+	"r73": {"name": "R-73", "kind": "aam", "range": 5.0, "speed": 2.8, "pk_msl": 20, "pk_air": 78, "agile": 110, "cone": 250, "ir": true},
+}
+
+## sam: [weapon, rounds, seconds between shots]. ciws: percent chance per burst, five bursts a second.
+const SHIPS := {
+	"nimitz": {"name": "Nimitz class", "role": "Aircraft carrier", "hp": 8500, "size": 3.2, "asm": [], "sam": [["sparrow", 24, 0.8]], "ciws": 7,
+		"deck": 42, "launch": 1.3, "rearm": 30.0, "names": ["USS Theodore Roosevelt", "USS Nimitz", "USS Abraham Lincoln"]},
+	"ticonderoga": {"name": "Ticonderoga class", "role": "Air defence cruiser", "hp": 1000, "size": 2.1, "asm": ["harpoon", 8], "sam": [["sm2", 60, 0.45]], "ciws": 6,
+		"names": ["USS Leyte Gulf", "USS Vella Gulf", "USS Normandy", "USS Anzio"]},
+	"burke": {"name": "Arleigh Burke class", "role": "Destroyer", "hp": 800, "size": 1.9, "asm": ["harpoon", 8], "sam": [["sm2", 40, 0.7]], "ciws": 6,
+		"names": ["USS Arleigh Burke", "USS Barry", "USS Stout", "USS Mitscher", "USS Laboon", "USS Ramage"]},
+	"kuznetsov": {"name": "Kuznetsov class", "role": "Aircraft-carrying cruiser", "hp": 4700, "size": 3.0, "asm": ["granit", 12], "sam": [["kinzhal", 64, 0.6]], "ciws": 8,
+		"deck": 24, "launch": 2.0, "rearm": 34.0, "names": ["Admiral Kuznetsov"]},
+	"kirov": {"name": "Kirov class", "role": "Nuclear missile cruiser", "hp": 1900, "size": 2.6, "asm": ["granit", 20], "sam": [["s300f", 60, 0.5], ["kinzhal", 48, 0.8]], "ciws": 8,
+		"names": ["Pyotr Velikiy", "Admiral Nakhimov"]},
+	"slava": {"name": "Slava class", "role": "Missile cruiser", "hp": 1300, "size": 2.25, "asm": ["bazalt", 16], "sam": [["s300f", 64, 0.6]], "ciws": 8,
+		"names": ["Marshal Ustinov", "Varyag", "Moskva"]},
+	"sovremenny": {"name": "Sovremenny class", "role": "Destroyer", "hp": 850, "size": 1.9, "asm": ["moskit", 8], "sam": [["uragan", 48, 0.8]], "ciws": 8,
+		"names": ["Nastoychivyy", "Bespokoynyy", "Besstrashnyy", "Rastoropnyy", "Gremyashchiy"]},
+}
+
+## see: how far it spots ships, aircraft and high missiles, sea-skimmers.
+const PLANES := {
+	"f14b": {"name": "F-14B Tomcat", "role": "Long-range fighter", "hp": 1, "speed": 1.25, "turn": 9, "aam": [["phoenix", 4], ["aim7", 2], ["sidewinder", 2]], "asm": [], "cm": [4, 4], "see": [10.0, 18.0, 8.0], "stay": 110.0, "cost": 60},
+	"fa18c": {"name": "F/A-18C Hornet", "role": "Strike fighter", "hp": 1, "speed": 1.1, "turn": 11, "aam": [["amraam", 2], ["sidewinder", 2]], "clean": [["amraam", 6], ["sidewinder", 2]], "asm": ["harpoon", 4], "cm": [4, 4], "see": [10.0, 14.0, 8.0], "stay": 80.0, "cost": 55},
+	"e2c": {"name": "E-2C Hawkeye", "role": "Radar plane", "hp": 1, "cm": [2, 4], "speed": 0.6, "turn": 6, "aam": [], "asm": [], "see": [25.0, 32.0, 17.0], "stay": 240.0, "cost": 120, "aew": true},
+	"su33": {"name": "Su-33", "role": "Air superiority fighter", "hp": 1, "speed": 1.25, "turn": 12, "aam": [["r27", 6], ["r27t", 2], ["r73", 4]], "asm": [], "cm": [5, 4], "see": [10.0, 15.0, 8.0], "stay": 120.0, "cost": 55},
+	"ka31": {"name": "Ka-31", "role": "Radar helicopter", "hp": 1, "cm": [3, 2], "speed": 0.4, "turn": 8, "aam": [], "asm": [], "see": [20.0, 25.0, 13.0], "stay": 240.0, "cost": 80, "aew": true},
+	"tu22m3": {"name": "Tu-22M3", "role": "Long-range bomber", "hp": 2, "speed": 1.35, "turn": 5, "aam": [], "asm": ["kh22", 2], "cm": [6, 8], "see": [12.0, 10.0, 4.0], "stay": 9999.0, "cost": 65, "raid": true},
+	"b52g": {"name": "B-52G Stratofortress", "role": "Heavy bomber", "hp": 3, "speed": 0.95, "turn": 4, "aam": [], "asm": ["harpoon", 12], "cm": [8, 10], "see": [12.0, 10.0, 4.0], "stay": 9999.0, "cost": 100, "raid": true},
+}
+
+const NATIONS := {
+	"usa": {
+		"name": "USA", "carrier": "nimitz", "escorts": ["ticonderoga", "burke", "burke"],
+		"wing": [["f14b", 10], ["fa18c", 16], ["e2c", 2]],
+		"shop": [
+			{"id": "f14b", "n": 2, "cost": 120}, {"id": "fa18c", "n": 2, "cost": 110}, {"id": "b52g", "n": 2, "cost": 200}, {"id": "e2c", "n": 1, "cost": 120},
+			{"id": "burke", "n": 1, "cost": 450}, {"id": "ticonderoga", "n": 1, "cost": 650},
+		]},
+	"russia": {
+		"name": "Russia", "carrier": "kuznetsov", "escorts": ["kirov", "sovremenny", "sovremenny"],
+		"wing": [["su33", 16], ["ka31", 2]],
+		"shop": [
+			{"id": "su33", "n": 2, "cost": 110}, {"id": "tu22m3", "n": 4, "cost": 260}, {"id": "ka31", "n": 1, "cost": 80},
+			{"id": "sovremenny", "n": 1, "cost": 450}, {"id": "slava", "n": 1, "cost": 750}, {"id": "kirov", "n": 1, "cost": 900},
+		]},
+}
+
+const SKIM_PK := 70          ## Sea-skimmers are harder to hit: percent of the normal chance.
+## The longer a battle lasts, the hotter it gets: DEFCON drops from 5 to 1, and points, launchers and
+## rearming all speed up. Percent for each step.
+const DEFCON_EVERY := 180.0
+const DEFCON := [100, 130, 170, 230, 320]
+## Countermeasures: the chance in percent that a missile goes for the decoy instead.
+const FLARE_PK := 45
+const CHAFF_PK := 38
+const SHIP_CHAFF_PK := 20
+const SHIP_CHAFF := 8        ## Salvos a ship carries.
+const MAX_ESCORTS := 8
+const MAX_BOMBERS := 12
+const START_POINTS := 200
+const INCOME := 6.0        ## Points a second, always.
+const ZONE_INCOME := 2.0   ## More for each sea zone held.
+
+
+static func label(id: String) -> String:
+	return (SHIPS[id] if SHIPS.has(id) else PLANES[id]).name

@@ -1,0 +1,132 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vampire Inbound QA</title>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE a working tool for one developer
+   IDEA the game's own command panel: deep sea, steel plates, radar green
+   PICTURE the clip being judged, as large as the screen allows
+   COLOUR sea blue-green, steel; green for good, missile orange for change
+   TYPE Saira Condensed + Open Sans. LAYOUT player left, notes right, all clips below */
+:root{color-scheme:dark;--bg:#06202c;--panel:#0b2c3a;--line:#2d5a69;--ink:#e8f2f3;--dim:#a3bec6;--go:#66ffa0;--fix:#ff9a5c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Open Sans",system-ui,sans-serif;padding:20px max(3vw,16px) 48px;overflow-x:clip}
+main{max-width:1500px;margin:auto}
+h1,h2,h3{font-family:"Saira Condensed",sans-serif;line-height:1.1;margin:0}
+h1{font-size:34px}h2{font-size:28px;color:var(--go)}h3{font-size:20px;margin:26px 0 10px}p{margin:0}
+header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+#tally,#clock,.status,.keys{color:var(--dim)}
+.desk{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
+video{display:block;width:100%;aspect-ratio:16/9;background:#000;border:2px solid var(--line)}
+button{font:600 15px "Open Sans",sans-serif;color:var(--ink);background:var(--panel);border:2px solid var(--line);min-height:44px;padding:6px 14px;cursor:pointer}
+button:hover{border-color:var(--go)}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+button[aria-pressed=true]{background:#14493f;border-color:var(--go)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+#seek{flex:1 1 160px;accent-color:var(--go);height:44px}#clock{font-variant-numeric:tabular-nums;white-space:nowrap}
+.side{background:var(--panel);border:2px solid var(--line);padding:20px;display:grid;gap:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#fix[aria-pressed=true]{background:#4b2a18;border-color:var(--fix);color:var(--fix)}
+label{font-weight:600}
+textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertical;background:var(--bg);color:var(--ink);border:2px solid #45788a;padding:12px;font:16px/1.5 "Open Sans",sans-serif}
+#overall{min-height:120px}.status,.keys{font-size:14px}.status{min-height:21px}.status.bad,.fix{color:var(--fix)}.good,.note{color:var(--go)}.keys{margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.clip{padding:0;text-align:left;width:100%}.clip img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.clip span{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;font-size:14px}.clip i{font-style:normal}
+.clip[aria-current=true]{border-color:var(--go);background:#14493f}
+@media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
+</style></head><body><main>
+<header><h1>Vampire Inbound QA, round 1</h1><p id="tally" role="status"></p></header>
+<div class="desk">
+<section aria-label="Clip player">
+<video id="v" loop muted autoplay playsinline preload="auto"></video>
+<div class="controls"><button id="play">Pause</button><button id="back">Frame back</button><button id="fwd">Frame on</button>
+<input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Position in clip"><span id="clock">0.00 s</span></div>
+<div class="controls"><button data-rate="1" aria-pressed="true">Full speed</button><button data-rate="0.5" aria-pressed="false">Half</button><button data-rate="0.2" aria-pressed="false">Slow-mo</button><button id="sound" aria-pressed="false">Turn sound on</button></div>
+<p class="keys">Space plays or pauses, comma and full stop step a frame, left and right change clip.</p>
+</section>
+<section class="side" aria-label="Your notes">
+<h2 id="name"></h2><p id="what"></p>
+<div class="two"><button id="good" aria-pressed="false">Feels good</button><button id="fix" aria-pressed="false">Change it</button></div>
+<div><label for="text">Notes for Claude</label><textarea id="text" placeholder="What should feel different?"></textarea></div>
+<button id="stamp">Add current time to note</button>
+<p class="status" id="status" role="status">Loading your notes</p>
+<div class="two"><button id="prev">Previous</button><button id="next">Next clip</button></div>
+</section></div>
+<div id="groups"></div>
+<h3><label for="overall">After playing: is it lazy enough, and is it fun?</label></h3>
+<textarea id="overall" placeholder="Which of the four controls felt good, what was confusing, what is missing"></textarea>
+</main><script>
+{
+const ROUND=1;
+const CLIPS=[["What you asked for: missiles, flares, chaff",[
+["missiles","Every air-to-air missile","One after the other: AIM-54 Phoenix, AIM-120, AIM-7, AIM-9 Sidewinder, then R-27ER, R-27ET and R-73. Each has its own shape, smoke and way of flying."],
+["flares","Flares and chaff","Flares fool missiles that follow heat, chaff fools those with radar. A fooled missile turns towards the decoy. Ships fire chaff clouds too."],
+["dogfight","Dogfight","14 against 14 with everything above mixed together."],
+["arsenal","The Arsenal screen","New, opened from the start screen: every ship, jet and missile with its picture, what it did for real and what it does here."]]],
+["The big strikes",[
+["b52","B-52G bombers (new)","Six B-52s come in from land, each with twelve Harpoons. The US answer to the Tu-22M3."],
+["slava","Slava class cruiser (new)","Sixteen P-500 Bazalts from the tubes beside the bridge."],
+["strike_rus","Russian strike","One press on STRIKE. The Granits leave at once, Tu-22M3 bombers follow as a second wave."],
+["strike_usa","US strike","Hornets and Tomcats gather ahead of the carrier, then go in together: 64 Harpoons."],
+["holds","A defence that holds","22 Granits against a full, healthy US group."],
+["breaks","A defence that breaks","56 missiles against damaged ships with nearly empty magazines."],
+["sink","A carrier goes down","Short slow motion, explosions along the hull, then it breaks in two."]]],
+["Ships and decks",[
+["deck","Nimitz flight deck","Parked jets are the real ones: what you see is ready or rearming."],
+["deck_rus","Kuznetsov flight deck","Slower launches over the ski jump."]]],
+["Playing it",[
+["controls","All four controls","Fleet mode, air plan, buying a ship, buying jets on repeat, moving the fleet, 100% strike."],
+["battle","A real battle, AI against AI","Six minutes in, both sides firing at once."],
+["map","The whole sea at once","Key M. Both sides shown here, in the game you only see what you have spotted."],
+["menu","Start screen","Choose a side and a difficulty."]]]];
+const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
+let col=null,now=0,ready=false;const FRAME=1/60;
+const get=id=>notes[id]||(notes[id]={verdict:"",text:""});
+for(const [title,list] of CLIPS){
+ const h=document.createElement("h3");h.textContent=title;const g=document.createElement("div");g.className="grid";
+ for(const [id,name] of list){const b=document.createElement("button");b.className="clip";b.id="clip-"+id;
+  const img=document.createElement("img");img.src="clips/"+id+".jpg";img.alt="";img.loading="lazy";
+  const s=document.createElement("span"),t=document.createElement("b"),m=document.createElement("i");t.textContent=name;s.append(t,m);b.append(img,s);
+  b.onclick=()=>{show(all.findIndex(c=>c[0]===id));v.scrollIntoView({block:"nearest"})};g.append(b)}
+ $("groups").append(h,g)}
+function marks(){let good=0,fix=0;for(const [id] of all){const n=get(id),m=$("clip-"+id).querySelector("i");good+=n.verdict==="good";fix+=n.verdict==="fix";
+ m.className=n.verdict||(n.text?"note":"");m.textContent=n.verdict==="good"?"Good":n.verdict==="fix"?"Change":n.text?"Note":""}
+ $("tally").textContent=`${good+fix} of ${all.length} judged: ${good} good, ${fix} to change`}
+function panel(){const n=get(all[now][0]);$("good").setAttribute("aria-pressed",n.verdict==="good");$("fix").setAttribute("aria-pressed",n.verdict==="fix");if($("text").value!==n.text)$("text").value=n.text}
+function show(i){now=(i+all.length)%all.length;const [id,name,what]=all[now];$("name").textContent=name;$("what").textContent=what;
+ const r=v.playbackRate;v.poster="clips/"+id+".jpg";v.src="clips/"+id+".mp4";v.defaultPlaybackRate=v.playbackRate=r;v.play().catch(()=>{});
+ all.forEach(([c],k)=>$("clip-"+c).setAttribute("aria-current",k===now));panel()}
+function say(t,bad){$("status").textContent=t;$("status").classList.toggle("bad",!!bad)}
+async function save(id){clearTimeout(timers[id]);if(!col||!dirty.has(id))return;if(busy.has(id)){timers[id]=setTimeout(()=>save(id),300);return}
+ busy.add(id);dirty.delete(id);const n=get(id);
+ try{await col.doc(id).set({clip:id,verdict:n.verdict,text:n.text,round:ROUND,updated:new Date().toISOString()});say(dirty.size?"Saving":"Saved. Claude can read this.")}
+ catch(e){dirty.add(id);if(e&&(e.code==="unavailable"||e.code==="resource_exhausted")){say("Not saved yet, trying again",true);timers[id]=setTimeout(()=>save(id),4000)}else say("This note could not be saved. Copy it into the chat instead.",true)}
+ busy.delete(id)}
+function change(id,part){Object.assign(get(id),part);dirty.add(id);marks();if(!col){say(ready?"Notes can't be saved in this view. Copy them into the chat instead.":"Connecting",ready);return}
+ say("Saving");clearTimeout(timers[id]);timers[id]=setTimeout(()=>save(id),700)}
+const verdict=x=>{const id=all[now][0];change(id,{verdict:get(id).verdict===x?"":x});panel()};
+$("good").onclick=()=>verdict("good");$("fix").onclick=()=>verdict("fix");
+$("text").oninput=e=>change(all[now][0],{text:e.target.value});$("text").onblur=()=>save(all[now][0]);
+$("overall").oninput=e=>change("overall",{text:e.target.value});$("overall").onblur=()=>save("overall");
+addEventListener("pagehide",()=>[...dirty].forEach(save));
+$("stamp").onclick=()=>{const t=$("text");t.value+=(t.value&&!t.value.endsWith("\n")?"\n":"")+"At "+v.currentTime.toFixed(2)+" s: ";change(all[now][0],{text:t.value});v.pause();t.focus()};
+$("prev").onclick=()=>show(now-1);$("next").onclick=()=>show(now+1);
+const toggle=()=>v.paused?v.play().catch(()=>{}):v.pause(),step=d=>{v.pause();v.currentTime=Math.min(Math.max(v.currentTime+d*FRAME,0),(v.duration||1)-FRAME)};
+$("play").onclick=toggle;$("back").onclick=()=>step(-1);$("fwd").onclick=()=>step(1);
+v.onplay=()=>$("play").textContent="Pause";v.onpause=()=>$("play").textContent="Play";v.onerror=()=>say("This clip did not load. Pick it again to retry.",true);
+$("seek").oninput=e=>{v.pause();v.currentTime=e.target.value*(v.duration||0)};
+$("sound").onclick=()=>{v.muted=!v.muted;$("sound").textContent=v.muted?"Turn sound on":"Turn sound off";$("sound").setAttribute("aria-pressed",!v.muted)};
+const rates=[...document.querySelectorAll("[data-rate]")];rates.forEach(b=>b.onclick=()=>{v.defaultPlaybackRate=v.playbackRate=+b.dataset.rate;rates.forEach(r=>r.setAttribute("aria-pressed",r===b))});
+const tick=()=>{if(v.duration){$("clock").textContent=v.currentTime.toFixed(2)+" s";if(document.activeElement!==$("seek")||!v.paused)$("seek").value=v.currentTime/v.duration}requestAnimationFrame(tick)};tick();
+addEventListener("keydown",e=>{if(e.target.matches("textarea,input")||e.ctrlKey||e.metaKey||e.altKey)return;
+ const k={",":()=>step(-1),".":()=>step(1),ArrowLeft:()=>show(now-1),ArrowRight:()=>show(now+1)}[e.key]||(e.key===" "&&!e.target.matches("button")?toggle:null);if(k){e.preventDefault();k()}});
+show(0);marks();
+(async()=>{const db=await window.claude?.use?.("db").catch(()=>null);ready=true;
+ if(!db){say("Notes can't be saved in this view. Open the page signed in to claude.ai.",true);return}
+ const c=db.collection("notes_round"+ROUND),wait=setTimeout(()=>say("Your saved notes are slow to load",true),10000);
+ c.onSnapshot(s=>{clearTimeout(wait);for(const d of s.docs){if(dirty.has(d.id)||busy.has(d.id))continue;const x=d.data()||{};notes[d.id]={verdict:x.verdict==="good"||x.verdict==="fix"?x.verdict:"",text:String(x.text||"")}}
+  if($("overall").value!==get("overall").text)$("overall").value=get("overall").text;if(!col){col=c;say("Notes save as you type.");[...dirty].forEach(save)}panel();marks()},
+  ()=>{clearTimeout(wait);col=null;say("Lost the connection to your notes. Reload the page to keep writing.",true)})})();
+}
+</script></body></html>

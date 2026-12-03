@@ -1,0 +1,978 @@
+class_name Battle
+extends Node2D
+## Shows the battle and passes the player's orders on. Reads the simulation, never changes it.
+
+const PX := 96.0                          ## Pixels for one map unit.
+const BIG := 1.3                          ## Ships are drawn larger than they are.
+const K := PX / Sim.U
+const SIZE := Vector2(Sim.W, Sim.H) * K
+const JET := {"f14b": 58.0, "fa18c": 50.0, "e2c": 58.0, "su33": 58.0, "ka31": 44.0, "tu22m3": 92.0, "b52g": 116.0}
+## How every missile looks: smoke colour, width, seconds it hangs, seconds the motor burns, how high it climbs, flame.
+const LOOK := {
+	"granit": [Color(0.80, 0.80, 0.79, 0.66), 38.0, 4.4, 99.0, 60.0, Color(1.0, 0.55, 0.18)],
+	"bazalt": [Color(0.70, 0.69, 0.66, 0.66), 34.0, 3.8, 99.0, 45.0, Color(1.0, 0.42, 0.12)],
+	"kh22": [Color(0.93, 0.90, 0.84, 0.66), 40.0, 5.0, 99.0, 90.0, Color(1.0, 0.75, 0.3)],
+	"moskit": [Color(0.72, 0.74, 0.76, 0.55), 26.0, 2.2, 99.0, 7.0, Color(1.0, 0.5, 0.2)],
+	"harpoon": [Color(0.82, 0.85, 0.87, 0.34), 17.0, 1.5, 99.0, 7.0, Color(1.0, 0.8, 0.45)],
+	"sm2": [Color(0.97, 0.97, 0.97, 0.62), 22.0, 2.3, 4.0, 60.0, Color(1.0, 0.85, 0.5)],
+	"sparrow": [Color(0.95, 0.95, 0.95, 0.5), 16.0, 1.3, 2.0, 30.0, Color(1.0, 0.85, 0.5)],
+	"s300f": [Color(0.88, 0.86, 0.82, 0.62), 26.0, 2.5, 3.5, 60.0, Color(1.0, 0.65, 0.3)],
+	"uragan": [Color(0.86, 0.86, 0.84, 0.55), 20.0, 1.8, 2.5, 40.0, Color(1.0, 0.65, 0.3)],
+	"kinzhal": [Color(0.85, 0.86, 0.86, 0.5), 14.0, 1.1, 1.6, 30.0, Color(1.0, 0.65, 0.3)],
+	"phoenix": [Color(1.0, 1.0, 1.0, 0.72), 24.0, 3.6, 99.0, 120.0, Color(1.0, 0.82, 0.4)],       # A thick white arc, high over everything.
+	"amraam": [Color(0.86, 0.92, 1.0, 0.34), 11.0, 0.9, 1.6, 44.0, Color(0.75, 0.88, 1.0)],       # Almost no smoke.
+	"aim7": [Color(0.97, 0.97, 0.95, 0.62), 19.0, 2.1, 2.6, 40.0, Color(1.0, 0.9, 0.6)],
+	"sidewinder": [Color(1.0, 0.80, 0.62, 0.5), 12.0, 1.4, 1.5, 34.0, Color(1.0, 0.45, 0.15)],     # Short, orange, all over the place.
+	"r27": [Color(0.84, 0.83, 0.76, 0.6), 18.0, 2.2, 2.8, 44.0, Color(1.0, 0.72, 0.35)],
+	"r27t": [Color(1.0, 0.84, 0.66, 0.6), 17.0, 2.2, 2.8, 44.0, Color(1.0, 0.5, 0.2)],
+	"r73": [Color(1.0, 0.72, 0.60, 0.55), 13.0, 1.6, 1.8, 34.0, Color(1.0, 0.32, 0.15)],
+}
+const TAGS := {"phoenix": "AIM-54", "amraam": "AIM-120", "aim7": "AIM-7", "sidewinder": "AIM-9", "r27": "R-27ER", "r27t": "R-27ET", "r73": "R-73"}
+const MSL_PX := {"granit": 44.0, "kh22": 46.0, "moskit": 36.0, "bazalt": 43.0, "harpoon": 27.0, "sm2": 27.0, "sparrow": 20.0, "s300f": 31.0, "uragan": 25.0, "kinzhal": 17.0,
+	"phoenix": 29.0, "amraam": 24.0, "aim7": 25.0, "sidewinder": 19.0, "r27": 27.0, "r27t": 27.0, "r73": 20.0}
+const SPEEDS := [1.0, 2.0, 4.0]
+const BOTTOM := 240.0                     ## Height of the panel.
+
+static var config := {"nation": "usa", "level": "normal", "seed": 0}
+
+var sim: Sim
+var me: Sim.Fleet
+var admirals: Array = []
+var alpha := 0.0
+var now := 0.0
+var paused := false
+var speed := 0
+var reveal := false
+var target: Sim.Ship                      ## What STRIKE points at.
+var picked: Sim.Ship                      ## Own ship whose details are shown.
+var ship_views := {}
+var jet_looks := {}                       ## id: [direction, bank, how visible, height]
+var banner := ""
+var banner_t := 0.0
+var inbound := 0                          ## Enemy missiles we can see.
+var inbound_eta := 0.0
+var feed: Array = []                      ## [text, colour, time]
+var frozen_hud := false                   ## For recordings: ignore the real mouse.
+
+var water: ColorRect
+var foam: Puffs
+var smoke: Puffs
+var light: Puffs
+var ships := Node2D.new()
+var shades := Node2D.new()
+var jets: Array[Node2D] = [Node2D.new(), Node2D.new()]
+var ground := Node2D.new()
+var air := Node2D.new()
+var over := Node2D.new()
+var cam := Camera2D.new()
+var hud: Hud
+var screen: ColorRect
+
+var _acc := 0.0
+var _slow := 0.0                          ## Seconds of slow motion left, when a carrier dies.
+var _seen_msl := {}
+var _waves: Array = []
+var _flash := 0.0
+var _danger := 0.0
+var _kick := Vector2.ZERO
+var _drag := false
+var _numbers: Array = []
+var _tags: Array = []                     ## [place, text, colour, age]
+var _sparks: Array = []                   ## Flares and chaff: [kind, place, speed, age, life, size]
+var _last_alert := Vector2.ZERO
+var _fx_tick := 0
+var _spawn: Array = []
+var _tp := PackedVector2Array()
+var _tc := PackedColorArray()
+
+
+func _ready() -> void:
+	var seed_: int = config.seed if config.seed else randi() % 100000 + 1
+	var other: String = "russia" if config.nation == "usa" else "usa"
+	sim = Sim.new([{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}], seed_)
+	me = sim.fleets[0]
+	admirals = [Admiral.new(sim, 1, config.level, seed_)]
+	sim.order(0, {"t": "air", "scout": 30, "defend": 35})
+	water = ColorRect.new()
+	water.position = -Vector2(2500, 2500)
+	water.size = SIZE + Vector2(5000, 5000)
+	water.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	water.material = ShaderMaterial.new()
+	water.material.shader = preload("res://shaders/water.gdshader")
+	water.material.set_shader_parameter("size", SIZE)
+	var sea := Node2D.new()
+	sea.add_child(water)
+	add_child(sea)
+	foam = Puffs.new().setup(8192)
+	add_child(foam)
+	add_child(ground)
+	add_child(ships)
+	smoke = Puffs.new().setup(32768)
+	add_child(smoke)
+	add_child(shades)
+	add_child(air)
+	for i in 2:
+		jets[i].material = Art.material(i)
+		jets[i].texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		jets[i].draw.connect(_draw_jets.bind(i))
+		add_child(jets[i])
+	air.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	shades.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	shades.draw.connect(_draw_shades)
+	light = Puffs.new().setup(4096, true)
+	add_child(light)
+	add_child(over)
+	ground.draw.connect(_draw_ground)
+	air.draw.connect(_draw_air)
+	over.draw.connect(_draw_over)
+	add_child(cam)
+	cam.position = pos(me.carrier.x, me.carrier.y) + Vector2(400, 100)
+	cam.zoom = Vector2.ONE * 0.8
+	cam.make_current()
+	var fx := CanvasLayer.new()
+	fx.layer = 1
+	screen = ColorRect.new()
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.material = ShaderMaterial.new()
+	screen.material.shader = preload("res://shaders/screen.gdshader")
+	fx.add_child(screen)
+	add_child(fx)
+	var top := CanvasLayer.new()
+	top.layer = 2
+	hud = Hud.new()
+	hud.b = self
+	top.add_child(hud)
+	add_child(top)
+	for s in sim.ships:
+		_add_ship(s)
+	say("Find the enemy carrier and sink it. Your jets are already searching.", Color(0.8, 0.95, 0.9))
+
+
+func pos(x: int, y: int) -> Vector2:
+	return Vector2(x, y) * K
+
+
+func at(o, a: float) -> Vector2:
+	return Vector2(lerpf(o.px, o.x, a), lerpf(o.py, o.y, a)) * K
+
+
+func order(o: Dictionary) -> void:
+	sim.order(me.id, o)
+
+
+func say(text: String, c := Color(0.8, 0.88, 0.9)) -> void:
+	feed.append([text, c, now])
+	if feed.size() > 7:
+		feed.pop_front()
+
+
+func _add_ship(s: Sim.Ship) -> void:
+	var v := ShipView.new().setup(s, self)
+	ships.add_child(v)
+	ship_views[s.id] = v
+
+
+# ---------------------------------------------------------------- every frame
+
+func _process(delta: float) -> void:
+	_camera(delta)
+	var game := 0.0
+	if not paused:
+		game = delta * SPEEDS[speed]
+		if _slow > 0.0:
+			_slow -= delta
+			game = delta * 0.3
+	_acc += game * Sim.TPS
+	var steps := 0
+	while _acc >= 1.0:
+		_acc -= 1.0
+		steps += 1
+		for a: Admiral in admirals:
+			a.step()
+		sim.step()
+		for e: Array in sim.events:
+			_event(e)
+		sim.events.clear()
+		_trails()
+		if steps >= 12:
+			_acc = 0.0
+	alpha = _acc
+	now += game
+	for p: Puffs in [foam, smoke, light]:
+		p.advance(now)
+	for v: ShipView in ship_views.values():
+		v.update(game, alpha)
+	_jets()
+	_water()
+	_screen(delta)
+	if target and (not target.alive or not sim.known(target)):
+		target = null
+	if not target:
+		target = best_target()
+	if picked and not picked.alive:
+		picked = null
+	banner_t -= delta
+	for n: Array in _numbers:
+		n[3] += game
+	_numbers = _numbers.filter(func(n: Array) -> bool: return n[3] < 1.3)
+	for n: Array in _tags:
+		n[3] += game
+	_tags = _tags.filter(func(n: Array) -> bool: return n[3] < 1.5)
+	_decoys(game)
+	ground.queue_redraw()
+	air.queue_redraw()
+	shades.queue_redraw()
+	jets[0].queue_redraw()
+	jets[1].queue_redraw()
+	over.queue_redraw()
+
+
+## The juiciest ship we know about: the carrier if possible, otherwise the closest.
+func best_target() -> Sim.Ship:
+	var best: Sim.Ship = null
+	var bs := INF
+	for s in sim.ships:
+		if s.team != me.team and sim.known(s):
+			var score := pos(s.lx, s.ly).distance_to(pos(me.carrier.x, me.carrier.y)) if me.carrier else 0.0
+			if s.slot < 0:
+				score -= 1e6
+			if score < bs:
+				bs = score
+				best = s
+	return best
+
+
+func _water() -> void:
+	var a := sim.sensors(me.team)
+	var v: Array[Vector4] = []
+	for i in range(0, mini(a.size(), 96 * 5), 5):
+		v.append(Vector4(a[i] * K, a[i + 1] * K, a[i + 2] * K, 0))
+	var n := v.size()
+	while v.size() < 96:
+		v.append(Vector4.ZERO)
+	water.material.set_shader_parameter("sensors", v)
+	water.material.set_shader_parameter("sensor_count", 0 if reveal else n)
+	if reveal:
+		v[0] = Vector4(SIZE.x / 2, SIZE.y / 2, 99999, 0)
+		water.material.set_shader_parameter("sensors", v)
+		water.material.set_shader_parameter("sensor_count", 1)
+	water.material.set_shader_parameter("now", now)
+
+
+func _screen(delta: float) -> void:
+	var vp := get_viewport_rect().size
+	var list: Array[Vector4] = []
+	for w: Array in _waves:
+		w[1] += delta
+		var t: float = w[1] / w[3]
+		if t < 1.0 and list.size() < 8:
+			var sp: Vector2 = get_canvas_transform() * (w[0] as Vector2) / vp
+			list.append(Vector4(sp.x, sp.y, w[2] * cam.zoom.x * sqrt(t) / vp.y, w[4] * (1.0 - t)))
+	_waves = _waves.filter(func(w: Array) -> bool: return w[1] < w[3])
+	while list.size() < 8:
+		list.append(Vector4.ZERO)
+	_flash = move_toward(_flash, 0.0, delta * 1.6)
+	_danger = move_toward(_danger, (0.55 + 0.3 * sin(now * 5.0)) if inbound > 0 else 0.0, delta * 2.0)
+	var m: ShaderMaterial = screen.material
+	m.set_shader_parameter("waves", list)
+	m.set_shader_parameter("aspect", vp.x / vp.y)
+	m.set_shader_parameter("flash", _flash)
+	m.set_shader_parameter("danger", _danger)
+	screen.visible = _danger > 0.0 or _flash > 0.0 or not _waves.is_empty()
+
+
+func wave(p: Vector2, radius: float, life: float, power: float) -> void:
+	_waves.append([p, 0.0, radius, life, power])
+	if _waves.size() > 8:
+		_waves.pop_front()
+
+
+## Quieter the further a thing is from the middle of the screen.
+func sound(key: String, p: Vector2, volume := 0.0) -> void:
+	var d := p.distance_to(cam.get_screen_center_position())
+	var r := get_viewport_rect().size.x / cam.zoom.x * 0.5
+	Sfx.play(key, volume - 14.0 * maxf(0.0, d / r - 0.4) - 6.0 * maxf(0.0, 0.8 - cam.zoom.x))
+
+
+func explode(p: Vector2, size: float, ring: bool) -> void:
+	light.add(p, 260 * size, 0.35, Puffs.GLOW, Color(1.0, 0.75, 0.4, 0.95))
+	for i in int(3 + 3 * size):
+		var o := Vector2.from_angle(randf() * TAU) * randf() * 24.0 * size
+		smoke.add(p + o, randf_range(60, 110) * size, randf_range(0.5, 1.1) * sqrt(size), Puffs.FIRE, Color.WHITE)
+	for i in int(2 + 2 * size):
+		smoke.add(p + Vector2.from_angle(randf() * TAU) * randf() * 30.0 * size, randf_range(80, 150) * size, randf_range(1.8, 4.0), Puffs.SMOKE, Color(0.13, 0.12, 0.11, 0.75))
+	for i in int(5 * size):
+		var a := randf() * TAU
+		light.add(p + Vector2.from_angle(a) * randf_range(20, 70) * size, 34 * size, randf_range(0.2, 0.5), Puffs.GLOW, Color(1.0, 0.6, 0.2, 0.9), Vector2(1.0, 0.16), a)
+	if ring:
+		foam.add(p, 400 * size, 1.3, Puffs.RING, Color(0.85, 0.95, 1.0, 0.5))
+		wave(p, 360 * size, 0.6, 0.0022 + 0.0022 * size)
+
+
+# ---------------------------------------------------------------- what happened
+
+func _can_see(m: Sim.Missile) -> bool:
+	if m.team == me.team or reveal:
+		return true
+	if m.kind == 0:
+		return sim.visible(m)
+	if not _seen_msl.has(m.id) or (sim.tick + m.id) % 10 == 0:
+		_seen_msl[m.id] = sim._seen_by(me.team, m.x, m.y, 3, 100)
+	return _seen_msl[m.id]
+
+
+func _event(e: Array) -> void:
+	match e[0]:
+		"asm":
+			var m: Sim.Missile = e[1]
+			if _can_see(m) or (e[2] is Sim.Ship and sim.visible(e[2])):
+				var p := pos(m.x, m.y)
+				light.add(p, 190, 0.4, Puffs.GLOW, Color(1, 0.8, 0.5, 0.9))
+				if e[2] is Sim.Ship:
+					for i in 5:
+						smoke.add(p + Vector2(randf_range(-22, 22), randf_range(-14, 14)), randf_range(70, 130), randf_range(1.5, 3.2), Puffs.SMOKE, Color(0.85, 0.86, 0.86, 0.7))
+				sound("asm", p, -5.0)
+		"sam":
+			var m: Sim.Missile = e[1]
+			if _can_see(m):
+				var p := pos(m.x, m.y)
+				light.add(p, 100, 0.25, Puffs.GLOW, Color(1, 0.9, 0.7, 0.8))
+				smoke.add(p, 70, 1.4, Puffs.SMOKE, Color(0.9, 0.9, 0.9, 0.6))
+				sound("sam", p, -11.0)
+		"aam":
+			var m: Sim.Missile = e[1]
+			if _can_see(m):
+				var p := pos(m.x, m.y) - Vector2(0, 34)
+				var c: Color = LOOK[m.type][5]
+				light.add(p, 60 if m.type != "phoenix" else 110, 0.22, Puffs.GLOW, Color(c, 0.9))
+				smoke.add(p, 30 if m.type != "phoenix" else 60, 1.0, Puffs.SMOKE, Color(LOOK[m.type][0], 0.6))
+				if _tags.size() < 12 and cam.zoom.x > 0.45:
+					_tags.append([p + Vector2(randf_range(-10, 10), -16), TAGS[m.type], c.lerp(Color.WHITE, 0.35), 0.0])
+				sound("fox2" if m.ir else ("phoenix" if m.type == "phoenix" else "fox"), p, -13.0)
+		"ciws":
+			var s: Sim.Ship = e[1]
+			if s.team == me.team or sim.visible(s):
+				_tracers(s, e[2])
+				sound("ciws", pos(s.x, s.y), -9.0)
+		"gun":
+			if e[1].team == me.team or sim.visible(e[1]):
+				var p := pos(e[1].x, e[1].y)
+				var q := pos(e[2].x, e[2].y) + Vector2(randf_range(-40, 40), randf_range(-20, 20))
+				light.add(p, 70, 0.15, Puffs.GLOW, Color(1, 0.8, 0.4))
+				foam.add(q, 60, 0.9, Puffs.RING, Color(0.9, 0.95, 1, 0.9))
+				smoke.add(q, 40, 0.8, Puffs.SMOKE, Color(0.85, 0.93, 0.95, 0.8))
+				sound("gun", p, -12.0)
+		"stopped":
+			var m: Sim.Missile = e[1]
+			if _can_see(m):
+				var p := pos(m.x, m.y) - Vector2(0, height(m))
+				var big := 1.0 if m.skim else 1.5
+				light.add(p, 150 * big, 0.3, Puffs.GLOW, Color(1, 0.8, 0.45, 0.95))
+				smoke.add(p, 70 * big, 0.6, Puffs.FIRE, Color.WHITE)
+				smoke.add(p, 100 * big, 2.2, Puffs.SMOKE, Color(0.2, 0.19, 0.18, 0.7))
+				for i in 3:
+					foam.add(p + Vector2(randf_range(-50, 50), randf_range(10, 60)), 34, 0.9, Puffs.RING, Color(0.9, 0.95, 1, 0.7))
+				sound("pop", p, -9.0)
+		"grazed":
+			var p := pos(e[1].x, e[1].y) - Vector2(0, 34)
+			if (e[1].team == me.team) or sim.visible(e[1]):
+				light.add(p, 90, 0.2, Puffs.GLOW, Color(1, 0.85, 0.6, 0.8))
+				smoke.add(p, 55, 1.0, Puffs.SMOKE, Color(0.35, 0.34, 0.33, 0.7))
+				sound("pop", p, -16.0)
+		"missed":
+			var m: Sim.Missile = e[1]
+			if _can_see(m):
+				smoke.add(pos(m.x, m.y) - Vector2(0, 30), 34, 0.8, Puffs.SMOKE, Color(0.55, 0.55, 0.55, 0.6))
+		"flares", "chaff":
+			var j: Sim.Jet = e[1]
+			if j.team == me.team or sim.visible(j) or reveal:
+				_drop(j, e[0] == "flares")
+		"ship_chaff":
+			if e[1].team == me.team or sim.visible(e[1]) or reveal:
+				_mortars(e[1])
+		"fooled":
+			var m: Sim.Missile = e[1]
+			if _can_see(m):
+				var p := pos(m.x, m.y) - Vector2(0, height(m))
+				light.add(p, 90, 0.25, Puffs.GLOW, Color(1, 0.9, 0.7, 0.9))
+				smoke.add(p, 50 if m.kind == 1 else 90, 1.5, Puffs.SMOKE, Color(0.6, 0.6, 0.6, 0.7))
+				if m.kind == 0:
+					foam.add(pos(m.x, m.y), 130, 1.2, Puffs.RING, Color(0.9, 0.95, 1, 0.9))
+				if _tags.size() < 12 and cam.zoom.x > 0.4:
+					_tags.append([p, "DECOYED", Color(0.6, 1.0, 0.85), 0.0])
+				sound("pop", p, -14.0)
+		"lost":
+			if _can_see(e[1]):
+				smoke.add(pos(e[1].x, e[1].y) - Vector2(0, 34), 34, 1.0, Puffs.SMOKE, Color(0.55, 0.55, 0.55, 0.6))
+		"splash":
+			if e[1].kind == 0 and _can_see(e[1]):
+				foam.add(pos(e[1].x, e[1].y), 80, 1.0, Puffs.RING, Color(0.9, 0.95, 1, 0.8))
+		"hit":
+			_ship_hit(e[1], e[2], e[3])
+		"sunk":
+			_ship_sunk(e[1])
+		"down":
+			_jet_down(e[1])
+		"launched":
+			if e[1].team == me.team:
+				sound("jet", pos(e[1].x, e[1].y), -12.0)
+		"spotted":
+			if e[1] == me.team:
+				var s: Sim.Ship = e[2]
+				say("Contact! %s" % Data.label(s.type), Color(1.0, 0.8, 0.4))
+				Sfx.play("contact", -6.0, 0.0)
+				_last_alert = pos(s.x, s.y)
+				hud.ping(_last_alert, Color(1.0, 0.75, 0.3))
+		"found":
+			if e[1] == me.id and me.stance == Sim.Stance.HUNT:
+				say("They have found us. Radars on.", Color(1.0, 0.6, 0.45))
+				Sfx.play("radio", -8.0)
+		"vampire":
+			if e[1] == me.team:
+				banner = "VAMPIRE! VAMPIRE! VAMPIRE!"
+				banner_t = 3.2
+				Sfx.play("vampire", -6.0, 0.0)
+				_last_alert = pos(e[2].x, e[2].y)
+				hud.ping(_last_alert, Color(1, 0.25, 0.2))
+		"strike":
+			if e[1] == me.id:
+				if e[5] > 0:
+					say("Missiles away! %d from the ships, first hits in %d seconds." % [e[5], e[3] / Sim.TPS], Color(0.6, 1.0, 0.7))
+				if e[2] > e[5]:
+					say("Air strike launching: %d missiles, over the target in %d seconds." % [e[2] - e[5], e[4] / Sim.TPS], Color(0.6, 1.0, 0.7))
+				Sfx.play("strike", -4.0, 0.0)
+		"bought":
+			if e[1] == me.id:
+				say("%s on the way." % Data.label(e[2]), Color(0.65, 0.85, 1.0))
+				Sfx.play("buy", -8.0, 0.0)
+		"zone":
+			var mine: bool = e[2] == me.team
+			say("Sea zone %s." % ("secured, more points coming in" if mine else "lost to the enemy"), Color(0.6, 0.85, 1.0) if mine else Color(1, 0.6, 0.5))
+			hud.ping(pos(e[1].x, e[1].y), Art.TEAM[e[2]])
+		"defcon":
+			banner = "DEFCON %d" % e[1]
+			banner_t = 3.0
+			say("DEFCON %d: points, launchers and jets are %d%% faster.%s" % [e[1], sim.heat() - 100, " No more ships, repairs or air defence refills." if e[1] == 1 else ""], Color(1, 0.85, 0.5))
+			Sfx.play("defcon", -5.0, 0.0)
+		"over":
+			hud.over = 0.0
+
+
+func _ship_hit(s: Sim.Ship, dmg: int, weapon: String) -> void:
+	var v: ShipView = ship_views.get(s.id)
+	if not v:
+		return
+	var see: bool = s.team == me.team or sim.visible(s)
+	var p := v.position + v.along(randf_range(-0.38, 0.38), randf_range(-0.03, 0.03))
+	var size: float = 0.85 if dmg < 110 else (1.15 if weapon == "harpoon" else 1.45)
+	v.hit(Vector2.from_angle(randf() * TAU), size * 0.4)
+	_numbers.append([p, dmg, Color(1, 0.45, 0.35) if s.team == me.team else Color(1, 0.9, 0.45), 0.0])
+	if not see:
+		light.add(p, 320, 0.5, Puffs.GLOW, Color(1, 0.6, 0.3, 0.6))  # A glow on the horizon: something was hit.
+		return
+	explode(p, size, true)
+	for i in 5:  # Water thrown up beside the hull.
+		smoke.add(p + Vector2(randf_range(-50, 50), randf_range(-70, 10)), randf_range(50, 100), randf_range(0.8, 1.5), Puffs.SMOKE, Color(0.85, 0.94, 0.96, 0.8))
+	_flash = minf(0.1, _flash + 0.035 * size * clampf(cam.zoom.x, 0.2, 1.0))
+	_kick += Vector2.from_angle(randf() * TAU) * 2.5 * size
+	sound("hit", p, -2.0)
+	if s.team == me.team:
+		_last_alert = p
+
+
+func _ship_sunk(s: Sim.Ship) -> void:
+	var v: ShipView = ship_views.get(s.id)
+	if v:
+		v.shown = 1.0
+		v.visible = true
+		v.modulate.a = 1.0
+		v.sink()
+	var p := pos(s.x, s.y)
+	var mine := s.team == me.team
+	say("%s %s" % [s.name, "has been sunk." if mine else "is going down!"], Color(1, 0.45, 0.35) if mine else Color(0.6, 1, 0.65))
+	explode(p, 2.6 if s.slot < 0 else 1.9, true)
+	_flash = maxf(_flash, 0.17)
+	sound("sunk", p, 0.0)
+	Sfx.play("radio", -9.0)
+	hud.ping(p, Color(1, 1, 1))
+	if s.slot < 0:
+		_slow = 3.0
+		cam.position = p + Vector2(0, BOTTOM / 2 / cam.zoom.x)
+
+
+func _jet_down(j: Sim.Jet) -> void:
+	if j.team != me.team and not sim.visible(j) and not reveal:
+		return
+	var p := pos(j.x, j.y) - Vector2(0, 34)
+	explode(p, 0.5, false)
+	var dir := Vector2.from_angle(j.dir * TAU / 1024.0)
+	for i in 9:  # Burning trail down to the water.
+		var t := i / 9.0
+		smoke.add(p + dir * 130 * t + Vector2(0, 34 * t), 36 * (1.2 - t * 0.5), 1.2 + t * 1.5, Puffs.SMOKE, Color(0.1, 0.1, 0.1, 0.8))
+	light.add(p + dir * 60, 60, 0.6, Puffs.GLOW, Color(1, 0.5, 0.2))
+	foam.add(p + dir * 130 + Vector2(0, 34), 90, 1.4, Puffs.RING, Color(0.9, 0.95, 1, 0.8))
+	sound("pop", p, -7.0)
+
+
+func _tracers(s: Sim.Ship, m: Sim.Missile) -> void:
+	var p := pos(s.x, s.y)
+	var q := pos(m.x, m.y) - Vector2(0, height(m))
+	var a := (q - p).angle()
+	for i in 7:
+		var t := randf()
+		light.add(p.lerp(q, t) + Vector2(randf_range(-5, 5), randf_range(-5, 5)), 30, 0.12, Puffs.GLOW, Color(1, 0.85, 0.4), Vector2(1.0, 0.14), a + randf_range(-0.04, 0.04))
+
+
+## How high something flies, in pixels. Only for the eye.
+func height(m: Sim.Missile) -> float:
+	var t := (sim.tick - m.born + alpha) / Sim.TPS
+	var top: float = LOOK[m.type][4]
+	if m.kind == 1:
+		if m.type == "phoenix":   # Climbs high above the fight and comes down on its target.
+			var far := Vector2(m.x - m.target.x, m.y - m.target.y).length() * K if m.target and not m.fooled else 0.0
+			return 34.0 + (top - 34.0) * minf(smoothstep(0.0, 1.6, t), clampf(far / 420.0, 0.0, 1.0))
+		return lerpf(34.0 if Data.WEAPONS[m.type].kind == "aam" else 8.0, top, minf(1.0, t * 1.4))
+	if m.skim:
+		return 7.0 + 26.0 * maxf(0.0, sin(minf(t / 1.8, 1.0) * PI))
+	return top * minf(1.0, t / 1.6)
+
+
+func _trails() -> void:
+	_fx_tick += 1
+	var many := sim.missiles.size() > 500
+	for m in sim.missiles:
+		if (many and (m.id + _fx_tick) % 2 == 0) or not _can_see(m):
+			continue
+		var h := height(m)
+		var q := pos(m.x, m.y) - Vector2(0, h)
+		var step := m.speed * K
+		var mid := q - Vector2.from_angle(m.dir * TAU / 1024.0) * step * 0.5
+		var rot := m.dir * TAU / 1024.0
+		var look: Array = LOOK[m.type]
+		var burn: bool = (sim.tick - m.born) < look[3] * Sim.TPS
+		var tint: Color = look[0]
+		if m.kind == 1:
+			if not burn:
+				if _fx_tick % 2:
+					continue
+				tint.a *= 0.3
+			if m.ir:                 # Heat-seekers weave about.
+				mid += Vector2.from_angle(rot + PI / 2) * sin(_fx_tick * 1.1 + m.id) * 3.0
+			smoke.add(mid, look[1], look[2], Puffs.SMOKE, tint, Vector2(maxf(1.0, step * 4.0 / look[1]), 1.0), rot)
+		elif m.skim:
+			smoke.add(mid, look[1], look[2], Puffs.SMOKE, tint, Vector2(1.3, 1.0), rot)
+			if m.id % 2 == _fx_tick % 2 and sim.tick - m.born > 36:
+				foam.add(pos(m.x, m.y), 22, 0.8, Puffs.SMOKE, Color(0.85, 0.95, 1, 0.45))
+		else:
+			smoke.add(mid, look[1], look[2], Puffs.SMOKE, tint, Vector2(1.15, 1.0), rot)
+	for s in sim.ships:
+		var v: ShipView = ship_views.get(s.id)
+		if not v or not v.visible:
+			continue
+		var p := pos(s.x, s.y)
+		if s.speed > 60 and _fx_tick % 3 == s.id % 3:
+			foam.add(p + v.spot(-0.5 * v.l / v.m1, 0) + Vector2(randf_range(-5, 5), randf_range(-5, 5)), v.l * 0.2, 6.5, Puffs.SMOKE, Color(0.74, 0.88, 0.91, 0.42))
+			for side: float in [-1.0, 1.0]:
+				foam.add(p + v.spot(0.38 * v.l / v.m1, side * 0.05 * v.l / v.m1), 34, 2.6, Puffs.SMOKE, Color(0.88, 0.95, 0.97, 0.5))
+		var hurt := 1.0 - float(s.hp) / s.max_hp
+		if hurt > 0.2 and randf() < hurt * 0.75:
+			# The same places keep burning.
+			var k := (s.id * 7 + randi() % int(1 + hurt * 4.0)) % 7 / 7.0 - 0.45
+			var o := p + v.along(k)
+			smoke.add(o + Vector2(randf_range(0, 10), randf_range(-22, -4)), randf_range(50, 110) * (0.7 + hurt), randf_range(2.5, 5.0), Puffs.SMOKE, Color(0.1, 0.1, 0.1, 0.65))
+			if hurt > 0.4:
+				smoke.add(o, randf_range(22, 44) * (0.6 + hurt), 0.6, Puffs.FIRE, Color.WHITE)
+				light.add(o, 90, 0.4, Puffs.GLOW, Color(1, 0.45, 0.15, 0.35))
+
+
+func _jets() -> void:
+	var seen := {}
+	for p in sim.planes:
+		if not p.alive or (p.st != Sim.P.AIR and p.st != Sim.P.HOME):
+			continue
+		seen[p.id] = true
+		var rot := p.dir * TAU / 1024.0
+		var v: Array = jet_looks.get(p.id, [])
+		if v.is_empty():
+			v = [rot, 0.0, 1.0 if p.team == me.team else 0.0, 0.0]
+			jet_looks[p.id] = v
+		var climb := minf(1.0, (sim.tick - (p.out_until - int(Data.PLANES[p.type].stay * Sim.TPS)) + alpha) / 30.0)
+		if p.st == Sim.P.HOME and p.fleet.carrier and p.fleet.carrier.alive:
+			climb = clampf(at(p, alpha).distance_to(at(p.fleet.carrier, alpha)) / 260.0, 0.3, 1.0)
+		v[3] = 34.0 * maxf(climb, 0.3)
+		if not paused:
+			v[1] = lerpf(v[1], clampf(rad_to_deg(angle_difference(v[0], rot)) * 9.0, -50.0, 50.0), 0.12)
+			v[0] = lerp_angle(v[0], rot, 0.3)
+		v[2] = move_toward(v[2], 1.0 if p.team == me.team or reveal or sim.visible(p) else 0.0, 0.06)
+	for id: int in jet_looks.keys():
+		if not seen.has(id):
+			jet_looks.erase(id)
+	for s in sim.ships:
+		if not ship_views.has(s.id):
+			_add_ship(s)
+
+
+func _jet_pic(p: Sim.Jet) -> String:
+	# Tomcats sweep their wings back when they are in a hurry.
+	return "f14b_swept" if p.type == "f14b" and p.st == Sim.P.AIR and (p.foe != null or sim.tick < p.dodge) else p.type
+
+
+func _draw_shades() -> void:
+	for p in sim.planes:
+		var v: Array = jet_looks.get(p.id, [])
+		if v and v[2] > 0.01:
+			Art.draw(shades, _jet_pic(p), at(p, alpha) + Vector2(v[3], v[3]) * 0.7, Art.true_dir(v[0]), JET[p.type], Color(0, 0, 0, 0.3 * v[2]), v[1])
+
+
+func _draw_jets(team: int) -> void:
+	var ci := jets[team]
+	for p in sim.planes:
+		if p.team != team:
+			continue
+		var v: Array = jet_looks.get(p.id, [])
+		if v.is_empty() or v[2] <= 0.01:
+			continue
+		var q := at(p, alpha) - Vector2(0, v[3])
+		var l: float = JET[p.type] * maxf(1.0, 0.42 / cam.zoom.x)
+		Art.draw(ci, _jet_pic(p), q, Art.true_dir(v[0]), l, Color(1, 1, 1, v[2]), v[1])
+		if p.type == "ka31":
+			for i in 3:
+				for s: float in [1.0, -1.0]:
+					var a := now * 13.0 * s + i * TAU / 3
+					ci.draw_line(q - Vector2(0, 9 + 3 * s), q - Vector2(0, 9 + 3 * s) + Vector2.from_angle(a) * Vector2(1, Art.TILT) * l * 0.62, Color(0.08, 0.1, 0.11, 0.6 * v[2]), 2.0)
+		elif p.foe != null and p.st == Sim.P.AIR and not p.aew:     # Burners.
+			var d := Vector2.from_angle(v[0])
+			for side: float in [-1.0, 1.0]:
+				_flame(ci, q - d * l * 0.44 + d.orthogonal() * side * l * 0.045, d, l * (0.2 + 0.1 * randf()), l * 0.028, Color(1, 0.66, 0.3, 0.9 * v[2]))
+
+
+# ---------------------------------------------------------------- flares and chaff
+
+func _drop(j: Sim.Jet, hot: bool) -> void:
+	var p := pos(j.x, j.y) - Vector2(0, 34)
+	var d := Vector2.from_angle(j.dir * TAU / 1024.0)
+	var big := 1.4 if Data.PLANES[j.type].get("raid", false) else 1.0
+	if hot:   # Pairs thrown out to both sides, one after the other.
+		for i in 5:
+			for side: float in [-1.0, 1.0]:
+				_sparks.append(["flare", p, d * (95.0 - i * 6) + d.orthogonal() * side * randf_range(150, 190) * big, -i * 0.13, randf_range(1.5, 2.1), randf_range(0.85, 1.1) * big])
+		sound("flare", p, -9.0)
+	else:
+		for i in 5:
+			_sparks.append(["chaff", p - d * i * 9.0, d * 26.0 + Vector2(randf_range(-9, 9), randf_range(-9, 9)), -i * 0.09, randf_range(1.5, 2.2), big])
+		sound("chaff", p, -11.0)
+
+
+## Rockets from the ship burst into two glittering clouds beside it.
+func _mortars(s: Sim.Ship) -> void:
+	var v: ShipView = ship_views.get(s.id)
+	if not v:
+		return
+	for side: float in [-1.0, 1.0]:
+		for i in 3:
+			var to := v.spot((i - 1) * 75.0, side * 150.0) * Vector2(1, 1.1)
+			_sparks.append(["mortar", v.position + v.along(0.05 * (i - 1)), to, -i * 0.12, 0.75, 1.0])
+	sound("chaff", v.position, -4.0)
+
+
+func _decoys(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	for f: Array in _sparks:
+		var before: float = f[3]
+		f[3] += delta
+		if f[3] < 0.0:
+			continue
+		var t: float = f[3] / f[4]
+		var step := int(f[3] * 40.0) != int(before * 40.0) or before < 0.0
+		match f[0]:
+			"flare":
+				f[1] += f[2] * delta
+				f[2] *= exp(-1.5 * delta)
+				f[2].y += 34.0 * delta
+				if step:
+					smoke.add(f[1], 13 * f[5], 1.5, Puffs.SMOKE, Color(0.92, 0.91, 0.9, 0.42))
+					light.add(f[1], 46 * f[5] * (1.1 - 0.6 * t), 0.06, Puffs.GLOW, Color(1.0, 0.55, 0.22, 0.5))
+					light.add(f[1], 17 * f[5] * (1.1 - 0.5 * t), 0.06, Puffs.GLOW, Color(1.0, 1.0, 0.9, 1.0))
+			"chaff":
+				f[1] += f[2] * delta
+				f[2] *= exp(-2.5 * delta)
+				if step:
+					for i in 2:
+						light.add(f[1] + Vector2.from_angle(randf() * TAU) * randf() * (8 + 34 * sqrt(t)) * f[5], randf_range(7, 13), randf_range(0.08, 0.3), Puffs.GLOW, Color(0.85, 0.95, 1.0, 1.0 - t * 0.6))
+				if before < 0.0:
+					smoke.add(f[1], 74 * f[5], 2.3, Puffs.SMOKE, Color(0.78, 0.86, 0.92, 0.28))
+			"mortar":
+				var q: Vector2 = f[1] + f[2] * t - Vector2(0, sin(t * PI) * 46.0)
+				if step:
+					smoke.add(q, 18, 1.1, Puffs.SMOKE, Color(0.9, 0.9, 0.9, 0.6))
+					light.add(q, 26, 0.1, Puffs.GLOW, Color(1, 0.8, 0.5, 0.9))
+				if t >= 1.0:
+					light.add(q, 130, 0.25, Puffs.GLOW, Color(0.9, 0.95, 1.0, 0.8))
+					for i in 4:
+						smoke.add(q + Vector2(randf_range(-30, 30), randf_range(-24, 24)), randf_range(80, 130), randf_range(2.5, 3.6), Puffs.SMOKE, Color(0.82, 0.88, 0.92, 0.34))
+					for i in 3:
+						_spawn.append(["chaff", q + Vector2(randf_range(-30, 30), randf_range(-24, 24)), Vector2(randf_range(-12, 12), 6), 0.0, 3.0, 2.0])
+	_sparks = _sparks.filter(func(f: Array) -> bool: return f[3] < f[4])
+	_sparks.append_array(_spawn)
+	_spawn.clear()
+
+
+# ---------------------------------------------------------------- drawing on the map
+
+func _draw_air() -> void:
+	_tp.clear()
+	_tc.clear()
+	var fits := get_canvas_transform().affine_inverse() * Rect2(Vector2(-80, -80), get_viewport_rect().size + Vector2(160, 160))
+	inbound = 0
+	inbound_eta = INF
+	for m in sim.missiles:
+		if not _can_see(m):
+			continue
+		if m.kind == 0 and m.team != me.team:
+			inbound += 1
+			if m.target:
+				inbound_eta = minf(inbound_eta, Vector2(m.target.x - m.x, m.target.y - m.y).length() / m.speed / Sim.TPS)
+		var p := at(m, alpha)
+		if not fits.has_point(p):
+			continue
+		var h := height(m)
+		var d := Vector2.from_angle(m.dir * TAU / 1024.0)
+		var q := p - Vector2(0, h)
+		var look: Array = LOOK[m.type]
+		var l: float = MSL_PX[m.type] * maxf(1.0, 0.5 / cam.zoom.x)
+		var dir := m.dir * TAU / 1024.0
+		if m.kind == 0:
+			Art.draw(air, m.type, p + Vector2(h, h) * 0.7, Art.true_dir(dir), l, Color(0, 0, 0, 0.35))
+		if (sim.tick - m.born) < look[3] * Sim.TPS and cam.zoom.x > 0.3:
+			var long := (0.45 if m.kind == 0 else 0.6) * (0.8 + 0.4 * randf())
+			_tri(q - d * l * 0.45, d, l * (0.15 + long), l * 0.11, look[5])
+			_tri(q - d * l * 0.45, d, l * (0.1 + long * 0.5), l * 0.065, Color(1, 0.97, 0.85))
+		Art.draw(air, m.type, q, Art.true_dir(dir), l)
+		if cam.zoom.x < 0.42 and m.kind == 0:    # From far away only the colour counts.
+			_tri(q + d * l * 0.5, d, l * 0.7, 1.6 / cam.zoom.x, Art.TEAM[m.team])
+		if m.led and m.led.alive and cam.zoom.x > 0.5 and (m.led.team == me.team or reveal):
+			# The shooter has to keep its radar on the target.
+			air.draw_dashed_line(at(m.led, alpha) - Vector2(0, 34), at(m.target, alpha) - Vector2(0, 34) if m.target else q, Color(look[5], 0.16), 1.5, 14.0)
+	if _tp:
+		RenderingServer.canvas_item_add_triangle_array(air.get_canvas_item(), PackedInt32Array(range(_tp.size())), _tp, _tc)
+
+
+func _flame(ci: CanvasItem, p: Vector2, d: Vector2, long: float, wide: float, c: Color) -> void:
+	var o := d.orthogonal() * wide
+	ci.draw_primitive(PackedVector2Array([p + o, p - o, p - d * long]), PackedColorArray([c, c, Color(c, 0.1)]), PackedVector2Array())
+
+
+## Collects triangles, so a thousand flames are one draw call.
+func _tri(p: Vector2, d: Vector2, long: float, wide: float, c: Color) -> void:
+	var o := d.orthogonal() * wide
+	_tp.append_array([p + o, p - o, p - d * long])
+	_tc.append_array([c, c, Color(c, 0.1)])
+
+
+func _draw_ground() -> void:
+	var z1 := 1.0 / cam.zoom.x
+	for z: Dictionary in sim.zones:
+		var c: Color = Color(0.7, 0.8, 0.8) if z.owner < 0 else Art.TEAM[z.owner]
+		var p := pos(z.x, z.y)
+		var r := Sim.ZONE_R * K
+		ground.draw_circle(p, r, Color(c, 0.045))
+		for i in 48:
+			ground.draw_arc(p, r, i * TAU / 48 + now * 0.02, (i + 0.55) * TAU / 48 + now * 0.02, 4, Color(c, 0.55), 2.5 * z1)
+		if z.t > 0 and z.by >= 0:
+			ground.draw_arc(p, r * 0.94, -PI / 2, -PI / 2 + TAU * z.t / 8.0, 48, Color(Art.TEAM[z.by], 0.9), 6.0 * z1)
+		_text(ground, p, "SEA ZONE" if z.owner < 0 else ("SECURED" if z.owner == me.team else "ENEMY HELD"), 22, Color(c, 0.5))
+	# The fleet marker.
+	if me.alive and me.stance != Sim.Stance.BACK:
+		var p := pos(me.mx, me.my)
+		var here := at(me.carrier, alpha)
+		if p.distance_to(here) > 150:
+			ground.draw_dashed_line(here, p, Color(0.5, 1.0, 0.75, 0.35), 2.5 * z1, 18 * z1)
+			ground.draw_arc(p, 40 + 5 * sin(now * 3.0), 0, TAU, 32, Color(0.5, 1.0, 0.75, 0.8), 3.0 * z1)
+			ground.draw_line(p - Vector2(0, 70), p, Color(0.5, 1.0, 0.75, 0.9), 3.0 * z1)
+			ground.draw_colored_polygon(PackedVector2Array([p - Vector2(0, 70), p - Vector2(-44, 57), p - Vector2(0, 44)]), Color(0.5, 1.0, 0.75, 0.9))
+	# Where enemies were last seen.
+	for s in sim.ships:
+		if s.team != me.team and sim.known(s) and not sim.visible(s) and not reveal:
+			var p := pos(s.lx, s.ly)
+			var fade := 1.0 - float(sim.tick - s.seen) / Sim.CONTACT
+			ground.draw_set_transform(p, 0.0)
+			ground.draw_arc(Vector2.ZERO, 60 + 190 * (1.0 - fade), 0, TAU, 40, Color(1, 0.5, 0.35, 0.18 + 0.3 * fade), 2.0 * z1)
+			Shapes._outline(ground, Data.SHIPS[s.type].size * PX * BIG, Shapes.hull(s.type), Color(1, 0.5, 0.35, 0.25 + 0.5 * fade), 2.0 * z1)
+			ground.draw_set_transform(Vector2.ZERO)
+
+
+func _text(ci: CanvasItem, p: Vector2, text: String, size: float, c: Color) -> void:
+	var f := Hud.BOLD
+	var k := maxf(1.0, 0.6 / cam.zoom.x)
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+	ci.draw_set_transform(p, 0.0, Vector2.ONE * size / 24.0 * k)
+	ci.draw_string_outline(f, Vector2(-w / 2, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, 5, Color(0, 0.04, 0.07, c.a * 0.8))
+	ci.draw_string(f, Vector2(-w / 2, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, c)
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+func _draw_over() -> void:
+	var z1 := 1.0 / cam.zoom.x
+	for v: ShipView in ship_views.values():
+		if v.dying >= 0.0 or v.shown < 0.5:
+			continue
+		var s := v.s
+		var p := v.position
+		var mine := s.team == me.team
+		if cam.zoom.x < 0.42:
+			# Seen from far away every ship becomes a symbol.
+			var r := (15.0 if s.slot < 0 else 10.0) * z1
+			var c: Color = Art.TEAM[s.team]
+			if mine:
+				over.draw_circle(p, r, Color(c, 0.85))
+			else:
+				over.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r * 1.3), p + Vector2(r * 1.3, 0), p + Vector2(0, r * 1.3), p + Vector2(-r * 1.3, 0)]), Color(c, 0.9))
+			if s.slot < 0:
+				over.draw_line(p - Vector2(r * .6, 0), p + Vector2(r * .6, 0), Color.WHITE, 3 * z1)
+		var full := float(s.hp) / s.max_hp
+		if full < 0.999 or s == picked or s == target:
+			var w := clampf(v.l * 0.5, 60, 130) * maxf(1.0, 0.5 * z1)
+			var o := p + Vector2(-w / 2, v.l * 0.16 + 26)
+			over.draw_rect(Rect2(o - Vector2(2, 2), Vector2(w + 4, 11)), Color(0, 0.03, 0.05, 0.75))
+			over.draw_rect(Rect2(o, Vector2(w * v.bar, 7)), Color(1, 0.95, 0.8))
+			over.draw_rect(Rect2(o, Vector2(w * full, 7)), Color(0.3, 0.9, 0.45) if full > 0.6 else (Color(1, 0.8, 0.25) if full > 0.3 else Color(1, 0.3, 0.2)))
+			if not mine:
+				over.draw_rect(Rect2(o - Vector2(2, 2), Vector2(w + 4, 11)), Color(1, 0.3, 0.2, 0.8), false, 1.5)
+		if s == picked:
+			over.draw_arc(p, v.l * 0.55, 0, TAU, 48, Color(0.4, 1, 0.6, 0.8), 2.5 * z1)
+	if target:
+		var p := at(target, alpha) if sim.visible(target) or reveal else pos(target.lx, target.ly)
+		var r: float = Data.SHIPS[target.type].size * PX * BIG * 0.58 + 6 * sin(now * 4.0)
+		for i in 4:
+			over.draw_arc(p, r, i * PI / 2 + now * 0.4, i * PI / 2 + 0.9 + now * 0.4, 12, Color(1, 0.3, 0.2, 0.95), 4.0 * z1)
+		_text(over, p - Vector2(0, r + 24 * maxf(1.0, 0.6 * z1)), target.name, 19, Color(1, 0.62, 0.5))
+	for n: Array in _tags:
+		_text(over, n[0] - Vector2(0, 26 * n[3]), n[1], 15, Color(n[2], minf(1.0, (1.5 - n[3]) * 2.0)))
+	for n: Array in _numbers:
+		var t: float = n[3]
+		_text(over, n[0] - Vector2(0, 40 + 60 * (1.0 - pow(1.0 - minf(t, 1.0), 3.0))), "-%d" % n[1], 30 - 6 * t, Color(n[2], 1.0 - maxf(0.0, t - 0.7) / 0.6))
+
+
+# ---------------------------------------------------------------- the player
+
+func _camera(delta: float) -> void:
+	_kick = _kick.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
+	cam.offset = _kick
+	if frozen_hud:
+		return
+	var d := Vector2(
+		float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
+		float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
+	if d == Vector2.ZERO and not _drag and get_window().has_focus():
+		var m := get_viewport().get_mouse_position()
+		var vp := get_viewport_rect().size
+		if Rect2(Vector2.ZERO, vp).has_point(m):
+			d = Vector2(float(m.x > vp.x - 4) - float(m.x < 4), float(m.y > vp.y - 4) - float(m.y < 4))
+	cam.position += d * 1300.0 * delta / cam.zoom.x
+	_clamp_cam()
+
+
+func _clamp_cam() -> void:
+	cam.position = cam.position.clamp(Vector2.ZERO, SIZE + Vector2(0, BOTTOM / cam.zoom.x))
+
+
+func look_at_map(p: Vector2) -> void:
+	cam.position = p + Vector2(0, BOTTOM / 2 / cam.zoom.x)
+	_clamp_cam()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if frozen_hud:
+		return
+	if e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_MIDDLE:
+			_drag = e.pressed
+		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var before := get_global_mouse_position()
+			cam.zoom = Vector2.ONE * clampf(cam.zoom.x * (1.15 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1 / 1.15), 0.19, 1.8)
+			cam.force_update_scroll()
+			cam.position += before - get_global_mouse_position()
+		elif e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
+			set_marker(get_canvas_transform().affine_inverse() * e.position)
+		elif e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_click(get_canvas_transform().affine_inverse() * e.position)
+	elif e is InputEventMouseMotion and _drag:
+		cam.position -= e.relative / cam.zoom.x
+	elif e is InputEventKey and e.pressed and not e.echo:
+		_key(e.physical_keycode)
+
+
+func set_marker(p: Vector2) -> void:
+	if me.alive:
+		order({"t": "marker", "x": int(p.x / K), "y": int(p.y / K)})
+		foam.add(p, 190, 0.8, Puffs.RING, Color(0.5, 1, 0.75, 1))
+		Sfx.play("click", -4.0, 0.0)
+
+
+func _click(p: Vector2) -> void:
+	var best: Sim.Ship = null
+	var bd := 130.0 * maxf(1.0, 0.5 / cam.zoom.x)
+	for s in sim.ships:
+		var q := pos(s.x, s.y)
+		if s.team != me.team and not sim.visible(s):
+			if not sim.known(s):
+				continue
+			q = pos(s.lx, s.ly)
+		if q.distance_to(p) < bd:
+			bd = q.distance_to(p)
+			best = s
+	if best and best.team != me.team:
+		target = best
+		Sfx.play("contact", -10.0, 0.0)
+	else:
+		picked = best
+		if best:
+			Sfx.play("click", -4.0, 0.0)
+
+
+func strike(pct: int) -> void:
+	if target and me.alive and sim.plan_strike(me, target, pct).n > 0:
+		order({"t": "strike", "target": target.id, "pct": pct})
+	else:
+		Sfx.play("deny", -6.0, 0.0)
+
+
+func buy(id: String) -> void:
+	if sim.cant_buy(me, id) == "":
+		order({"t": "buy", "item": id})
+	else:
+		say(sim.cant_buy(me, id) + ".", Color(1, 0.7, 0.5))
+		Sfx.play("deny", -6.0, 0.0)
+
+
+func _key(k: int) -> void:
+	match k:
+		KEY_SPACE: paused = not paused
+		KEY_TAB: speed = (speed + 1) % SPEEDS.size()
+		KEY_Z: order({"t": "stance", "v": 0})
+		KEY_X: order({"t": "stance", "v": 1})
+		KEY_C: order({"t": "stance", "v": 2})
+		KEY_Q: strike(25)
+		KEY_E: strike(50)
+		KEY_R: strike(100)
+		KEY_F: look_at_map(pos(me.carrier.x, me.carrier.y))
+		KEY_V:
+			if _last_alert != Vector2.ZERO: look_at_map(_last_alert)
+		KEY_M: cam.zoom = Vector2.ONE * (0.2 if cam.zoom.x > 0.3 else 0.8); look_at_map(SIZE / 2 if cam.zoom.x < 0.3 else get_global_mouse_position())
+		KEY_F11: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		KEY_ESCAPE: hud.menu = not hud.menu; paused = hud.menu
+		_:
+			if k >= KEY_1 and k <= KEY_6:
+				buy(Data.NATIONS[me.nation].shop[k - KEY_1].id)
+
+
+func leave() -> void:
+	sim.dispose()
+	get_tree().change_scene_to_file("res://game/menu.tscn")
+
+
+func again() -> void:
+	sim.dispose()
+	get_tree().reload_current_scene()
