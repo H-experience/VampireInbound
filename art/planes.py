@@ -114,3 +114,11 @@ def b52():
 
 # name: (model, length in metres, pixels)
 ALL = {"f14b": (f14(13), 20.5, 72), "f14b_swept": (f14(50), 20.5, 72), "fa18c": (fa18, 17.5, 62), "su33": (su33, 22.4, 74), "e2c": (e2c, 24.8, 76), "ka31": (ka31, 13, 50), "tu22m3": (tu22, 43.5, 118), "b52g": (b52, 57, 150)}
+
+# How far the nose points up, and how far it rolls. Fighters can go all the way round when they are level or begin to dive.
+TURN = (-48, -24, 0, 24, 48); ROUND = tuple(i * 24 for i in range(15))
+def poses(n):
+    if n == "ka31": return ((0, (0,)),)
+    if n == "b52g": return ((-12, TURN), (0, TURN))
+    if n in ("e2c", "tu22m3"): return ((-16, TURN), (0, TURN), (16, TURN))
+    return ((-40, TURN), (-20, ROUND), (0, ROUND), (20, TURN), (40, TURN))

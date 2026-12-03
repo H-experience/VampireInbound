@@ -29,6 +29,8 @@ Wrecks: `art/wrecks.py` cuts the aircraft models into pieces and films them tumb
     blender -b --python art/wrecks.py -- su33     without names it renders all of them
     python3 art/pack_wrecks.py && godot --headless --import .
 
+Aircraft pictures come in poses (nose up or down, rolled); `poses()` in `art/planes.py` says which, `_attitude` in `game/battle.gd` picks one.
+
 `game/wrecks.gd` decides how an aircraft comes apart (a wing, the back, or everything) and lets the pieces fall.
 
 - `sim/` the battle in whole numbers, without graphics. Everything, also the AI, acts through `Sim.order()`, so a seed and the order log replay exactly. That is the base for multiplayer.

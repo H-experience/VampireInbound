@@ -35,8 +35,9 @@ static func seen_dir(a: float) -> float:
 	return atan2(sin(a) * TILT, cos(a))
 
 
-## Which part of the sheet shows this true heading. What is left of the angle goes into rest[0].
-static func frame(n: String, dir: float, bank := 0.0, rest: Array = [0.0]) -> Rect2:
+## Which part of the sheet shows this true heading, rolled by bank and with the nose up by pitch, in degrees.
+## What is left of the angle goes into rest[0].
+static func frame(n: String, dir: float, bank := 0.0, rest: Array = [0.0], pitch := 0.0) -> Rect2:
 	if meta.is_empty():
 		_load()
 	var m: Dictionary = meta[n]
@@ -44,16 +45,46 @@ static func frame(n: String, dir: float, bank := 0.0, rest: Array = [0.0]) -> Re
 	rest[0] = angle_difference(seen_dir(i * TAU / 32.0), seen_dir(dir))
 	if m.has("row"):
 		return Rect2(i * 64, m.row * 64, 64, 64)
-	if m.banks.size() > 1:
-		i += clampi(roundi(bank / 24.0) + 2, 0, 4) * 32
+	if m.has("poses") and m.poses.size() > 1:
+		i += _pose(m.poses, bank, pitch) * 32
 	var c: float = m.cell
 	return Rect2(i % int(m.cols) * c, i / int(m.cols) * c, c, c)
 
 
+## Every row of poses is [pitch, how many rolls]: 5 rolls go from -48 to 48 degrees, 15 all the way round.
+static func _pose(poses: Array, bank: float, pitch: float) -> int:
+	var round_ := absf(wrapf(bank, -180.0, 180.0)) > 60.0
+	var best := 0
+	var off := INF
+	var first := 0
+	var at := 0
+	for p: Array in poses:
+		var d := absf(p[0] - pitch) + (1000.0 if round_ and p[1] < 15 else 0.0)
+		if d < off:
+			off = d
+			best = first
+			at = p[1]
+		first += int(p[1])
+	if at == 15:
+		return best + posmod(roundi(bank / 24.0), 15)
+	return best + clampi(roundi(wrapf(bank, -180.0, 180.0) / 24.0) + 2, 0, 4)
+
+
+## Where a point of an aircraft ends up on screen: along it, to its right and above it, in the same unit as the result.
+static func point(dir: float, bank: float, pitch: float, p: Vector3) -> Vector2:
+	var b := deg_to_rad(bank)
+	var a := deg_to_rad(pitch)
+	var side := p.y * cos(b) + p.z * sin(b)
+	var up := p.z * cos(b) - p.y * sin(b)
+	var on := p.x * cos(a) - up * sin(a)
+	up = up * cos(a) + p.x * sin(a)
+	return Vector2(on * cos(dir) - side * sin(dir), (on * sin(dir) + side * cos(dir)) * TILT - up * RISE)
+
+
 ## l is the length in pixels the unit has when it points right.
-static func draw(ci: CanvasItem, n: String, p: Vector2, dir: float, l: float, tint := Color.WHITE, bank := 0.0) -> void:
+static func draw(ci: CanvasItem, n: String, p: Vector2, dir: float, l: float, tint := Color.WHITE, bank := 0.0, pitch := 0.0) -> void:
 	var rest := [0.0]
-	var r := frame(n, dir, bank, rest)
+	var r := frame(n, dir, bank, rest, pitch)
 	var k: float = l / meta[n].px
 	ci.draw_set_transform(p, rest[0], Vector2(k, k))
 	ci.draw_texture_rect_region(tex[n], Rect2(-r.size / 2, r.size), r, tint)

@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 3</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 4</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -58,18 +58,13 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <textarea id="overall" placeholder="Which of the four controls felt good, what was confusing, what is missing"></textarea>
 </main><script>
 {
-const ROUND=3;
-const CLIPS=[["Your notes from round 2",[
-["crash","Crashes, done again","Real pieces cut from the 3D models: a wing snaps off and the rest whips into a roll, the back breaks behind the cockpit, or everything comes apart. Engines and the radar dome of the E-2 fall on their own. Bombers burn first, then the metal gives way."],
-["missiles","Smoke on the missile","The smoke now follows exactly the same line as the missile. The Phoenix also no longer jumps upwards when its motor lights."],
-["breaks","One hit stops a cruise missile","No missile survives a hit any more. Granit and Kh-22 are harder to hit instead, so half of the good shots lose them. An interceptor that misses flies past and blows itself up."],
-["battle","A real battle, AI against AI","All of it together. A damaged bomber now calls EMERGENCY, RTB."]]],
+const ROUND=4;
+const CLIPS=[["Your note on flying",[
+["rolls","Dives, climbs and rolls, close up","Su-33, F-14 and F/A-18 roll over into the notch, dive with the nose down, level out over the waves and climb back with the nose up. Then they break hard. After them the Tu-22M3 and the E-2C in a turn."],
+["altitude","Height","Your note from round 3: nose down in a dive, nose up in a climb."],
+["notch","Notching","Three Su-33s roll into the notch together."]]],
 ["Changed along with it",[
-["dogfight","Dogfight","The new wrecks in a crowd."],["strike_rus","Russian strike","Granits with the new one-hit rule."],["holds","A defence that holds","22 Granits against a healthy US group."],
-["strike_usa","US strike",""],["b52","B-52G strike",""],["flares","Flares and chaff","The smoke of heat-seekers no longer wobbles."],["notch","Notching",""],["guns","Guns",""]]],
-["Approved in round 2, only recorded again",[
-["arsenal","Arsenal","Cruise missiles now show how well they slip past defences."],["slava","Slava class cruiser",""],["shipguns","Ship guns",""],["altitude","Height",""],["deck","Nimitz flight deck",""],["deck_rus","Kuznetsov flight deck",""],
-["sink","A carrier goes down",""],["controls","All four controls",""],["map","The whole sea at once",""],["settings","Sliders",""],["menu","Start screen",""]]]];
+["dogfight","Dogfight","Rolls and breaks in a crowd."],["guns","Guns",""],["flares","Flares and chaff",""],["deck","Take-off","Jets climb away with the nose up."],["strike_usa","US strike","The strike dives down to the waves."],["battle","A real battle, AI against AI","All of it together."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

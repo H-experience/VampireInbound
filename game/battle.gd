@@ -46,7 +46,7 @@ var reveal := false
 var target: Sim.Ship                      ## What STRIKE points at.
 var picked: Sim.Ship                      ## Own ship whose details are shown.
 var ship_views := {}
-var jet_looks := {}                       ## id: [direction, bank, how visible, height, what is left of the step from the deck, size on deck, seconds in the air]
+var jet_looks := {}                       ## id: [direction, bank, how visible, height, what is left of the step from the deck, size on deck, seconds in the air, nose up, degrees left of a full roll, was evading]
 var deck_spots := {}                      ## id: [place, direction, size] where a jet was last drawn before it took off or landed.
 var msl_looks := {}                       ## id: [height it was let go at (below zero: from a ship), height now, height a tick ago, where the smoke has got to, how fast it climbs]
 var clouds: ColorRect
@@ -797,17 +797,18 @@ func _jets(delta: float) -> void:
 		var rot := p.dir * TAU / 1024.0
 		var v: Array = jet_looks.get(p.id, [])
 		if v.is_empty():
-			v = [rot, 0.0, 1.0 if p.team == me.team else 0.0, _wanted_height(p), Vector2.ZERO, 0.0, 9.0]
+			v = [rot, 0.0, 1.0 if p.team == me.team else 0.0, _wanted_height(p), Vector2.ZERO, 0.0, 9.0, 0.0, 0.0, false]
 			var deck: Array = deck_spots.get(p.id, [])
 			if deck:           # Carries on from exactly where it left the deck.
-				v = [Art.seen_dir(deck[1]), 0.0, 1.0 if ship_views.has(p.fleet.carrier.id) and ship_views[p.fleet.carrier.id].visible else 0.0, 20.0, deck[0] - at(p, alpha) + Vector2(0, 20.0), deck[2], 0.0]
+				v = [Art.seen_dir(deck[1]), 0.0, 1.0 if ship_views.has(p.fleet.carrier.id) and ship_views[p.fleet.carrier.id].visible else 0.0, 20.0, deck[0] - at(p, alpha) + Vector2(0, 20.0), deck[2], 0.0, 0.0, 0.0, false]
 				deck_spots.erase(p.id)
 			jet_looks[p.id] = v
 		v[6] += delta
 		var want := _wanted_height(p)
-		v[3] = move_toward(v[3], want, delta * (24.0 + 30.0 * minf(1.0, v[6]) if want > v[3] else 105.0))
-		if not paused:
-			v[1] = lerpf(v[1], clampf(rad_to_deg(angle_difference(v[0], rot)) * 9.0, -50.0, 50.0), 0.12)
+		var was: float = v[3]
+		v[3] = move_toward(v[3], want, delta * minf(24.0 + 30.0 * minf(1.0, v[6]) if want > was else 105.0, 8.0 + absf(want - was) * 3.0))
+		if not paused and delta > 0.0:
+			_attitude(p, v, rot, (v[3] - was) / delta, delta)
 			v[0] = lerp_angle(v[0], rot, 0.3 if v[6] > 1.0 else 0.06)
 		v[2] = move_toward(v[2], 1.0 if p.team == me.team or reveal or sim.visible(p) else 0.0, 0.06)
 		if p.st == Sim.P.HOME:
@@ -818,6 +819,22 @@ func _jets(delta: float) -> void:
 	for s in sim.ships:
 		if not ship_views.has(s.id):
 			_add_ship(s)
+
+
+## Nose down in a dive, nose up in a climb, wings over in a turn. A fighter that starts to evade up high rolls all the way round on its way down.
+func _attitude(p: Sim.Jet, v: Array, rot: float, climb: float, delta: float) -> void:
+	var nimble: bool = Data.PLANES[p.type].turn >= 9
+	var evading := p.st == Sim.P.AIR and sim.tick < maxi(p.notch_until, p.dodge)
+	var lean := rad_to_deg(angle_difference(v[0], rot)) * 9.0
+	if nimble and evading and not v[9] and v[3] > 60.0:
+		v[8] = 360.0 * (signf(lean) if absf(lean) > 1.0 else (1.0 if p.id % 2 else -1.0))
+	v[9] = evading
+	var most := 74.0 if nimble and evading else 50.0
+	v[1] = lerpf(v[1], clampf(lean, -most, most), 1.0 - exp(-7.5 * delta))
+	v[8] = move_toward(v[8], 0.0, delta * (140.0 + 340.0 * sin(PI * clampf(absf(v[8]) / 360.0, 0.0, 1.0))))
+	var ahead := maxf(60.0, p.speed * K * Sim.TPS)
+	var nose := rad_to_deg(atan2(climb / Art.RISE, ahead))
+	v[7] = lerpf(v[7], clampf(nose, -42.0, 42.0), 1.0 - exp(-6.0 * delta))
 
 
 func _jet_at(p: Sim.Jet, v: Array) -> Vector2:
@@ -839,7 +856,7 @@ func _draw_shades() -> void:
 	for p in sim.planes:
 		var v: Array = jet_looks.get(p.id, [])
 		if v and v[2] > 0.01:
-			Art.draw(shades, _jet_pic(p), _jet_at(p, v) + Vector2(0, v[3]) + Vector2(v[3], v[3] * 0.8) * 0.62, Art.true_dir(v[0]), JET[p.type] * 0.92, Color(0, 0, 0, clampf(0.46 - v[3] * 0.0014, 0.16, 0.42) * v[2]), v[1])
+			Art.draw(shades, _jet_pic(p), _jet_at(p, v) + Vector2(0, v[3]) + Vector2(v[3], v[3] * 0.8) * 0.62, Art.true_dir(v[0]), JET[p.type] * 0.92, Color(0, 0, 0, clampf(0.46 - v[3] * 0.0014, 0.16, 0.42) * v[2]), v[1] - v[8], v[7])
 	wrecks.shades(shades)
 
 
@@ -854,16 +871,17 @@ func _draw_jets(team: int) -> void:
 			continue
 		var q := _jet_at(p, v)
 		var l := _jet_size(p, v) * maxf(1.0, 0.42 / cam.zoom.x)
-		Art.draw(ci, _jet_pic(p), q, Art.true_dir(v[0]), l, Color(1, 1, 1, v[2]), v[1])
+		Art.draw(ci, _jet_pic(p), q, Art.true_dir(v[0]), l, Color(1, 1, 1, v[2]), v[1] - v[8], v[7])
 		if p.type == "ka31":
 			for i in 3:
 				for s: float in [1.0, -1.0]:
 					var a := now * 13.0 * s + i * TAU / 3
 					ci.draw_line(q - Vector2(0, 9 + 3 * s), q - Vector2(0, 9 + 3 * s) + Vector2.from_angle(a) * Vector2(1, Art.TILT) * l * 0.62, Color(0.08, 0.1, 0.11, 0.6 * v[2]), 2.0)
 		elif sim.tick < maxi(p.hot_until, p.notch_until) and p.st == Sim.P.AIR and not p.aew:     # Burners.
-			var d := Vector2.from_angle(v[0])
+			var dir := Art.true_dir(v[0])
+			var d := Art.point(dir, 0.0, v[7], Vector3(1, 0, 0))
 			for side: float in [-1.0, 1.0]:
-				_flame(ci, q - d * l * 0.44 + d.orthogonal() * side * l * 0.045, d, l * (0.2 + 0.1 * randf()), l * 0.028, Color(1, 0.66, 0.3, 0.9 * v[2]))
+				_flame(ci, q + Art.point(dir, v[1] - v[8], v[7], Vector3(-0.44, side * 0.045, 0.0)) * l, d, l * (0.2 + 0.1 * randf()), l * 0.028, Color(1, 0.66, 0.3, 0.9 * v[2]))
 
 
 # ---------------------------------------------------------------- flares and chaff
