@@ -3,7 +3,9 @@ extends Node
 
 const GAP := {"asm": 70, "sam": 60, "pop": 70, "fox": 60, "fox2": 60, "phoenix": 120, "flare": 120, "chaff": 160, "hit": 60, "ciws": 260, "gun": 70, "fireball": 90, "splash": 90, "snap": 110, "jet": 500, "radio": 900, "contact": 400}
 const FILE := "user://settings.cfg"
-var level := {"music": 0.6, "sfx": 0.8, "shake": 0.5}      ## 0 to 1. Half is the normal amount of shaking.
+var level := {"music": 0.6, "sfx": 0.8, "shake": 0.5,      ## 0 to 1. Half is the normal amount of shaking.
+	"names": 0.0, "log_kill": 1.0, "log_damage": 0.0, "log_stop": 0.0, "log_ours": 1.0, "log_theirs": 1.0}      # Only on or off.
+var keep := true           ## Off in the lab and the tests: they must not touch the settings of the player.
 var _sounds := {}
 var _last := {}
 var _pool: Array[AudioStreamPlayer] = []
@@ -48,6 +50,8 @@ func set_level(key: String, v: float) -> void:
 
 
 func save() -> void:
+	if not keep:
+		return
 	var cfg := ConfigFile.new()
 	for k: String in level:
 		cfg.set_value("settings", k, level[k])

@@ -27,7 +27,7 @@ Anti-ship missiles: one hit stops any of them. `evade` is how many percent of th
 
 Damage: there are no hit points. `sim/hull.gd` models a ship as sections from the bow that flood and burn, with systems in them that break. The crew works by itself and three times as fast on the ship the admiral looks after. What is destroyed needs new parts: buy them or fall back. The crew leaves when nothing speaks for staying (`_decide`). How much a ship takes is `stand`, how fast its crew works is `hands` in `sim/data.gd`.
 
-Strikes: `plan_salvo` in `sim/sim.gd` takes targets with shares and a number of missiles for each kind of shooter. `plan_strike` is the quick version behind Q, E and R, which the computer player also uses. Bombers wait behind the carrier (`_hold`).
+Strikes: `plan_salvo` in `sim/sim.gd` takes targets with shares and a number of missiles for each kind of shooter. `plan_strike` is the quick version behind Q, E and R, which the computer player also uses. Bombers wait behind the carrier (`_hold`). `Fleet.op` and `strike_state` say how far a strike is, the order `now` ends the waiting (`_fire_now`). A B-52 fires from further away (`reach`) than a ship with the same missile.
 
 Wrecks: `art/wrecks.py` cuts the aircraft models into pieces and films them tumbling, `art/pack_wrecks.py` packs them. After a change to an aircraft:
 
@@ -36,7 +36,9 @@ Wrecks: `art/wrecks.py` cuts the aircraft models into pieces and films them tumb
 
 Aircraft pictures come in poses (nose up or down, rolled); `poses()` in `art/planes.py` says which, `_attitude` in `game/battle.gd` picks one.
 
-`game/wrecks.gd` decides how an aircraft comes apart (a wing, the back, or everything) and lets the pieces fall.
+`game/wrecks.gd` decides how an aircraft comes apart (a wing, the back, or everything) and lets the pieces fall. `game/pilots.gd` gets the crew out: seats that fire up or down, doors where there are no seats, and how well that goes.
+
+The kill log is `_log` in `game/battle.gd` and `_kill_log` in `game/hud.gd`. Nameplates are `_names` in `game/battle.gd`. Both only tell what the player can know.
 
 - `sim/` the battle in whole numbers, without graphics. Everything, also the AI, acts through `Sim.order()`, so a seed and the order log replay exactly. That is the base for multiplayer.
 - `sim/data.gd` every unit and weapon.

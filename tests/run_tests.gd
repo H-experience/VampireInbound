@@ -154,6 +154,28 @@ func _checks() -> void:
 	var k22: Array = when.call(ends.kh22)
 	check(absi(g[0] - k22[0]) < 8 * Sim.TPS, "both kinds arrive together (%.1f s and %.1f s)" % [g[0] / 20.0, k22[0] / 20.0])
 
+	print("Fire now")
+	var late := [0, 0]
+	for k in 2:
+		var n := duel(6)
+		var us := n.fleets[0]
+		for p in n.fleets[1].planes: p.alive = false
+		var them := n.fleets[1].ships[0]
+		for o in n.ships:
+			o.x = (30 if o.team == 0 else 44) * Sim.U + o.slot * 20000
+			o.y = 30 * Sim.U + o.slot * 25000
+		for step in 900:
+			if step == 100:
+				n.order(0, {"t": "salvo", "aim": [[them.id, 1]], "fire": {}, "together": true, "escort": false})
+			if k == 1 and step == 140: n.order(0, {"t": "now"})
+			them.seen = n.tick; them.lx = them.x; them.ly = them.y
+			n.step(); n.events.clear()
+			if us.stat.asm > 0 and late[k] == 0: late[k] = step
+		check(n.strike_state(us).fired == us.stat.asm, "the count of fired missiles is right (%d)" % us.stat.asm)
+	check(late[1] > 0 and late[1] < 160 and (late[0] == 0 or late[0] > late[1]), "FIRE NOW does not wait (%.1f s, else %.1f s)" % [late[1] / 20.0, late[0] / 20.0])
+	var high := duel(7)
+	check(high.reach_of(high._add_plane(high.fleets[0], "b52g")) > high._weapon.harpoon.range, "a B-52 fires from further away than a ship")
+
 	print("Aircraft")
 	var air := duel(9)
 	var left := [0, 0, 0]

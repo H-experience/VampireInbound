@@ -36,6 +36,7 @@ class Ship:
 	var speed := 0
 	var hull: Hull
 	var by: Fleet               ## Who hit it last.
+	var by_what := ["", ""]     ## And with what: [ship or aircraft, weapon]. Only for the log.
 	var slot := -1              ## Place in the formation, -1 for the carrier.
 	var asm := ""
 	var asm_n := 0
@@ -81,6 +82,7 @@ class Jet:
 	var fire_at := 0            ## Strike: the tick its missiles leave.
 	var target: Ship = null
 	var on_strike := false
+	var by_what := ["", ""]     ## Who wounded it.
 	var aim: Array = []         ## Strike: one ship for every missile, if the admiral chose them.
 	var next_shot := 0
 	var hot_until := 0          ## Chasing somebody: burners on.
@@ -125,6 +127,7 @@ class Missile:
 	var fan := 0
 	var agile := 40
 	var ir := false
+	var src := ""               ## Ship or type of aircraft that fired it.
 	var led: Jet = null         ## Who has to keep the target lit up.
 	var tried := false          ## Countermeasures get one chance against each missile.
 	var fooled := false         ## It follows a decoy now.
@@ -158,6 +161,7 @@ class Fleet:
 	var deck_free := 0          ## Next tick the catapults are free.
 	var trap_free := 0
 	var arrivals := 0
+	var op := {}                ## The strike under way: {from: tick ordered, fire: first launch, first, hit: when the ships' and the last missiles should arrive, n, jets, asm: fired before it}
 	var care := -1              ## The ship the admiral looks after, and the section everybody is sent to.
 	var care_cell := -1
 	var alive := true
@@ -285,6 +289,8 @@ func _run_orders() -> void:
 				_salvo(f, plan_salvo(f, aim, o.fire, o.together, o.escort), o.together)
 			"recall":
 				_recall(f)
+			"now":
+				_fire_now(f)
 			"strike":
 				var t := ship_by_id(o.target)
 				if t:
@@ -529,7 +535,7 @@ func plan_strike(f: Fleet, t: Ship, pct: int) -> Dictionary:
 	var i := escorts.size()
 	for p in jets + bombers:
 		var w: Dictionary = _weapon[p.asm]
-		var reach: int = w.range * 9 / 10
+		var reach: int = reach_of(p) * 9 / 10
 		var d := IMath.dist(t.lx - p.x, t.ly - p.y)
 		var fly: int = mini(reach, d) / w.speed
 		var go: int = maxi(0, d - reach) / p.speed + 60
@@ -567,7 +573,7 @@ func _strike(f: Fleet, t: Ship, pct: int) -> void:
 		_send(p, t, tick + eta - int(e[2]))
 	for p: Jet in plan.escorts:
 		_send(p, t, tick + eta)
-	events.append(["strike", f.id, plan.n, plan.first, plan.eta, plan.ships_n])
+	_begin(f, plan)
 
 
 ## Everything that could fire at these targets, one entry per kind: {key, weapon, n: missiles, per: missiles each, far: missiles that are out of reach}.
@@ -600,6 +606,11 @@ func shooters(f: Fleet, aim: Array) -> Array:
 		by[p.type].n += p.asm_n
 		by[p.type].who.append(p)
 	return out
+
+
+## How far away an aircraft can let go of its anti-ship missiles. From high up they fly further than from a ship.
+func reach_of(p: Jet) -> int:
+	return roundi(Data.PLANES[p.type].reach * U) if Data.PLANES[p.type].has("reach") else int(_weapon[p.asm].range)
 
 
 func _reaches(s: Ship, t: Ship) -> bool:
@@ -650,7 +661,7 @@ func plan_salvo(f: Fleet, aim: Array, fire: Dictionary, together: bool, escort: 
 				for k in each - 1:
 					picks.append(_next_aim(aim, out.given, null, t))
 				left -= each
-				var reach: int = w.range * 9 / 10
+				var reach: int = reach_of(p) * 9 / 10
 				var d := IMath.dist(t.lx - p.x, t.ly - p.y)
 				var fly: int = mini(reach, d) / w.speed
 				var go: int = maxi(0, d - reach) / p.speed + 60
@@ -700,7 +711,78 @@ func _salvo(f: Fleet, plan: Dictionary, together: bool) -> void:
 		p.aim = e[1]
 	for p: Jet in plan.escorts:
 		_send(p, plan.planes[0][1][0], tick + int(plan.eta))
+	_begin(f, plan)
+
+
+const LATE := 7 * TPS            ## Missiles climb, fan out and pick up speed: they arrive this much later than the straight way takes.
+
+
+func _begin(f: Fleet, plan: Dictionary) -> void:
+	var fire := tick + int(plan.eta)
+	for s in f.ships:
+		for q: Array in s.asm_queue:
+			fire = mini(fire, q[0])
+	for p in f.planes:
+		if p.alive and p.on_strike and p.asm_n > 0:
+			fire = mini(fire, p.fire_at)
+	f.op = {"from": tick, "fire": fire, "first": tick + int(plan.first) + LATE, "hit": tick + int(plan.eta) + LATE, "n": int(plan.n), "jets": plan.planes.size(), "asm": int(f.stat.asm)}
 	events.append(["strike", f.id, plan.n, plan.first, plan.eta, plan.ships_n])
+
+
+## Where the strike stands: {deck: jets still on board, up: jets in the air that have not fired, tubes: missiles waiting on ships, left: not fired yet, fired}
+func strike_state(f: Fleet) -> Dictionary:
+	var o := {"deck": 0, "up": 0, "tubes": 0, "left": 0, "fired": 0}
+	for s in f.ships:
+		o.tubes += s.asm_queue.size()
+	o.left = o.tubes
+	for p in f.planes:
+		if p.alive and p.on_strike and p.asm_n > 0:
+			o.left += p.asm_n
+			if p.st < P.AIR: o.deck += 1
+			else: o.up += 1
+	o.fired = f.stat.asm - f.op.get("asm", f.stat.asm)
+	return o
+
+
+## No more waiting for each other: everybody fires as soon as the target is in reach.
+func _fire_now(f: Fleet) -> void:
+	if f.op.get("now", false):
+		return
+	var any := false
+	var fly := 0
+	for s in f.ships:
+		for i in s.asm_queue.size():
+			var q: Array = s.asm_queue[i]
+			q[0] = mini(q[0], tick + i * 5)
+			fly = maxi(fly, IMath.dist(q[2].lx - s.x, q[2].ly - s.y) / int(_weapon[s.asm].speed) + i * 5)
+			any = true
+	var late := fly
+	var n := 0
+	for p in f.planes:
+		if not p.alive or not p.on_strike:
+			continue
+		if p.asm_n > 0:
+			any = true
+			p.fire_at = mini(p.fire_at, tick)
+			var far := reach_of(p) * 9 / 10
+			var d := IMath.dist(p.target.lx - p.x, p.target.ly - p.y)
+			var wait := 0
+			if p.st < P.AIR:
+				n += 1
+				wait = n * roundi(Data.SHIPS[f.carrier.type].launch * TPS * 0.55) + 40
+			late = maxi(late, wait + maxi(0, d - far) / p.speed + mini(far, d) / int(_weapon[p.asm].speed))
+	if not any:
+		return
+	for p in f.planes:
+		if p.alive and p.on_strike and p.asm == "":
+			p.fire_at = tick + late
+	if f.op:
+		if fly:
+			f.op.first = mini(f.op.first, tick + fly + LATE)
+		f.op.fire = tick
+		f.op.now = true
+		f.op.hit = tick + late + LATE
+	events.append(["now", f.id])
 
 
 func _send(p: Jet, t: Ship, fire_at: int) -> void:
@@ -720,13 +802,12 @@ func _recall(f: Fleet) -> void:
 	for p in f.planes:
 		if not p.on_strike or (p.raid and p.asm_n == 0):
 			continue
-		if p.raid:
-			p.on_strike = false
-		elif p.st == P.QUEUED:
-			p.on_strike = false
+		p.on_strike = false       # Whoever is on the catapult turns back once in the air.
+		if p.st == P.QUEUED:
 			p.st = P.READY
-		elif p.st == P.AIR:
+		elif not p.raid and p.st == P.AIR:
 			p.st = P.HOME
+	f.op = {}
 	events.append(["recall", f.id])
 
 
@@ -755,6 +836,7 @@ func _launch_asm(from, weapon: String, t: Ship, fan: int, dir: int) -> void:
 	m.d0 = maxi(U, IMath.dist(m.gx - m.x, m.gy - m.y))
 	m.fan = fan
 	m.dies = tick + w.range * 2 / w.speed + 100
+	m.src = _who(from)
 	if from is Jet:
 		_dropped(m, from, w)
 	from.fleet.stat.asm += 1
@@ -796,6 +878,10 @@ func _dropped(m: Missile, p: Jet, w: Dictionary) -> void:
 	m.dies += w.drop + 8
 
 
+func _who(o) -> String:
+	return o.name if o is Ship else o.type
+
+
 func _launch_interceptor(from, weapon: String, t) -> void:
 	var w: Dictionary = _weapon[weapon]
 	var m := _missile(weapon, from.team, from.x, from.y, from.dir, w)
@@ -803,6 +889,7 @@ func _launch_interceptor(from, weapon: String, t) -> void:
 	m.target = t
 	m.agile = w.agile
 	m.ir = w.ir
+	m.src = _who(from)
 	if w.led and from is Jet:
 		m.led = from
 	m.shake = w.shake
@@ -1023,7 +1110,7 @@ func _ciws(s: Ship) -> void:
 	if best and s.hull.works("ciws") > 0:
 		events.append(["ciws", s, best])
 		if rnd(1000000) < s.ciws * s.hull.works("ciws") * (100 - best.evade):
-			_hit_missile(best, s.fleet)
+			_hit_missile(best, s.fleet, s.name, "close-in guns")
 
 
 ## Deck guns against ships that come close. The shells need a moment to get there.
@@ -1049,7 +1136,7 @@ func _guns(s: Ship) -> void:
 		var hit := rnd(100) < 75 - 40 * bd / r
 		events.append(["gun", s, best, i * 3, fly, hit])
 		if hit:
-			shells.append([tick + i * 3 + fly, best, s.gun[1], s.fleet])
+			shells.append([tick + i * 3 + fly, best, s.gun[1], s.fleet, s.name])
 
 
 func _shells() -> void:
@@ -1057,15 +1144,15 @@ func _shells() -> void:
 	for e: Array in shells:
 		if tick >= e[0]:
 			landed = true
-			_shell_ship(e[1], e[2], e[3])
+			_shell_ship(e[1], e[2], e[3], e[4])
 	if landed:
 		shells = shells.filter(func(e: Array) -> bool: return tick < e[0])
 
 
-func _hit_missile(m: Missile, by: Fleet) -> void:
+func _hit_missile(m: Missile, by: Fleet, src: String, with: String) -> void:
 	m.alive = false
 	by.stat.stopped += 1
-	events.append(["stopped", m])
+	events.append(["stopped", m, src, with])
 
 
 ## A missile gets through. Those that skim the sea come in through the side, the others from above.
@@ -1084,15 +1171,17 @@ func _hurt_ship(t: Ship, m: Missile) -> void:
 	elif absi(off) > 402:
 		cell = rnd(h.n / 2)
 	t.by = _by(m)
+	t.by_what = [m.src, m.type]
 	h.hit(self, cell, int(_weapon[m.type].dmg) * 1000 / int(Data.SHIPS[t.type].stand), m.skim, from)
-	events.append(["hit", t, cell, from, m.type])
+	events.append(["hit", t, cell, from, m.type, m.src])
 	_fate(t)
 
 
-func _shell_ship(t: Ship, dmg: int, by: Fleet) -> void:
+func _shell_ship(t: Ship, dmg: int, by: Fleet, src: String) -> void:
 	if not t.alive:
 		return
 	t.by = by
+	t.by_what = [src, "guns"]
 	t.hull.shell(self, rnd(t.hull.n), dmg * 1000 / int(Data.SHIPS[t.type].stand))
 
 
@@ -1123,7 +1212,7 @@ func _fate(t: Ship) -> void:
 	var by := t.by if t.by else _enemy(t.team)
 	by.stat.ships += 1
 	by.points += Data.worth(t.type) * 200
-	events.append(["sunk", t, t.hull.fate])
+	events.append(["sunk", t, t.hull.fate, t.by_what[0], t.by_what[1]])
 	if t.slot < 0:
 		t.fleet.alive = false
 		for p in t.fleet.planes:
@@ -1152,7 +1241,7 @@ func _step_plane(p: Jet) -> void:
 		p.x = c.x
 		p.y = c.y
 	if p.limp > 0 and tick >= p.limp and (p.st == P.AIR or p.st == P.HOME):
-		_down(p, _enemy(p.team))
+		_down(p, _enemy(p.team), p.by_what)
 		return
 	match p.st:
 		P.READY:
@@ -1230,17 +1319,18 @@ func _enemy(team: int) -> Fleet:
 
 
 ## Hit by a missile or a gun. A missile is the end of any jet; a big bomber may struggle on, and a gun often only wounds.
-func _hit_plane(p: Jet, by: Fleet, gun := false) -> void:
+func _hit_plane(p: Jet, by: Fleet, gun := false, what := ["", ""]) -> void:
 	if not p.alive:
 		return
 	if p.wound != W_.NONE or rnd(100) >= (Data.GUN_WOUNDS if gun else (Data.BOMBER_LIMPS if p.raid else 0)):
-		_down(p, by)
+		_down(p, by, what)
 		return
-	_wound(p)
+	_wound(p, what)
 
 
 ## Damaged but flying: everybody goes home with it.
-func _wound(p: Jet) -> void:
+func _wound(p: Jet, what: Array) -> void:
+	p.by_what = what
 	p.wound = 1 + rnd(4)
 	match p.wound:
 		W_.ENGINE:
@@ -1258,14 +1348,14 @@ func _wound(p: Jet) -> void:
 	else:
 		p.on_strike = false
 		p.st = P.HOME
-	events.append(["burning", p])
+	events.append(["burning", p, what[0], what[1]])
 
 
-func _down(p: Jet, by: Fleet) -> void:
+func _down(p: Jet, by: Fleet, what := ["", ""]) -> void:
 	p.alive = false
 	by.stat.planes += 1
 	by.points += int(Data.PLANES[p.type].cost) * 200
-	events.append(["down", p])
+	events.append(["down", p, what[0], what[1]])
 
 
 func _gone(p: Jet) -> void:
@@ -1405,12 +1495,12 @@ func _think_strike(p: Jet) -> void:
 		else:
 			p.st = P.HOME
 			return
-	var reach: int = _weapon[p.asm].range
+	var reach := reach_of(p)
 	if not _gather(p, t, reach * 9 / 10, p.fire_at - 20):
 		_stand_off(p, t, reach * 9 / 10)
 	if tick >= p.fire_at and IMath.dist(t.lx - p.x, t.ly - p.y) <= reach:
 		p.asm_n -= 1
-		p.fire_at = tick + 8
+		p.fire_at = tick + (3 if p.raid else 8)     # A bomber empties its racks and turns away.
 		var near: Array[Ship] = []
 		for s in ships:
 			if s != t and s.team == t.team and known(s) and IMath.dist(s.lx - t.lx, s.ly - t.ly) < 9 * U:
@@ -1530,7 +1620,7 @@ func _dogfight(p: Jet) -> void:
 		p.next_shot = tick + 16
 		events.append(["guns", p, best])
 		if rnd(100) < Data.GUN_PK:
-			_hit_plane(best, p.fleet, true)
+			_hit_plane(best, p.fleet, true, [p.type, "gun"])
 		return
 	if pick.is_empty():
 		return
@@ -1720,7 +1810,7 @@ func _chase_decoy(m: Missile) -> void:
 		# A near miss: a few splinters may reach the aircraft.
 		if m.target is Jet and not m.notched and m.target.alive and m.target.wound == W_.NONE \
 				and IMath.dist(m.target.x - m.x, m.target.y - m.y) < 2 * U and rnd(100) < Data.SHRAPNEL:
-			_wound(m.target)
+			_wound(m.target, [m.src, m.type])
 		return
 	m.dir = IMath.turn(m.dir, IMath.angle(dx, dy), 120)
 	m.x += IMath.COS[m.dir] * m.speed / IMath.ONE
@@ -1758,11 +1848,11 @@ func _intercept(m: Missile, t) -> void:
 	var w: Dictionary = _weapon[m.type]
 	if t is Missile:
 		if rnd(10000) < w.pk_msl * (100 - t.evade):
-			_hit_missile(t, _by(m))
+			_hit_missile(t, _by(m), m.src, m.type)
 		else:
 			events.append(["missed", m, t])
 		return
-	_hit_plane(t, _by(m))
+	_hit_plane(t, _by(m), false, [m.src, m.type])
 
 
 # ---------------------------------------------------------------- housekeeping

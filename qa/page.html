@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 5</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 6</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -55,23 +55,22 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 </section></div>
 <div id="groups"></div>
 <h3><label for="overall">After playing a whole battle: is it fun, is it too long, and what did you miss?</label></h3>
-<textarea id="overall" placeholder="Is the strike plan quick enough to use? Do you want to look after your ships, or is it too much work?"></textarea>
+<textarea id="overall" placeholder="Do you use FIRE NOW, or is the waiting fine now that you can see it? Are submarines the right next step?"></textarea>
 </main><script>
 {
-const ROUND=5;
-const CLIPS=[["Long-range strikes",[
-["plan","The strike plan","Click an enemy to open it, click more enemies to add them. Choose the share for each target, the number of Granits and Kh-22s, and whether everything arrives at once. Until a missile has left you can call it off."],
-["bombers","Bombers wait for you","New Tu-22M3s fly in, wait behind the carrier and stay with it when the fleet moves."],
-["b52","B-52s","Six B-52s let go of 72 Harpoons."]]],
-["Ships take real damage",[
-["saved","Hit and saved","Two hits on a destroyer. Clicking her makes her crew work three times as fast, and a click on a section sends everybody there."],
-["lost","Hit and lost","Four hits. Fire and water win, the power fails and the crew gives up the ship."],
-["endings","How ships go down","A magazine explosion, then one rolls over, then one goes down by the bow. Are they too slow, too fast, big enough?"],
-["sink","The end of a carrier","No hit point bar, you only see what is visible."]]],
-["Aircraft",[
-["wounds","Wounded aircraft","Engine out, losing fuel, on fire, controls hit: each looks different and flies home."],
-["crash","Crashes","Your favourite from round 3, now with the wounds."]]],
-["All of it together",[["battle","A real battle, AI against AI","Ships burn, lean, limp and sometimes survive."]]]];
+const ROUND=6;
+const CLIPS=[["How ships go down",[
+["sink","The end of a carrier","Explosions along the deck, parked jets slide into the sea, she breaks, crashes back, and both ends stand up. Big enough? Too long at 40 seconds?"],
+["endings","Six other endings","Nose up and break, break early, stand on end and slide under, roll over, blow up. Two of the same kind never follow each other, except explosions."]]],
+["Strikes",[
+["progress","See what a strike is waiting for","Taking off, forming up, firing, and a countdown to the hits. FIRE NOW (or R) ends the waiting: whoever is in reach fires, the rest follows."],
+["b52","B-52s stay away","They fire from further out, all at once, and turn around. Each now brings 8 Harpoons instead of 12 and costs a little more."]]],
+["What happened and who is who",[
+["log","Kill log","The latest kills, top right. L opens the whole list with filters. A click on a line looks at the place."],
+["names","Nameplates","Hold Alt. Press it twice to keep them, or tick the box in the menu. Enemies only show a name when you can see them."]]],
+["Crews",[
+["eject","Getting out","Ejection seats, also from a cockpit that was torn off. Too low or upside down ends badly. The crews of the E-2C and the Ka-31 have to use the door."]]],
+["All of it together",[["battle","A real battle, AI against AI","Are there too many names, lines and messages on the screen now?"]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

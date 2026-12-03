@@ -16,7 +16,7 @@ const FACTS := {
 	"su33": "The naval Su-27: huge, agile and able to carry twelve air-to-air missiles. It has to take off from a ski jump.",
 	"ka31": "A helicopter with a six-metre radar that unfolds under its belly. Slower and lower than a Hawkeye, but it fits on a carrier without catapults.",
 	"tu22m3": "A supersonic bomber flying from land. A regiment of these, each with Kh-22s, was the attack the US Navy trained for every week of the Cold War. Too big to dodge, so it throws out clouds of chaff.",
-	"b52g": "Eight engines, 56 metres of wing, in service since the fifties. In the eighties two squadrons trained to sink ships, with twelve Harpoons under the wings of each bomber. Cannot dodge anything, but now and then one limps home burning.",
+	"b52g": "Eight engines, 56 metres of wing, in service since the fifties. In the eighties two squadrons trained to sink ships, with eight to twelve Harpoons under the wings of each bomber. Cannot dodge anything, but now and then one limps home burning.",
 	"bazalt": "The older brother of the Granit: almost five tonnes, two and a half times the speed of sound. One missile of a salvo flies high and tells the others where to go.",
 	"granit": "Seven tonnes, two and a half times the speed of sound and a warhead of 750 kilos. A salvo flies together and shares out its targets.",
 	"moskit": "Three times the speed of sound, a few metres above the waves. Once it is over the horizon a ship has less than half a minute left.",
