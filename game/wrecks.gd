@@ -70,7 +70,7 @@ func down(j: Sim.Jet, how := -1, out := -1.0) -> void:
 	w.yaw = randf_range(-0.25, 0.25)
 	var x := randf()
 	w.how = how as How if how >= 0 else (How.WING if x < 0.48 else (How.BACK if x < 0.76 else How.BURST))
-	if j.type == "ka31":
+	if j.type in Battle.HELOS:
 		w.how = How.BACK
 	# A fighter is torn apart at once or a moment later. A bomber burns first, until the metal gives way.
 	w.breaks = randf_range(0.7, 1.4) if w.big else maxf(0.0, randf_range(-0.2, 0.3))
@@ -179,7 +179,7 @@ func _break(w: Piece) -> void:
 	if w.type == "b52g":
 		for i in 1 + randi() % 3:
 			_piece(w, "pod", i % 2 == 0)
-	elif w.type != "ka31":
+	elif not w.type in Battle.HELOS:
 		for i in 2 if w.how == How.BURST else int(randf() < 0.7):
 			_piece(w, "engine", i % 2 == 0)
 

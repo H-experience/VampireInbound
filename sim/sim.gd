@@ -18,7 +18,7 @@ const SHIP_SPEED := 160      ## Per tick, 0.32 units a second.
 const SLOTS := [[6, 0], [4, -4], [4, 4], [0, -6], [0, 6], [9, -4], [9, 4], [-5, 0]]
 
 enum Stance { HUNT, FIGHT, BACK }
-enum Role { SCOUT, DEFEND, STRIKE, AEW }
+enum Role { SCOUT, DEFEND, STRIKE, AEW, ASW }
 enum W_ { NONE, ENGINE, FUEL, FIRE, CONTROLS }
 enum P { READY, QUEUED, CAT, AIR, HOME, TRAP, REARM, GONE }   ## What an aircraft is doing.
 
@@ -53,6 +53,48 @@ class Ship:
 	var ly := 0
 	var reload := 0
 	var gun_at := 0
+	var sonar := 0
+	var towed := 0              ## Percent of the torpedoes that follow the decoy behind it.
+	var rocket := ""            ## Against submarines.
+	var rocket_at := 0
+	var rbu := ""
+	var rbu_at := 0
+	var alive := true
+
+## For a submarine, seen, lx and ly are the last time the enemy heard it. See sim/deep.gd.
+class Sub extends Ship:
+	var gx := 0
+	var gy := 0
+	var pace := 190
+	var noise := 100
+	var torp := ""
+	var torps := 0              ## Loaded,
+	var tubes := 0              ## and how many fit.
+	var load := 0
+	var skin := 0
+	var up := false             ## At the surface: less water comes in, but everybody sees it and guns reach it.
+	var fire_at := 0
+	var away_until := 0         ## Getting away after firing.
+	var search := 0
+	var wound := false          ## Going home with damage.
+
+class Torpedo:
+	var id: int
+	var type: String
+	var team: int
+	var fleet: Fleet
+	var src := ""
+	var target: Ship
+	var x: int
+	var y: int
+	var px: int
+	var py: int
+	var dir: int
+	var speed: int
+	var dies := 0
+	var seen := false           ## The other side has heard it.
+	var tried := false
+	var fooled := false
 	var alive := true
 
 class Jet:
@@ -71,6 +113,11 @@ class Jet:
 	var role := 0
 	var aew := false
 	var raid := false
+	var asw := false
+	var sonar := 0
+	var dip := 0                ## Hovers with its sonar in the water until this tick.
+	var torp := ""
+	var torps := 0
 	var st := 0
 	var timer := 0
 	var out_until := 0
@@ -149,6 +196,8 @@ class Fleet:
 	var face: int               ## 1 looks right, -1 looks left.
 	var carrier: Ship
 	var ships: Array[Ship] = []
+	var subs: Array[Ship] = []
+	var hunt := true            ## What submarines do: look for the enemy, or guard the fleet.
 	var planes: Array[Jet] = []
 	var hx: int
 	var hy: int
@@ -174,6 +223,9 @@ class Fleet:
 var tick := 0
 var fleets: Array[Fleet] = []
 var ships: Array[Ship] = []
+var subs: Array[Ship] = []        ## All of them are Sub. Apart from the ships, because hardly anything can touch them.
+var torps: Array[Torpedo] = []
+var drops: Array = []              ## Torpedoes under a parachute: [tick, type, x, y, target, fleet, who]
 var planes: Array[Jet] = []      ## Only those off the deck or on it and alive; all of them.
 var missiles: Array[Missile] = []
 var shells: Array = []             ## [tick it lands, target, damage, whose]
@@ -220,6 +272,8 @@ func _init(players: Array, seed_: int = 1) -> void:
 		f.carrier = _add_ship(f, nation.carrier, f.hx, f.hy, -1)
 		for i in nation.escorts.size():
 			_add_ship(f, nation.escorts[i], f.hx + SLOTS[i][0] * U * f.face, f.hy + SLOTS[i][1] * U, i)
+		for i in nation.subs.size():
+			_add_sub(f, nation.subs[i], f.hx + 9 * U * f.face, f.hy + (9 if i else -9) * U)
 		for w: Array in nation.wing:
 			for i in int(w[1]):
 				_add_plane(f, w[0])
@@ -267,6 +321,11 @@ func _run_orders() -> void:
 				var d := clampi(o.defend, 0, 100 - s)
 				f.air = [s, d, 100 - s - d]
 				_assign_roles(f)
+			"subs":
+				f.hunt = o.hunt
+				for s: Sub in f.subs:
+					s.search = 0
+					s.away_until = 0
 			"buy":
 				buy(f, o.item)
 			"repeat":
@@ -303,7 +362,7 @@ func _run_orders() -> void:
 
 
 func ship_by_id(id: int) -> Ship:
-	for s in ships:
+	for s in ships + subs:
 		if s.id == id:
 			return s
 	return null
@@ -329,11 +388,18 @@ func cant_buy(f: Fleet, id: String) -> String:
 	if Data.SHIPS.has(id):
 		if defcon() == 1:
 			return "No more ships at DEFCON 1"
+		if Data.SHIPS[id].has("sub"):
+			if f.subs.size() >= Data.MAX_SUBS:
+				return "No more than %d submarines" % Data.MAX_SUBS
+			return "Not enough points" if f.points < int(item.cost) * 1000 else ""
 		if f.ships.size() - 1 >= Data.MAX_ESCORTS:
 			return "Formation full"
 	elif Data.PLANES[id].get("raid", false):
 		if f.planes.filter(func(p: Jet) -> bool: return p.raid).size() + int(item.n) > Data.MAX_BOMBERS:
 			return "Bombers waiting"
+	elif Data.PLANES[id].get("asw", false):
+		if f.planes.filter(func(p: Jet) -> bool: return p.asw).size() + int(item.n) > Data.MAX_HELOS:
+			return "Helicopter pads full"
 	elif wing_size(f) + int(item.n) > int(Data.SHIPS[f.carrier.type].deck):
 		return "Deck full"
 	if f.points < int(item.cost) * 1000:
@@ -344,7 +410,7 @@ func cant_buy(f: Fleet, id: String) -> String:
 func wing_size(f: Fleet) -> int:
 	var n := 0
 	for p in f.planes:
-		if not p.raid:
+		if not p.raid and not p.asw:      # Helicopters also live on the pads of the escorts.
 			n += 1
 	return n
 
@@ -355,7 +421,9 @@ func buy(f: Fleet, id: String) -> bool:
 	var item := shop_item(f, id)
 	f.points -= int(item.cost) * 1000
 	f.arrivals += 1
-	if Data.SHIPS.has(id):
+	if Data.SHIPS.has(id) and Data.SHIPS[id].has("sub"):
+		_add_sub(f, id, 0 if f.team == 0 else W, clampi(f.carrier.y + (rnd(21) - 10) * U, 3 * U, H - 3 * U))
+	elif Data.SHIPS.has(id):
 		var used := {}
 		for s in f.ships:
 			used[s.slot] = true
@@ -373,8 +441,31 @@ func buy(f: Fleet, id: String) -> bool:
 
 
 func _add_ship(f: Fleet, type: String, x: int, y: int, slot: int) -> Ship:
-	var d: Dictionary = Data.SHIPS[type]
 	var s := Ship.new()
+	_fit(s, f, type, x, y, slot)
+	ships.append(s)
+	f.ships.append(s)
+	return s
+
+
+func _add_sub(f: Fleet, type: String, x: int, y: int) -> Sub:
+	var s := Sub.new()
+	_fit(s, f, type, x, y, 99)
+	var d: Dictionary = Data.SHIPS[type]
+	s.noise = d.noise
+	s.skin = d.skin
+	s.torp = d.tubes[0]
+	s.tubes = d.tubes[1]
+	s.torps = s.tubes
+	s.gx = x
+	s.gy = y
+	subs.append(s)
+	f.subs.append(s)
+	return s
+
+
+func _fit(s: Ship, f: Fleet, type: String, x: int, y: int, slot: int) -> void:
+	var d: Dictionary = Data.SHIPS[type]
 	s.id = _next_id
 	_next_id += 1
 	s.type = type
@@ -393,13 +484,14 @@ func _add_ship(f: Fleet, type: String, x: int, y: int, slot: int) -> Ship:
 	s.ciws = d.ciws
 	s.gun = d.get("gun", [])
 	var used := 0
-	for o in ships:
+	for o in ships + subs:
 		if o.type == type:
 			used += 1
 	s.name = d.names[used % d.names.size()]
-	ships.append(s)
-	f.ships.append(s)
-	return s
+	s.sonar = roundi(d.get("sonar", 0.0) * U)
+	s.towed = d.get("towed", 0)
+	s.rocket = d.get("rocket", "")
+	s.rbu = d.get("rbu", "")
 
 
 func _add_plane(f: Fleet, type: String) -> Jet:
@@ -415,6 +507,10 @@ func _add_plane(f: Fleet, type: String) -> Jet:
 	p.hp = d.hp
 	p.aew = d.get("aew", false)
 	p.raid = d.get("raid", false)
+	p.asw = d.get("asw", false)
+	p.sonar = roundi(d.get("sonar", 0.0) * U)
+	if p.asw:
+		p.torp = d.torp[0]
 	if d.asm:
 		p.asm = d.asm[0]
 	if p.raid:
@@ -449,6 +545,7 @@ func _arm(p: Jet) -> void:
 		p.aams.append([a[0], a[1], _weapon[a[0]].range, a[1]])
 	p.asm_n = d.asm[1] if d.asm and not p.clean else 0
 	p.gun = Data.GUN_BURSTS if d.aam else 0
+	p.torps = d.torp[1] if p.asw else 0
 	p.flares = d.cm[0]
 	p.chaff = d.cm[1]
 
@@ -460,6 +557,8 @@ func _assign_roles(f: Fleet) -> void:
 	for p in f.planes:
 		if p.aew:
 			p.role = Role.AEW
+		elif p.asw:
+			p.role = Role.ASW
 		elif not p.raid:
 			pool.append(p)
 	var n := pool.size()
@@ -497,7 +596,7 @@ func plan_strike(f: Fleet, t: Ship, pct: int) -> Dictionary:
 	if not f.alive or not known(t):
 		return out
 	var eta := 0
-	for s in f.ships:
+	for s in f.ships + f.subs:
 		if s.asm_n <= 0 or not s.asm_queue.is_empty() or s.hull.works("asm") == 0:
 			continue
 		var w: Dictionary = _weapon[s.asm]
@@ -581,17 +680,18 @@ func _strike(f: Fleet, t: Ship, pct: int) -> void:
 
 
 ## Everything that could fire at these targets, one entry per kind: {key, weapon, n: missiles, per: missiles each, far: missiles that are out of reach}.
-## A key is the weapon for ships and the type for aircraft.
+## A key is the weapon for ships and the type for submarines and aircraft.
 func shooters(f: Fleet, aim: Array) -> Array:
 	var by := {}
 	var out := []
-	for s in f.ships:
+	for s in f.ships + f.subs:
 		if s.asm == "" or s.asm_max == 0:
 			continue
-		if not by.has(s.asm):
-			by[s.asm] = {"key": s.asm, "weapon": s.asm, "n": 0, "per": 1, "far": 0, "who": [], "air": false}
-			out.append(by[s.asm])
-		var e: Dictionary = by[s.asm]
+		var key := s.type if s is Sub else s.asm
+		if not by.has(key):
+			by[key] = {"key": key, "weapon": s.asm, "n": 0, "per": 1, "far": 0, "who": [], "air": false, "sub": s is Sub}
+			out.append(by[key])
+		var e: Dictionary = by[key]
 		if s.asm_n <= 0 or not s.asm_queue.is_empty() or s.hull.works("asm") == 0:
 			continue
 		if aim.any(func(a: Array) -> bool: return _reaches(s, a[0])):
@@ -707,7 +807,7 @@ func _salvo(f: Fleet, plan: Dictionary, together: bool) -> void:
 	for e: Array in plan.ships:
 		var s: Ship = e[0]
 		s.asm_queue.append([tick + int(plan.first) - int(e[2]) + int(e[3]) * 5, s.asm, e[1], _fan()])
-	for s in f.ships:
+	for s in f.ships + f.subs:
 		s.asm_queue.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for e: Array in plan.planes:
 		var p: Jet = e[0]
@@ -723,7 +823,7 @@ const LATE := 7 * TPS            ## Missiles climb, fan out and pick up speed: t
 
 func _begin(f: Fleet, plan: Dictionary) -> void:
 	var fire := tick + int(plan.eta)
-	for s in f.ships:
+	for s in f.ships + f.subs:
 		for q: Array in s.asm_queue:
 			fire = mini(fire, q[0])
 	for p in f.planes:
@@ -736,7 +836,7 @@ func _begin(f: Fleet, plan: Dictionary) -> void:
 ## Where the strike stands: {deck: jets still on board, up: jets in the air that have not fired, tubes: missiles waiting on ships, left: not fired yet, fired}
 func strike_state(f: Fleet) -> Dictionary:
 	var o := {"deck": 0, "up": 0, "tubes": 0, "left": 0, "fired": 0}
-	for s in f.ships:
+	for s in f.ships + f.subs:
 		o.tubes += s.asm_queue.size()
 	o.left = o.tubes
 	for p in f.planes:
@@ -754,7 +854,7 @@ func _fire_now(f: Fleet) -> void:
 		return
 	var any := false
 	var fly := 0
-	for s in f.ships:
+	for s in f.ships + f.subs:
 		for i in s.asm_queue.size():
 			var q: Array = s.asm_queue[i]
 			q[0] = mini(q[0], tick + i * 5)
@@ -801,7 +901,7 @@ func _send(p: Jet, t: Ship, fire_at: int) -> void:
 
 ## Calls off everything that has not been fired yet.
 func _recall(f: Fleet) -> void:
-	for s in f.ships:
+	for s in f.ships + f.subs:
 		s.asm_queue.clear()
 	for p in f.planes:
 		if not p.on_strike or (p.raid and p.asm_n == 0):
@@ -919,6 +1019,7 @@ func step() -> void:
 		_step_plane(p)
 	for m in missiles:
 		_step_missile(m)
+	Deep.step(self)
 	_shells()
 	if tick % 5 == 0:
 		for f in fleets:
@@ -937,6 +1038,9 @@ func _rebuild_sensors() -> void:
 					a.append_array([s.x, s.y, 13 * U, 22 * U, 6 * U])
 				else:
 					a.append_array([s.x, s.y, 7 * U, 9 * U, 4 * U])
+		for s in subs:
+			if s.team == team and s.alive:
+				a.append_array([s.x, s.y, 14 * U, 0, 0])
 		for p in planes:
 			if p.team == team and p.alive and (p.st == P.AIR or p.st == P.HOME):
 				var see: Array = Data.PLANES[p.type].see
@@ -988,7 +1092,7 @@ func _detect() -> void:
 			s.lx = s.x
 			s.ly = s.y
 	for p in planes:
-		if p.alive and p.id % 10 == now and p.st >= P.AIR and p.st <= P.HOME and _seen_by(1 - p.team, p.x, p.y, 3, 100):
+		if p.alive and p.id % 10 == now and p.st >= P.AIR and p.st <= P.HOME and _seen_by(1 - p.team, p.x, p.y, 3, Data.LOW if p.asw else 100):
 			p.seen = tick
 	for m in missiles:
 		if m.kind == 0 and m.id % 10 == now and _seen_by(1 - m.team, m.x, m.y, 4 if m.skim else 3, 100):
@@ -1128,7 +1232,7 @@ func _guns(s: Ship) -> void:
 	var r := roundi(s.gun[0] * U)
 	var best: Ship = null
 	var bd := r
-	for t in ships:
+	for t in ships + subs.filter(func(o: Sub) -> bool: return o.up):
 		if t.team != s.team and t.alive and visible(t):
 			var d := IMath.dist(t.x - s.x, t.y - s.y)
 			if d < bd:
@@ -1322,6 +1426,9 @@ func _damage(s: Ship) -> void:
 func _fate(t: Ship) -> void:
 	if not t.alive or t.hull.fate == Hull.Fate.AFLOAT:
 		return
+	if t is Sub:
+		Deep.lost(self, t)
+		return
 	t.alive = false
 	var by := t.by if t.by else _enemy(t.team)
 	by.stat.ships += 1
@@ -1386,6 +1493,8 @@ func _step_plane(p: Jet) -> void:
 				p.gx = c.x + IMath.COS[p.dir] * 4
 				p.gy = c.y + IMath.SIN[p.dir] * 4
 				p.next_shot = tick + 20
+				p.timer = 0
+				p.dip = 0
 				events.append(["launched", p])
 		P.AIR:
 			_fly(p)
@@ -1502,6 +1611,8 @@ func _fly(p: Jet) -> void:
 			_think_strike(p)
 		elif p.role == Role.AEW:
 			_think_aew(p)
+		elif p.asw:
+			Deep.fly(self, p)
 		elif p.role == Role.SCOUT:
 			_think_scout(p)
 		elif p.role == Role.DEFEND:
@@ -1521,6 +1632,8 @@ func _fly(p: Jet) -> void:
 
 
 func _move_plane(p: Jet) -> void:
+	if tick < p.dip and p.st == P.AIR:
+		return
 	var want := IMath.angle(p.gx - p.x, p.gy - p.y)
 	var rate := p.turn
 	if tick < p.dodge:
@@ -1983,11 +2096,19 @@ func _sweep() -> void:
 		missiles = missiles.filter(func(m: Missile) -> bool: return m.alive)
 	if tick % 10 != 0:
 		return
+	if torps.any(func(t: Torpedo) -> bool: return not t.alive):
+		torps = torps.filter(func(t: Torpedo) -> bool: return t.alive)
 	for s in ships:
 		if not s.alive:
 			ships = ships.filter(func(o: Ship) -> bool: return o.alive)
 			for f in fleets:
 				f.ships = f.ships.filter(func(o: Ship) -> bool: return o.alive)
+			break
+	for s in subs:
+		if not s.alive:
+			subs = subs.filter(func(o: Ship) -> bool: return o.alive)
+			for f in fleets:
+				f.subs = f.subs.filter(func(o: Ship) -> bool: return o.alive)
 			break
 	for p in planes:
 		if not p.alive:
@@ -2041,6 +2162,8 @@ func _second() -> void:
 				f.repeat_next += 1
 		for s: Ship in f.ships.duplicate():
 			_resupply(s)
+		for s: Sub in f.subs:
+			Deep.second(self, s)
 
 
 ## Launchers refill by themselves: slowly at sea, quickly after falling back.
@@ -2064,6 +2187,10 @@ func fingerprint() -> int:
 	var h := tick
 	for s in ships:
 		h = hash([h, s.id, s.x, s.y, s.dir, s.hull.print_(), s.asm_n])
+	for s: Sub in subs:
+		h = hash([h, s.id, s.x, s.y, s.dir, s.torps, s.asm_n, s.wound, s.up, s.hull.print_()])
+	for t in torps:
+		h = hash([h, t.id, t.x, t.y])
 	for p in planes:
 		h = hash([h, p.id, p.x, p.y, p.st, p.asm_n])
 	for m in missiles:
@@ -2075,6 +2202,10 @@ func fingerprint() -> int:
 
 ## Units point at each other, so a finished battle has to be taken apart to free its memory.
 func dispose() -> void:
+	for t in torps:
+		t.target = null
+		t.fleet = null
+	drops.clear()
 	for m in missiles:
 		m.target = null
 		m.led = null
@@ -2082,11 +2213,12 @@ func dispose() -> void:
 		for p in f.planes:
 			p.fleet = null
 			p.target = null
-		for s in f.ships:
+		for s in f.ships + f.subs:
 			s.fleet = null
 			s.by = null
 			s.asm_queue.clear()
 		f.ships.clear()
+		f.subs.clear()
 		f.planes.clear()
 		f.carrier = null
 	ships.clear()

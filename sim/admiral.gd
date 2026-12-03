@@ -16,6 +16,7 @@ var _next_think := 0
 var _next_buy := 0
 var _last_strike := -99999
 var _next_aew := 0
+var _next_helo := 0
 var _visits := 0
 var _air := []
 var _plan: Array = []     ## What to buy next.
@@ -50,7 +51,7 @@ func _say(o: Dictionary) -> void:
 
 func _shop() -> void:
 	if _plan.is_empty():
-		_plan = {"usa": ["fa18c", "burke", "b52g", "f14b", "fa18c", "b52g", "ticonderoga"], "russia": ["tu22m3", "su33", "sovremenny", "tu22m3", "slava", "su33", "tu22m3", "kirov"]}[f.nation].duplicate()
+		_plan = {"usa": ["fa18c", "burke", "b52g", "f14b", "fa18c", "b52g", "losangeles", "ticonderoga"], "russia": ["tu22m3", "su33", "oscar", "sovremenny", "tu22m3", "slava", "su33", "tu22m3", "kirov"]}[f.nation].duplicate()
 		if _rng.randf() < 0.5:
 			_plan.reverse()
 	var aew: String = "e2c" if f.nation == "usa" else "ka31"
@@ -67,6 +68,11 @@ func _shop() -> void:
 		want = aew
 		if sim.cant_buy(f, aew) == "":
 			_next_aew = sim.tick + 90 * Sim.TPS
+	# Somebody has to listen for submarines.
+	var helo: String = "sh60" if f.nation == "usa" else "ka27"
+	if jets.get(helo, 0) < 3 and sim.tick > _next_helo and sim.cant_buy(f, helo) == "":
+		want = helo
+		_next_helo = sim.tick + 60 * Sim.TPS
 	var why := sim.cant_buy(f, want)
 	if why == "":
 		_say({"t": "buy", "item": want})
@@ -90,6 +96,10 @@ func _think() -> void:
 		hurt = maxf(hurt, s.hull.trouble() / 100.0)
 	_repairs()
 	var danger := sim.tick < f.alert_until
+	# Submarines hunt, unless one of theirs is close to the carrier.
+	var close := sim.subs.any(func(s: Sim.Ship) -> bool: return s.team != f.team and sim.tick - s.seen < 60 * Sim.TPS and IMath.dist(s.lx - c.x, s.ly - c.y) < 12 * Sim.U)
+	if not f.subs.is_empty() and f.hunt == close:
+		_say({"t": "subs", "hunt": not close})
 
 	if f.nation == "usa":
 		_set_air([10, 35, 55] if not spotted.is_empty() else [20, 35, 45])

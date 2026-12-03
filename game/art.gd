@@ -92,7 +92,7 @@ static func draw(ci: CanvasItem, n: String, p: Vector2, dir: float, l: float, ti
 
 
 static func icon(n: String, team: int) -> Texture2D:
-	var k := "%s_%d" % [n, team]
+	var k := "%s_%d" % ["mk46" if n == "umgt" else n, team]
 	if not _icons.has(k):
 		_icons[k] = load("res://assets/icons/%s.png" % k)
 	return _icons[k]

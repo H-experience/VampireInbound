@@ -167,6 +167,15 @@ func _ready() -> void:
 	check(b.picked == null and b.me.care == -1, "the panel closes")
 	await key(KEY_R); await wait(0.5)
 	check(b.me.stat.strikes == 1 and b.me.stat.asm > 0, "R fires (%d missiles)" % b.me.stat.asm)
+	# Submarines.
+	key(KEY_G); await wait()
+	check(not b.me.hunt, "G: submarines guard")
+	click(b.hud._hot.filter(func(q: Array) -> bool: return q[3].begins_with("They leave on their own"))[0][0].get_center()); await wait()
+	check(b.me.hunt, "and the button lets them hunt")
+	b.sim._add_sub(b.me, "losangeles", b.me.hx, b.me.hy); await wait()
+	click(b.hud._hot.filter(func(q: Array) -> bool: return q[3].begins_with("Los Angeles class, attack"))[0][0].get_center()); await wait()
+	check(b.picked is Sim.Sub, "a click on one looks after it")
+	b.picked = null; await wait()
 	# Names and the kill log.
 	for d: int in [0, 1]:
 		var e := InputEventKey.new()

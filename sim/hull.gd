@@ -12,7 +12,7 @@ const SINKS := 38            ## Percent of the whole ship that may be under wate
 const ROLLS := 300           ## List in tenths of a degree that nothing comes back from.
 const NO_HOPE := 30          ## Seconds in which nothing speaks for staying on board.
 ## What the crew repairs first.
-const FIRST := {"power": 390, "control": 360, "cats": 350, "radar": 340, "sam0": 320, "sam1": 310, "wires": 300, "engine": 290, "ciws": 280, "rudder": 270, "asm": 200, "gun": 150}
+const FIRST := {"power": 390, "control": 360, "cats": 350, "radar": 340, "sam0": 320, "sam1": 310, "wires": 300, "engine": 290, "ciws": 280, "rudder": 270, "tanks": 385, "sonar": 250, "tubes": 240, "asm": 200, "gun": 150}
 
 class Part:
 	var kind: String
@@ -40,6 +40,9 @@ var trim := 0                       ## The same, bow down.
 var hopeless := 0
 var reason := ""                    ## Why the crew thinks about leaving.
 var fate := Fate.AFLOAT
+var sinks := SINKS
+var boat := false                   ## A submarine: cannot roll over, but has little to spare before it goes down.
+var press := 100                    ## Percent of the normal force of the water. More further down.
 var busy: Array = []                ## Sections where the crew is right now.
 var doing := ""                     ## What it is doing there, for the player.
 var _before := 0
@@ -51,6 +54,8 @@ func _init(d: Dictionary) -> void:
 	tons = d.tons
 	hands = d.hands
 	mags = d.mags
+	boat = d.has("sub")
+	sinks = d.get("sinks", SINKS)
 	hole.resize(n); water.resize(n); side.resize(n); leak.resize(n); fire.resize(n); burnt.resize(n)
 	for p: Array in d.parts:
 		var q := Part.new()
@@ -92,7 +97,7 @@ func total_water() -> int:
 
 ## Percent of the water it can take.
 func flooded() -> int:
-	return total_water() * 100 / (FULL * SINKS / 100)
+	return total_water() * 100 / (FULL * sinks / 100)
 
 
 func burning() -> int:
@@ -157,6 +162,27 @@ func hit(sim: Sim, cell: int, power: int, low: bool, from: int) -> void:
 		fate = Fate.EXPLODED
 
 
+## Something goes off in the water beside a submarine. skin: percent that the outer hull keeps away from the inner one.
+func crush(sim: Sim, cell: int, power: int, skin: int, from: int) -> void:
+	_runs.clear()
+	var rip := power * (100 - skin) / 100 * (60 + sim.rnd(80)) / 100
+	for k: int in [-1, 0, 1]:
+		var i := cell + k
+		if i < 0 or i >= n:
+			continue
+		hole[i] = mini(1000, hole[i] + rip * (60 if k == 0 else 20) / 100)
+		side[i] = clampi(side[i] + from * 60, -100, 100)
+		if i < n - 1:
+			leak[i] = mini(1000, leak[i] + rip / 12)
+	if sim.rnd(100) < 45:
+		_ignite(cell, 120 + sim.rnd(260))
+	crew = maxi(0, crew - rip / 5 - 5)
+	for p in parts:
+		var d := absi(p.cell - cell)
+		if sim.rnd(100) < [75, 45, 15][mini(d, 2)]:      # The shock breaks things far away from the hole.
+			_break(p, 250 + sim.rnd(450) + power / [1, 3, 8][mini(d, 2)])
+
+
 ## A shell from a gun: holes in the upper works, small fires.
 func shell(sim: Sim, cell: int, power: int) -> void:
 	_runs.clear()
@@ -204,7 +230,7 @@ func _flood() -> void:
 	var under := total_water() * 100 / FULL
 	for i in n:
 		if hole[i] > 0 and water[i] < FULL:
-			water[i] = mini(FULL, water[i] + hole[i] * ((FULL * 3 / 2 - water[i]) / 100) / 120 * n / 10)
+			water[i] = mini(FULL, water[i] + hole[i] * ((FULL * 3 / 2 - water[i]) / 100) / 120 * n / 10 * press / 100)
 	for i in n - 1:
 		# Once the ship lies deep, water runs over the top of the bulkheads as well.
 		var open := leak[i] + 2 + (60 if under > 24 else 0)
@@ -329,17 +355,17 @@ func _decide() -> void:
 	_before = w
 	if fate != Fate.AFLOAT:
 		return
-	if w * 100 >= FULL * SINKS:
+	if w * 100 >= FULL * sinks:
 		fate = Fate.SUNK
-	elif absi(list) >= ROLLS:
+	elif absi(list) >= ROLLS and not boat:
 		fate = Fate.ROLLED
 	if fate != Fate.AFLOAT:
 		return
-	var left := FULL * SINKS / 100 - w
+	var left := FULL * sinks / 100 - w
 	reason = ""
 	if flooded() > 55 and rises > 0 and left / rises < 45:     # The water wins, and soon.
 		reason = "the flooding can't be stopped"
-	elif absi(list) > 200:
+	elif absi(list) > 200 and not boat:
 		reason = "she is rolling over"
 	elif gutted() > 520:
 		reason = "she is burnt out"

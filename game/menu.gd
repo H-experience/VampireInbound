@@ -112,7 +112,7 @@ func _draw() -> void:
 		for i in 3:
 			Art.draw_icon(self, js[i], team, Rect2(r.position + Vector2(cw * (0.2 + 0.3 * i) - 78, 296), Vector2(156, 108)))
 			_txt(r.position + Vector2(cw * (0.2 + 0.3 * i) - 80, 420), Data.PLANES[js[i]].name, 16, Color(0.82, 0.88, 0.9), 160, false)
-		_txt(r.position + Vector2(0, 450), "Harpoon, Phoenix, SM-2" if n == "usa" else "Granit, Moskit, Kh-22, S-300F", 16, tc.lightened(0.4), cw)
+		_txt(r.position + Vector2(0, 450), "Harpoon, Phoenix, SM-2, Los Angeles submarines" if n == "usa" else "Granit, Moskit, Kh-22, Oscar II submarines", 16, tc.lightened(0.4), cw)
 		_hot.append([r, func() -> void: _side = n])
 		x += cw + 28
 	x = w / 2 - 3 * 170 / 2.0 - 10
@@ -136,4 +136,4 @@ func _draw() -> void:
 	_txt(ar.position + Vector2(0, 35), "Arsenal", 21, Color.WHITE, 200)
 	_hot.append([ar, arsenal])
 	_txt(Vector2(0, 930), "Right-click: move the fleet     Click an enemy: aim the strike     Q E R: fire 25, 50, 100%     Wheel: zoom     M: whole map     Alt: names     L: kill log     Space: pause", 17, Color(0.5, 0.65, 0.68), w, false)
-	_txt(Vector2(0, 958), "W A S D: camera     F: find the fleet     V: last alarm     Tab: game speed     F11: full screen", 17, Color(0.5, 0.65, 0.68), w, false)
+	_txt(Vector2(0, 958), "W A S D: camera     F: find the fleet     V: last alarm     G: submarines hunt or guard     Tab: game speed     F11: full screen", 17, Color(0.5, 0.65, 0.68), w, false)

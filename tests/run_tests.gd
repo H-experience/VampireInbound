@@ -216,6 +216,61 @@ func _checks() -> void:
 		dk.step(); dk.events.clear()
 	check(not own.planes.any(func(p: Sim.Jet) -> bool: return p.burns > 0 or p.mend), "the rest is repaired in the end")
 
+	print("Submarines")
+	var u := duel(21)
+	var la: Sim.Sub = u.fleets[0].subs[0]
+	var osc: Sim.Sub = u.fleets[1].subs[0]
+	check(u.ships.find(la) < 0 and u.plan_strike(u.fleets[1], la, 100).n == 0, "no anti-ship missile can be aimed at one")
+	var tgt := u.fleets[0].carrier
+	tgt.seen = 0; tgt.lx = tgt.x; tgt.ly = tgt.y
+	osc.x -= 30 * Sim.U
+	var rows := u.shooters(u.fleets[1], [[tgt, 1]]).filter(func(e: Dictionary) -> bool: return e.key == "oscar")
+	check(rows.size() == 1 and rows[0].n == 24, "an Oscar has its own 24 Granits in the plan")
+	var only := {"oscar": 10}
+	for e: Dictionary in u.shooters(u.fleets[1], [[tgt, 1]]):
+		if e.key != "oscar": only[e.key] = 0
+	u.order(1, {"t": "salvo", "aim": [[tgt.id, 1]], "fire": only, "together": false, "escort": false})
+	var from_sub := 0
+	for k in 100:
+		u.step()
+		for e: Array in u.events: from_sub += int(e[0] == "asm" and e[2] == osc)
+		u.events.clear()
+	check(from_sub == 10 and osc.asm_n == 14, "and fires 10 when told to (%d)" % from_sub)
+	check(u.visible(osc), "which shows everybody where it is")
+	# Each small torpedo in a battle of its own.
+	var fate := {"losangeles": [0, 0, 0], "oscar": [0, 0, 0]}
+	for k in 40:
+		for side in 2:
+			var w := duel(100 + k)
+			var z: Sim.Sub = w.fleets[side].subs[0]
+			Deep._hurt_sub(w, z, w.fleets[1 - side], "test", "mk46", 360, 256)
+			for j in 2400:
+				w.step(); w.events.clear()
+				if not z.alive: break
+			fate[z.type][0 if not z.alive else (1 if z.wound else 2)] += 1
+			w.dispose()
+	for id: String in fate:
+		print("        %s after one small torpedo: %d lost, %d on the way home, %d fine" % [id, fate[id][0], fate[id][1], fate[id][2]])
+	check(fate.losangeles[0] > fate.oscar[0] and fate.oscar[0] < 30 and fate.losangeles[0] > 10, "two hulls help")
+	var dock := duel(30)
+	var y: Sim.Sub = dock.fleets[0].subs[0]
+	y.x = dock.fleets[0].hx; y.px = y.x
+	y.hull.crush(dock, 4, 220, 10, 1)
+	y.hull._break(y.hull.parts[0], 1000)
+	var went := false
+	for k in 9000:
+		dock.step(); dock.events.clear()
+		went = went or y.wound
+	check(went and y.alive and not y.wound and y.hull.sound(), "a damaged boat is repaired at home and leaves again")
+	var hit := duel(31)
+	var dd := hit.fleets[1].ships[2]
+	for k in 2:
+		Deep._torpedo(hit, "mk48", dd.x - 4 * Sim.U, dd.y, dd, hit.fleets[0], "test")
+	dd.towed = 0; dd.rbu = ""
+	for k in 200:
+		hit.step(); hit.events.clear()
+	check(not dd.alive or dd.hull.trouble() > 20, "two Mk 48 are bad for a destroyer")
+
 	print("Damage")
 	var sim := duel(3)
 	var lost := [0, 0, 0]

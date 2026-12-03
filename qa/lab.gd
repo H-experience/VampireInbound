@@ -3,6 +3,7 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
+	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
@@ -17,6 +18,7 @@ var left := 10.0
 var cue: Array = []       ## [time, what to do]
 var follow: Callable
 var t := 0.0
+var eye := Vector2.ZERO    ## Where a moving camera is. A lambda cannot keep a local variable.
 
 
 func _ready() -> void:
@@ -86,6 +88,19 @@ func place(fleet: int, x: int, y: int) -> void:
 			p.x = f.mx; p.y = f.my; p.px = p.x; p.py = p.y
 
 
+## Moves a submarine, heading that way.
+func boat(fleet: int, i: int, x: float, y: float, dir: int) -> Sim.Sub:
+	var s: Sim.Sub = b.sim.fleets[fleet].subs[i]
+	s.x = int(x * Sim.U)
+	s.y = int(y * Sim.U)
+	s.px = s.x
+	s.py = s.y
+	s.dir = dir
+	s.gx = s.x
+	s.gy = s.y
+	return s
+
+
 func know(team: int) -> void:
 	for s in b.sim.ships:
 		if s.team != team:
@@ -107,6 +122,147 @@ func launch(n: int, weapon: String, from: int, to: int, x: float, y: float) -> v
 		m.px = m.x
 		m.py = m.y
 		m.born -= 60
+
+
+## Two helicopters listen, find an Oscar and go for it.
+func _subhunt() -> void:
+	place(0, 30, 30)
+	place(1, 92, 30)
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	var boss := boat(1, 0, 41, 29.5, 512)
+	boss.skin = 92
+	boat(0, 0, 12, 50, 0)
+	var n := 0
+	for p in b.me.planes:
+		if p.asw:
+			p.st = Sim.P.AIR
+			p.out_until = 99999
+			p.x = int((36.5 + n % 2 * 2) * Sim.U)
+			p.y = int((26 + n * 2.4) * Sim.U)
+			p.px = p.x; p.py = p.y; p.gx = p.x; p.gy = p.y
+			p.timer = 1
+			n += 1
+	at(20.0, func() -> void: boss.skin = 0)
+	eye = Vector2(39, 30)
+	follow = func() -> void:
+		if boss.alive: eye = eye.lerp(Vector2(boss.x, boss.y) / Sim.U, 0.01)
+		look(eye.x, eye.y)
+
+
+## Torpedoes from nowhere, seen from the ships they are meant for.
+func _torpedo() -> void:
+	place(0, 30, 30)
+	place(1, 92, 30)
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	for p in b.me.planes.duplicate():
+		if p.asw: p.st = Sim.P.REARM; p.timer = 99999
+	boat(0, 0, 12, 50, 0)
+	var boss := boat(1, 0, 42.5, 25, 512)
+	for o in b.me.ships: o.towed = 0
+	var burke: Sim.Ship = b.me.ships[2]
+	var go := func(t: Sim.Ship, n: int) -> void:
+		for i in n:
+			var q := Deep._torpedo(b.sim, "type65", boss.x, boss.y, t, b.sim.fleets[1], boss.name)
+			q.dir = (q.dir + i * 40 - 20) & 1023
+	at(0.6, func() -> void: go.call(burke, 2))
+	at(13.0, func() -> void: go.call(b.me.carrier, 2))
+	eye = Vector2(36.5, 26)
+	follow = func() -> void:
+		var all := b.sim.torps.filter(func(q: Sim.Torpedo) -> bool: return q.alive)
+		if not all.is_empty(): eye = eye.lerp(Vector2(all[0].x, all[0].y) / Sim.U, 0.03)
+		look(eye.x, eye.y)
+
+
+## One floods, blows its tanks, comes up and is lost there, so the crew gets out. The other one never comes up.
+func _subloss() -> void:
+	place(0, 14, 10)
+	place(1, 92, 30)
+	b.sim.zones.clear()
+	b.sim._add_sub(b.me, "losangeles", 0, 0)
+	var one := boat(0, 0, 40, 28, 40)
+	var two := boat(0, 1, 46, 33, 480)
+	one.away_until = 99999
+	two.away_until = 99999
+	one.gx += 6 * Sim.U
+	two.gx -= 6 * Sim.U
+	var foe := b.sim.fleets[1]
+	at(2.5, func() -> void:
+		Deep._hurt_sub(b.sim, one, foe, "ka27", "umgt", 120, one.dir + 256)
+		for p in one.hull.parts:      # So that the clip always shows the same.
+			if p.kind == "tanks": p.broken = 0; p.wreck = false
+		one.hull._runs.clear()
+		one.hull.hole[4] = 420)
+	at(16.0, func() -> void: one.hull.fate = Hull.Fate.SUNK; Deep.lost(b.sim, one))
+	at(31.0, func() -> void:
+		Deep._hurt_sub(b.sim, two, foe, "ka27", "umgt", 360, two.dir + 256)
+		two.hull.fate = Hull.Fate.SUNK
+		Deep.lost(b.sim, two))
+	var to := func() -> Vector2: return Vector2(one.x, one.y) if t < 29.0 else Vector2(two.x, two.y)
+	eye = to.call() / Sim.U
+	follow = func() -> void:
+		eye = eye.lerp(to.call() / Sim.U, 0.04)
+		look(eye.x, eye.y)
+
+
+## Twenty-four Granits out of the sea.
+func _oscarfire() -> void:
+	place(0, 14, 30)
+	place(1, 80, 30)
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	var boss := boat(0, 0, 34, 30, 30)
+	b.me.hunt = false
+	for o in b.me.ships: o.asm_n = 0
+	b.sim.fleets[1].subs.clear()
+	b.sim.subs.assign([boss])
+	know(0)
+	at(2.5, func() -> void:
+		know(0)
+		b.order({"t": "strike", "target": b.sim.fleets[1].carrier.id, "pct": 100}))
+	eye = Vector2(35, 30)
+	follow = func() -> void:
+		var ms := b.sim.missiles.filter(func(m: Sim.Missile) -> bool: return m.type == "granit")
+		if ms.size() > 16 or t > 14.0 and not ms.is_empty():
+			var sum := Vector2.ZERO
+			for m: Sim.Missile in ms: sum += Vector2(m.x, m.y) / ms.size()
+			eye = eye.lerp(sum / Sim.U, 0.02)
+		look(eye.x, eye.y)
+
+
+## The Kuznetsov group against torpedoes and a submarine that came too close.
+func _rbu() -> void:
+	place(0, 30, 30)
+	place(1, 92, 30)
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	for p in b.me.planes:
+		if p.asw: p.st = Sim.P.REARM; p.timer = 99999
+	boat(0, 0, 12, 50, 0)
+	var boss := boat(1, 0, 39, 33, 512)
+	boss.away_until = 99999
+	boss.gx = 33 * Sim.U
+	boss.gy = 32 * Sim.U
+	boss.pace = 60
+	for o in b.me.ships: o.towed = 0
+	at(0.5, func() -> void:
+		for i in 2:
+			var q := Deep._torpedo(b.sim, "mk48", boss.x, boss.y, b.me.carrier, b.sim.fleets[1], boss.name)
+			q.dir = (q.dir + i * 40 - 20) & 1023)
+	follow = func() -> void: look(34.2, 31)
+
+
+## A whole battle, both sides played by the computer, where the submarines are.
+func _subwar() -> void:
+	b.admirals = [Admiral.new(b.sim, 0, "hard", 5), Admiral.new(b.sim, 1, "hard", 6)]
+	place(0, 30, 30)
+	place(1, 72, 30)
+	boat(0, 0, 47, 22, 0)
+	boat(1, 0, 54, 37, 512)
+	b.reveal = true
+	b.hud.visible = true
+	follow = func() -> void: look(50, 30)
 
 
 func _deck() -> void:

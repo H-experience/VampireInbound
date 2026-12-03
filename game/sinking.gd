@@ -8,7 +8,7 @@ enum How { CLASSIC, EARLY, LATE, PLUNGE, TURTLE, TURTLE_STERN, BLAST, GRAND, GRA
 const HULLS := {
 	"nimitz": preload("res://assets/hulls/nimitz.glb"), "kuznetsov": preload("res://assets/hulls/kuznetsov.glb"), "burke": preload("res://assets/hulls/burke.glb"),
 	"ticonderoga": preload("res://assets/hulls/ticonderoga.glb"), "kirov": preload("res://assets/hulls/kirov.glb"), "slava": preload("res://assets/hulls/slava.glb"),
-	"sovremenny": preload("res://assets/hulls/sovremenny.glb"),
+	"sovremenny": preload("res://assets/hulls/sovremenny.glb"), "losangeles": preload("res://assets/hulls/losangeles.glb"), "oscar": preload("res://assets/hulls/oscar.glb"),
 }
 const PAINT := preload("res://shaders/sinking.gdshader")
 const DEPTH := preload("res://shaders/sinking_depth.gdshader")

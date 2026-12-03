@@ -3,7 +3,7 @@ class_name Pilots
 
 ## One entry for everybody on board: 1 the seat fires up, -1 it fires down, 0 there is no seat.
 ## The navigators of a B-52G sit on the lower deck and leave through the floor. The E-2C only has a hatch on its left side.
-const CREW := {"f14b": [1, 1], "fa18c": [1], "su33": [1], "tu22m3": [1, 1, 1, 1], "b52g": [1, 1, -1, 1, -1, 1], "e2c": [0, 0, 0, 0, 0], "ka31": [0, 0]}
+const CREW := {"f14b": [1, 1], "fa18c": [1], "su33": [1], "tu22m3": [1, 1, 1, 1], "b52g": [1, 1, -1, 1, -1, 1], "e2c": [0, 0, 0, 0, 0], "ka31": [0, 0], "ka27": [0, 0, 0], "sh60": [0, 0, 0, 0]}
 const DROP := 78.0                ## How fast somebody without a parachute falls faster and faster.
 
 var b: Battle

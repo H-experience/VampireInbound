@@ -33,7 +33,7 @@ var log_open := false
 var _log_from := 0             ## How far the log is scrolled back.
 var _log_at := Rect2()
 var _slide := {}               ## The bar being dragged: {rect, key, n, per}
-const MARK := {"radar": "RADAR", "power": "POWER", "engine": "ENG", "sam0": "SAM", "sam1": "SAM", "asm": "SSM", "gun": "GUN", "ciws": "CIWS", "control": "DC", "cats": "CATS", "wires": "WIRES", "rudder": "STEER", "hangar": "HANG"}
+const MARK := {"radar": "RADAR", "power": "POWER", "engine": "ENG", "sam0": "SAM", "sam1": "SAM", "asm": "SSM", "gun": "GUN", "ciws": "CIWS", "control": "DC", "cats": "CATS", "wires": "WIRES", "rudder": "STEER", "hangar": "HANG", "sonar": "SONAR", "tubes": "TORP", "tanks": "TANKS"}
 
 
 func _ready() -> void:
@@ -283,6 +283,17 @@ func _minimap(r: Rect2) -> void:
 		draw_rect(Rect2(q - Vector2(e, e), Vector2(e, e) * 2), Color(Art.TEAM[s.team], 1.0 if mine or b.sim.visible(s) else 0.5))
 		if s.slot < 0:
 			draw_rect(Rect2(q - Vector2(e, e), Vector2(e, e) * 2), Color.WHITE, false, 1)
+	for s in b.sim.subs:
+		var mine := s.team == b.me.team
+		if not mine and b.sim.tick - s.seen > Deep.LOST and not b.reveal:
+			continue
+		var q := _to_map(b.pos(s.x, s.y) if mine or b.sim.visible(s) else b.pos(s.lx, s.ly))
+		var c := Color(Art.TEAM[s.team].lightened(0.25), 1.0 if mine or b.sim.visible(s) else 0.55)
+		draw_line(q - Vector2(5, 0), q + Vector2(5, 0), Color(1, 1, 1, c.a), 1.5)
+		draw_colored_polygon(PackedVector2Array([q + Vector2(-4, 1), q + Vector2(4, 1), q + Vector2(2, 4.5), q + Vector2(-2, 4.5)]), c)
+	for t in b.sim.torps:
+		if b.depths.shows(t):
+			draw_rect(Rect2(_to_map(b.pos(t.x, t.y)) - Vector2.ONE, Vector2(2.5, 2.5)), Color(0.6, 1, 0.95) if t.team == b.me.team else Color(1, 0.35, 0.3))
 	for p: Array in _pings:
 		draw_arc(_to_map(p[0]), 4 + 22 * fmod(p[2], 0.8) / 0.8, 0, TAU, 20, Color(p[1], 1.0 - p[2] / 2.4), 2.0)
 	var vp := Vector2(size.x, size.y - Battle.BOTTOM) / b.cam.zoom.x
@@ -315,7 +326,8 @@ func _fleet(r: Rect2) -> void:
 		txt(q.position + Vector2(0, 21), names[i][0], 14, Color.WHITE if b.me.stance == i else INK, BOLD, 1, bw)
 		txt(q.position + Vector2(0, 38), names[i][1], 12, DIM, FONT, 1, bw)
 	var y := r.position.y + 86
-	var rows := b.me.ships.size()
+	var subs := b.me.subs.size()
+	var rows := b.me.ships.size() + (subs + 1.2 if subs else 0.0)
 	var step := minf(19.0, (r.end.y - y + 8) / maxf(rows, 1))
 	for s in b.me.ships:
 		var line := Rect2(r.position.x, y - step + 5, r.size.x, step)
@@ -335,6 +347,35 @@ func _fleet(r: Rect2) -> void:
 		_hot.append([line, func() -> void:
 			b.picked = s
 			b.look_at_map(b.pos(s.x, s.y)), Callable(), "%s, %s\nOrange: %s left. Blue: air defence missiles left.\nThe strip is the ship from stern to bow: blue is water, orange is fire, yellow is something broken.\nClick to look after her: her crew works three times as fast." % [Data.label(s.type), Data.SHIPS[s.type].role.to_lower(), Data.WEAPONS[s.asm].name if s.asm else "no anti-ship missiles"]])
+		y += step
+	if subs == 0:
+		return
+	# Submarines only get one order, for all of them.
+	y += step * 0.2
+	txt(Vector2(r.position.x, y), "SUBMARINES  G", 12, Color(0.6, 1.0, 0.9), BOLD)
+	for i in 2:
+		var q := Rect2(r.position.x + r.size.x * (0.5 + 0.25 * i), y - step + 5, r.size.x * 0.25 - 3, step - 2)
+		var on: bool = b.me.hunt == (i == 0)
+		button("sub%d" % i, q, Color(0.3, 0.85, 0.8), on, true, b.hunt.bind(i == 0), Callable(), ["They leave on their own, look for the enemy and fire torpedoes, at the carrier if they find it.\nNobody sees them until they fire or somebody hears them.", "They stay around your carrier and fire at everything that comes close, also at submarines."][i])
+		txt(q.position + Vector2(0, q.size.y * 0.5 + 4), ["HUNT", "GUARD"][i], 12, Color.WHITE if on else DIM, BOLD, 1, q.size.x)
+	y += step
+	for s: Sim.Sub in b.me.subs:
+		var line := Rect2(r.position.x, y - step + 5, r.size.x, step)
+		if s == b.picked or line.has_point(mouse):
+			draw_rect(line, Color(1, 1, 1, 0.07))
+		txt(Vector2(r.position.x, y), s.name.trim_prefix("USS "), 13, Color(0.75, 1.0, 0.95))
+		var what := "damaged" if s.wound else ("heard!" if b.sim.visible(s) else ("getting away" if b.sim.tick < s.away_until else ("reloading" if s.torps == 0 else "hidden")))
+		what = "surfaced!" if s.up else what
+		txt(Vector2(r.position.x + r.size.x * 0.3, y), what, 12, Color(1, 0.6, 0.4) if s.wound or b.sim.visible(s) else DIM)
+		var cw := r.size.x * 0.17 / s.hull.n
+		for i in s.hull.n:
+			draw_rect(Rect2(r.position.x + r.size.x * 0.53 + (s.hull.n - 1 - i) * cw, y - 9, cw - 1, 8), _cell_colour(s.hull, i))
+		txt(Vector2(r.position.x, y), "%d/%d" % [s.asm_n, s.asm_max], 13, ROLE[2] if s.asm_n else DIM, FONT, 2, r.size.x * 0.85)
+		txt(Vector2(r.position.x, y), str(s.torps), 13, Color(0.5, 1.0, 0.9) if s.torps else DIM, FONT, 2, r.size.x)
+		_hot.append([line, func() -> void:
+			b.picked = s
+			b.planning = false
+			b.look_at_map(b.pos(s.x, s.y)), Callable(), "%s, %s\nOrange: %s left, they are part of your strikes. Green: torpedoes ready to fire.\nFiring missiles shows everybody where it is.\nClick to look after it: the crew works three times as fast." % [Data.label(s.type), Data.SHIPS[s.type].role.to_lower(), Data.WEAPONS[s.asm].name]])
 		y += step
 
 
@@ -370,6 +411,7 @@ func _damage_panel(w: float, y: float) -> void:
 	var bad := h.hopeless > 4
 	txt(r.position + Vector2(230, 28), "May abandon ship: " + h.reason if bad and h.reason else state, 15 if bad else 16, Color(1, 0.45, 0.35) if bad else (GOLD if h.doing else GREEN), BOLD)
 	var facts := PackedStringArray()
+	if h.boat: facts.append("at the surface" if s.up else "under pressure, water comes in fast" if h.flooded() > 2 else "submerged")
 	if absi(h.list) >= 10: facts.append("leans %d° to %s" % [absi(h.list) / 10, "starboard" if h.list > 0 else "port"])
 	if h.flooded() > 2: facts.append("%d t of water" % (int(Data.SHIPS[s.type].tons) * h.total_water() / Hull.FULL / 10 * 10))
 	if h.crew < 990: facts.append("crew %d%%" % (h.crew / 10))
@@ -384,6 +426,7 @@ func _damage_panel(w: float, y: float) -> void:
 		_ship_pic.material.set_shader_parameter("sections", float(h.n))
 	_ship_pic.position = r.position + Vector2(329, 164)
 	_ship_pic.queue_redraw()
+	_ship_pic.material.set_shader_parameter("float_", Vector3.ZERO)
 	if b.ship_views.has(s.id):
 		b.ship_views[s.id].show_damage(_ship_pic.material)
 	# The sections below it.
@@ -446,7 +489,7 @@ func _damage_panel(w: float, y: float) -> void:
 
 
 func _waiting() -> bool:
-	return b.me.ships.any(func(s: Sim.Ship) -> bool: return not s.asm_queue.is_empty()) or b.me.planes.any(func(p: Sim.Jet) -> bool: return p.on_strike and p.asm_n > 0)
+	return (b.me.ships + b.me.subs).any(func(s: Sim.Ship) -> bool: return not s.asm_queue.is_empty()) or b.me.planes.any(func(p: Sim.Jet) -> bool: return p.on_strike and p.asm_n > 0)
 
 
 ## Who fires how much at whom, and when it arrives.
@@ -494,7 +537,8 @@ func _planner(w: float, y: float) -> void:
 			Art.draw_icon(self, g.key, b.me.team, Rect2(q.position + Vector2(2, 2), Vector2(38, 38)))
 			who = Data.PLANES[g.key].name.split(" ")[0]
 		else:
-			Art.draw_icon(self, _ship_with(g.key), b.me.team, Rect2(q.position + Vector2(2, 2), Vector2(38, 38)))
+			if g.sub: who = "Submarines"
+			Art.draw_icon(self, g.key if g.sub else _ship_with(g.key), b.me.team, Rect2(q.position + Vector2(2, 2), Vector2(38, 38)))
 		txt(q.position + Vector2(46, 17), who + ", " + arm.name, 13, INK, BOLD)
 		var bar := Rect2(q.position.x + 80, q.position.y + 25, wide - 80 - 124, 10)
 		draw_rect(bar, Color(0, 0, 0, 0.6))
@@ -505,6 +549,7 @@ func _planner(w: float, y: float) -> void:
 			draw_rect(Rect2(bar.position.x + bar.size.x * n / g.n - 3, bar.position.y - 4, 6, 18), Color.WHITE)
 			txt(q.position + Vector2(0, 27), "%d / %d" % [n, g.n], 16, GOLD if n else DIM, BOLD, 2, wide - 8)
 			var tip := "%d of %d missiles. Drag, or click - and +." % [n, g.n]
+			if g.sub: tip += "\nFiring shows the enemy where they are."
 			if g.air: tip += "\nEach aircraft carries %d." % g.per
 			if g.far: tip += "\n%d more are too far away." % g.far
 			_hot.append([bar.grow_individual(6, 7, 6, 7), func() -> void:
@@ -546,7 +591,7 @@ func _step(id: String, q: Rect2, s: String, can: bool, f: Callable, tip: String)
 
 
 func _ship_with(weapon: String) -> String:
-	for s in b.me.ships:
+	for s in b.me.ships + b.me.subs:
 		if s.asm == weapon: return s.type
 	return b.me.carrier.type
 
@@ -589,44 +634,47 @@ func _airplan(r: Rect2) -> void:
 	for i in show.size():
 		txt(Vector2(r.end.x - cw * (show.size() - i), y - 4), ["ready", "rearm", "flying", "repair"][show[i]], 12, DIM, FONT, 1, cw)
 	y += 20
+	var step := minf(25.0, (r.end.y - y + 24) / maxf(1, n.size()))
 	for t: String in n:
 		Art.draw_icon(self, t, b.me.team, Rect2(r.position.x - 4, y - 19, 38, 27))
 		txt(Vector2(r.position.x + 36, y), Data.PLANES[t].name.get_slice(" ", 0), 14)
 		for i in show.size():
 			txt(Vector2(r.end.x - cw * (show.size() - i), y), str(n[t][show[i]]), 15, [GREEN, GOLD, Color(0.6, 0.85, 1), Color(1, 0.5, 0.35)][show[i]] if n[t][show[i]] else DIM.darkened(0.3), BOLD, 1, cw)
-		y += 25
+		y += step
 
 
 func _shop(r: Rect2) -> void:
 	txt(r.position + Vector2(0, 14), "REINFORCE", 15, GREEN, BOLD)
 	txt(r.position + Vector2(0, 16), "%d points   +%.0f/s" % [b.me.points / 1000, b.me.earned / 1000.0], 17, GOLD, BOLD, 2, r.size.x)
 	var shop: Array = Data.NATIONS[b.me.nation].shop
-	var bw := (r.size.x - 4 * (shop.size() - 1)) / shop.size()
+	var cols := ceili(shop.size() / 2.0)
+	var bw := (r.size.x - 4 * (cols - 1)) / cols
+	var bh := (r.size.y - 52) / 2
 	for i in shop.size():
 		var it: Dictionary = shop[i]
 		var id: String = it.id
 		var ship := Data.SHIPS.has(id)
 		var why := b.sim.cant_buy(b.me, id)
 		var rep: bool = b.me.repeat.has(id)
-		var q := Rect2(r.position.x + i * (bw + 4), r.position.y + 26, bw, r.size.y - 48)
+		var q := Rect2(r.position.x + i % cols * (bw + 4), r.position.y + 26 + i / cols * (bh + 4), bw, bh)
 		var d: Dictionary = Data.SHIPS[id] if ship else Data.PLANES[id]
 		button("buy" + id, q, GOLD if rep else Color(0.35, 0.65, 0.75), rep, why == "", b.buy.bind(id), func() -> void:
 			b.order({"t": "repeat", "item": id, "on": not rep})
-			Sfx.play("click", -4.0, 0.0), "%s%s. %s.\n%s%s\nRight-click: keep buying it automatically." % ["%d x " % it.n if it.n > 1 else "", d.name, d.role, Arsenal.load_text(id), "\nFlies in from a land base and waits behind your carrier until you send it on a strike. Then it goes home." if d.get("raid", false) else ""])
+			Sfx.play("click", -4.0, 0.0), "%s%s. %s.\n%s%s\nRight-click: keep buying it automatically." % ["%d x " % it.n if it.n > 1 else "", d.name, d.role, Arsenal.load_text(id), "\nFlies in from a land base and waits behind your carrier until you send it on a strike. Then it goes home." if d.get("raid", false) else ("\nHunts on its own or guards the fleet, see FLEET. Its missiles are part of your strikes." if d.get("sub", false) else ("\nLooks for submarines around the fleet on its own and attacks them." if d.get("asw", false) else ""))])
 		# Units are shown in colour, like production icons.
-		var pic := Rect2(q.position + Vector2(5, 22), Vector2(bw - 10, q.size.y - 64))
+		var pic := Rect2(q.position + Vector2(4, 4), Vector2(bw - 8, q.size.y - 26))
 		draw_rect(pic, Color(0.06, 0.2, 0.28) if ship else Color(0.16, 0.33, 0.45))
 		draw_rect(Rect2(pic.position, Vector2(pic.size.x, pic.size.y * 0.4)), Color(1, 1, 1, 0.06))
-		Art.draw_icon(self, id, b.me.team, pic.grow_individual(4, 0, 4, 0))
+		Art.draw_icon(self, id, b.me.team, pic.grow_individual(-12, 0, -4, 0))
 		if why != "":
 			draw_rect(pic, Color(0.02, 0.04, 0.05, 0.55))
 			if why == "Not enough points":
 				var t := clampf(b.me.points / 1000.0 / it.cost, 0, 1)
 				draw_rect(Rect2(pic.position.x, pic.end.y - 5, pic.size.x * t, 5), GOLD)
-		txt(q.position + Vector2(6, 16), str(i + 1), 13, DIM)
-		txt(q.position + Vector2(0, 16), "AUTO" if rep else ("x%d" % it.n if it.n > 1 else ""), 13, GOLD, BOLD, 2, bw - 6)
-		txt(Vector2(q.position.x, q.end.y - 25), d.name.replace(" class", "").replace("Arleigh ", "").get_slice(" ", 0).replace("Ticonderoga", "Ticonderoga"), 13 if bw > 92 else 11, INK, FONT, 1, bw)
-		txt(Vector2(q.position.x, q.end.y - 8), str(it.cost), 15, GOLD if b.me.points >= it.cost * 1000 else DIM, BOLD, 1, bw)
+		txt(q.position + Vector2(8, 18), str(i + 1), 13, INK)
+		txt(q.position + Vector2(0, 18), "AUTO" if rep else ("x%d" % it.n if it.n > 1 else ""), 13, GOLD, BOLD, 2, bw - 8)
+		txt(Vector2(q.position.x + 6, q.end.y - 7), d.name.replace(" class", "").replace("Arleigh ", "").replace("Los Angeles", "Los-Angeles").replace("Oscar II", "Oscar-II").get_slice(" ", 0).replace("-II", " II").replace("Los-", "Los "), 13 if bw > 110 else 11, INK)
+		txt(Vector2(q.position.x, q.end.y - 7), str(it.cost), 14, GOLD if b.me.points >= it.cost * 1000 else DIM, BOLD, 2, bw - 6)
 	var z := 0
 	for k: Dictionary in b.sim.zones:
 		z += int(k.owner == b.me.team)
@@ -835,12 +883,16 @@ func _hint(w: float, y: float) -> void:
 	if not me.alive or over >= 0.0:
 		return
 	var hurt: Sim.Ship = null
-	for o in me.ships:
+	for o in me.ships + me.subs:
 		if o.hull.trouble() > 12 and (not hurt or o.hull.trouble() > hurt.hull.trouble()): hurt = o
 	if hurt and not b.picked:
 		s = "%s is damaged. Click her, or press H: her crew works three times as fast while you look after her." % hurt.name
 	elif holding() and me.stat.strikes < 4 and not me.op.get("now", false) and me.op.fire - b.sim.tick > 10 * Sim.TPS:
 		s = "The strike waits until everything can arrive together. Press R if you cannot wait."
+	elif b.sim.torps.any(func(t: Sim.Torpedo) -> bool: return t.team != me.team and t.seen and not t.target is Sim.Sub):
+		s = "A submarine is close. Helicopters find it, and the more you have, the more of the sea they hear."
+	elif b.now > 45.0 and b.now < 60.0 and not me.subs.is_empty():
+		s = "%s is hunting on its own. Press G if your submarines should guard the fleet." % me.subs[0].name
 	elif b.inbound > 5 and me.alive and me.planes.filter(func(p: Sim.Jet) -> bool: return p.spot >= 0).size() >= 10:
 		s = "Your deck is full, and parked jets burn when the carrier is hit. More DEFEND jets get them into the air."
 	elif b.inbound > 0:
@@ -865,13 +917,13 @@ func _hint(w: float, y: float) -> void:
 
 
 func _busy() -> bool:
-	return b.me.ships.any(func(s: Sim.Ship) -> bool: return not s.asm_queue.is_empty()) or b.me.planes.any(func(p: Sim.Jet) -> bool: return p.on_strike)
+	return (b.me.ships + b.me.subs).any(func(s: Sim.Ship) -> bool: return not s.asm_queue.is_empty()) or b.me.planes.any(func(p: Sim.Jet) -> bool: return p.on_strike)
 
 
 func _asm_left() -> float:
 	var n := 0.0
 	var m := 0.001
-	for s in b.me.ships:
+	for s in b.me.ships + b.me.subs:
 		n += s.asm_n
 		m += s.asm_max
 	return n / m
