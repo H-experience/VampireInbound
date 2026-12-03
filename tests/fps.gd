@@ -30,7 +30,7 @@ func _ready() -> void:
 					to.hp = 9999999; f.hp = 9999999
 					to.lx = to.x; to.ly = to.y; to.seen = b.sim.tick
 					b.sim._launch_asm(f, "granit", to, b.sim._fan(), f.dir)
-					b.sim.missiles[-1].x = b.sim.rnd(100) * Sim.U; b.sim.missiles[-1].y = b.sim.rnd(60) * Sim.U; b.sim.missiles[-1].hp = 999
+					b.sim.missiles[-1].x = b.sim.rnd(100) * Sim.U; b.sim.missiles[-1].y = b.sim.rnd(60) * Sim.U; b.sim.missiles[-1].evade = 100
 				b.look_at_map(b.pos(b.me.carrier.x, b.me.carrier.y))
 				await get_tree().process_frame
 				frames += 1
@@ -42,7 +42,7 @@ func _ready() -> void:
 
 func _cost(b: Battle) -> void:
 	var o := ""
-	for f: Array in [["step", b.sim.step], ["trails", b._trails], ["jets", b._jets], ["water", b._water], ["target", b.best_target], ["advance", func() -> void: for p: Puffs in [b.foam, b.smoke, b.light]: p.advance(b.now)], ["plans", func() -> void: for q: int in [25, 50, 100]: if b.target: b.sim.plan_strike(b.me, b.target, q)]]:
+	for f: Array in [["step", b.sim.step], ["trails", b._trails], ["jets", b._jets.bind(0.016)], ["water", b._water], ["target", b.best_target], ["advance", func() -> void: for p: Puffs in [b.foam, b.smoke, b.light]: p.advance(b.now)], ["plans", func() -> void: for q: int in [25, 50, 100]: if b.target: b.sim.plan_strike(b.me, b.target, q)]]:
 		var t := Time.get_ticks_usec()
 		for i in 10: f[1].call()
 		o += "%s %.1f  " % [f[0], (Time.get_ticks_usec() - t) / 10000.0]

@@ -5,6 +5,7 @@ var _side := "usa"
 var _level := "normal"
 var _hot: Array = []
 var _t := 0.0
+var _sliders: Sliders
 var _units := {}
 static var last := {"side": "usa", "level": "normal"}
 
@@ -13,6 +14,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_side = last.side
 	_level = last.level
+	_sliders = Sliders.new()
+	add_child(_sliders)
+	Sfx.menu_music()
 
 
 func _process(delta: float) -> void:
@@ -125,6 +129,7 @@ func _draw() -> void:
 	draw_rect(go, Color(1, 0.6, 0.5), false, 3)
 	_txt(go.position + Vector2(0, 51), "SET SAIL", 34, Color.WHITE, 360)
 	_hot.append([go, _start])
+	_sliders.position = Vector2(w / 2 - 640, 794)
 	var ar := Rect2(w / 2 + 200, 818, 200, 54)
 	draw_rect(ar, Color(0.12, 0.24, 0.28) if ar.has_point(m) else Color(0.05, 0.11, 0.14))
 	draw_rect(ar, Color(1, 1, 1, 0.25), false, 2)

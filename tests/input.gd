@@ -29,6 +29,10 @@ func click(p: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	move(p); press(p, button); press(p, button, false)
 	await wait()
 
+func slide(s: Sliders, row: int, v: float) -> void:
+	var r := s._bar(row)
+	await click(s.get_global_transform() * Vector2(r.position.x + r.size.x * v, r.get_center().y))
+
 func key(k: int) -> void:
 	for d: bool in [true, false]:
 		var e := InputEventKey.new()
@@ -69,6 +73,10 @@ func _ready() -> void:
 	check(a.pick != "f14b", "another item can be picked (%s)" % a.pick)
 	await key(KEY_ESCAPE)
 	check(not (m.get_child(-1) is Arsenal), "Escape closes it")
+	var was_: float = Sfx.level.sfx
+	await slide(m._sliders, 1, 0.5)
+	check(absf(Sfx.level.sfx - 0.5) < 0.03, "the sound slider in the main menu (%.2f)" % Sfx.level.sfx)
+	Sfx.set_level("sfx", was_); Sfx.save()
 	await click(m._hot[5][0].get_center())
 	await wait(0.6)
 	b = scene() as Battle
@@ -101,7 +109,7 @@ func _ready() -> void:
 	await key(KEY_SPACE); await key(KEY_TAB)
 	check(not b.paused and b.speed == 1, "and continues, Tab speeds up")
 	var z := b.cam.zoom.x
-	press(mid, MOUSE_BUTTON_WHEEL_UP); await wait()
+	press(mid, MOUSE_BUTTON_WHEEL_UP); press(mid, MOUSE_BUTTON_WHEEL_UP, false); await wait()
 	check(b.cam.zoom.x > z, "the wheel zooms")
 	await key(KEY_M)
 	check(b.cam.zoom.x < 0.25, "M shows the map")
@@ -122,13 +130,20 @@ func _ready() -> void:
 	check(b.me.stat.strikes == 1 and b.me.stat.asm > 0, "R fires (%d missiles)" % b.me.stat.asm)
 	await key(KEY_ESCAPE)
 	check(b.hud.menu and b.paused, "Escape opens the menu")
+	var lv: Dictionary = Sfx.level.duplicate()
+	await slide(b.hud._sliders, 0, 0.3)
+	check(absf(Sfx.level.music - 0.3) < 0.03, "the music slider in the pause menu (%.2f)" % Sfx.level.music)
+	await slide(b.hud._sliders, 2, 0.0)
+	check(Sfx.level.shake == 0.0, "screen shake can be turned off")
+	for k: String in lv: Sfx.set_level(k, lv[k])
+	Sfx.save()
 	await click(b.hud._hot[0][0].get_center())
 	check(not b.hud.menu and not b.paused, "Continue closes it")
 	# The end.
 	var c := b.sim.fleets[1].carrier
 	c.hp = 1
 	b.sim._launch_asm(b.me.ships[1], "harpoon", c, 0, 0)
-	b.sim.missiles[-1].x = c.x - 12000; b.sim.missiles[-1].y = c.y; b.sim.missiles[-1].tried = true; b.sim.missiles[-1].hp = 99
+	b.sim.missiles[-1].x = c.x - 12000; b.sim.missiles[-1].y = c.y; b.sim.missiles[-1].tried = true; b.sim.missiles[-1].evade = 100
 	for i in 40:
 		await wait(0.5)
 		if b.hud.over > 6.5: break

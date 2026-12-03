@@ -33,7 +33,7 @@ x = t(4.5); save("sunk", 1.4 * sweep(x, 120, 22, 0.3) * env(x, 1.0) + noise(x, 5
      + 0.5 * np.sin(2 * np.pi * np.cumsum(75 + 25 * noise(x, 4)) / SR) * env(x, 1.8, 0.8), drive=3)
 x = t(0.5); save("ciws", (noise(x, 5000) + 0.7 * noise(x, 700)) * (0.35 + 0.65 * (np.sin(2 * np.pi * 74 * x) > 0)) * np.minimum(1, np.minimum(x / 0.02, (0.5 - x) / 0.1)), gain=0.6, drive=2.5)
 x = t(2.4); save("jet", (noise(x, 1400) + 0.5 * noise(x, 5000)) * np.exp(-((x - 0.7) / 0.55) ** 2) + 0.12 * np.sin(2 * np.pi * np.cumsum(900 - 260 * x) / SR) * np.exp(-((x - 0.7) / 0.5) ** 2), gain=0.55)
-x = t(0.35); save("gun", sweep(x, 200, 50, 0.03) * env(x, 0.06) + 0.8 * noise(x, 3000) * env(x, 0.05), gain=0.6, drive=2.5)
+x = t(0.35); noise(x, 3000)  # An old sound was here; this keeps the random numbers of the later ones the same.
 x = t(2.1); f = np.where((x % 0.7) < 0.35, 740, 520)  # The warning everybody will learn to fear.
 save("vampire", (np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * 0.5 + np.sin(2 * np.pi * np.cumsum(f) / SR)) * np.minimum(1, (2.1 - x) / 0.3), gain=0.5, drive=1)
 x = t(0.5); save("contact", (np.sin(2 * np.pi * 1180 * x) * (x < 0.09) + np.sin(2 * np.pi * 1570 * x) * (x > 0.12) * env(np.maximum(x - 0.12, 0), 0.12)), gain=0.4, drive=1)
@@ -56,3 +56,13 @@ for i in (1, 2):  # Flares: five quick pops, each with a fizz.
     save(f"flare_{i}", y, gain=0.6)
 for i in (1, 2):  # Chaff: a soft thump and a metallic shimmer.
     x = t(1.2); save(f"chaff_{i}", sweep(x, 200, 60, 0.04) * env(x, 0.06) + 0.5 * (noise(x, 14000) - noise(x, 5000)) * (0.5 + 0.5 * noise(x, 45)) * env(x, 0.35, 0.03), gain=0.5)
+
+for i in (1, 2):  # Deck gun: a hard crack, a body, an echo over the water.
+    x = t(1.3); save(f"gun_{i}", 1.3 * sweep(x, 260 + 40 * i, 48, 0.03) * env(x, 0.09) + noise(x, 6000) * env(x, 0.02) + 0.7 * noise(x, 1600) * env(x, 0.12) + 0.16 * noise(x, 700) * env(np.maximum(x - 0.22, 0), 0.35) * (x > 0.22), gain=0.7, drive=2.8)
+for i in (1, 2):  # A jet blows up and burns: boom, then the roar of the fall.
+    x = t(2.2); save(f"fireball_{i}", 1.3 * sweep(x, 190, 36, 0.06) * env(x, 0.22) + noise(x, 2200 + 400 * i) * env(x, 0.22) + 0.45 * noise(x, 800) * (0.7 + 0.3 * noise(x, 12)) * np.exp(-((x - 0.8) / 0.6) ** 2), gain=0.8, drive=2.6)
+for i in (1, 2):  # Wreck into the water.
+    x = t(1.9); save(f"splash_{i}", 1.2 * sweep(x, 110, 34, 0.07) * env(x, 0.16) + noise(x, 3800 + 500 * i) * env(x, 0.4, 0.03) * 0.8 + 0.4 * noise(x, 9000) * env(x, 0.7, 0.12), gain=0.7, drive=1.8)
+for i in (1, 2):  # Metal tearing: a sharp crack, then a groan with rattling pieces.
+    x = t(0.9); g = np.sign(np.sin(2 * np.pi * np.cumsum(95 + 60 * i * np.exp(-x / 0.2) + 25 * noise(x, 18)) / SR)) * (0.5 + 0.5 * noise(x, 70))
+    ring = sum(np.sin(2 * np.pi * f * x) * env(x, 0.09) for f in (1130 + 90 * i, 1710, 2630)); save(f"snap_{i}", 1.4 * noise(x, 6000) * env(x, 0.025) + 0.5 * noise(x, 2600) * g * env(x, 0.25) + 0.22 * ring + 0.8 * sweep(x, 160, 50, 0.04) * env(x, 0.1), gain=0.75, drive=2.4)

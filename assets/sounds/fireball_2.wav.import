@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cfjk6dws8sdh8"
-path="res://.godot/imported/gun.wav-2d88220f009c8ea7b386233f12d82972.sample"
+uid="uid://detw3txjkt1ug"
+path="res://.godot/imported/fireball_2.wav-f81f7747d823929e03a238ee7abb47a8.sample"
 
 [deps]
 
-source_file="res://assets/sounds/gun.wav"
-dest_files=["res://.godot/imported/gun.wav-2d88220f009c8ea7b386233f12d82972.sample"]
+source_file="res://assets/sounds/fireball_2.wav"
+dest_files=["res://.godot/imported/fireball_2.wav-f81f7747d823929e03a238ee7abb47a8.sample"]
 
 [params]
 

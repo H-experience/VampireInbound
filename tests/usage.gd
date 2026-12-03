@@ -17,7 +17,7 @@ func _ready() -> void:
 					"fooled": fooled[e[1].type] = fooled.get(e[1].type, 0) + 1
 					"lost": ended[e[1].type] = ended.get(e[1].type, 0) + 1
 					"down": kills[e[1].type] = kills.get(e[1].type, 0) + 1
-					"flares", "chaff", "ship_chaff", "sunk": other[e[0]] = other.get(e[0], 0) + 1
+					"flares", "chaff", "ship_chaff", "sunk", "gun", "guns", "burning", "notched": other[e[0]] = other.get(e[0], 0) + 1
 			s.events.clear()
 		s.dispose()
 	print("per battle:")

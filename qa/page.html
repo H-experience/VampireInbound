@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 1</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 3</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -54,32 +54,22 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div class="two"><button id="prev">Previous</button><button id="next">Next clip</button></div>
 </section></div>
 <div id="groups"></div>
-<h3><label for="overall">After playing: is it lazy enough, and is it fun?</label></h3>
+<h3><label for="overall">After playing a whole battle: is it fun, is it too long, and what did you miss?</label></h3>
 <textarea id="overall" placeholder="Which of the four controls felt good, what was confusing, what is missing"></textarea>
 </main><script>
 {
-const ROUND=1;
-const CLIPS=[["What you asked for: missiles, flares, chaff",[
-["missiles","Every air-to-air missile","One after the other: AIM-54 Phoenix, AIM-120, AIM-7, AIM-9 Sidewinder, then R-27ER, R-27ET and R-73. Each has its own shape, smoke and way of flying."],
-["flares","Flares and chaff","Flares fool missiles that follow heat, chaff fools those with radar. A fooled missile turns towards the decoy. Ships fire chaff clouds too."],
-["dogfight","Dogfight","14 against 14 with everything above mixed together."],
-["arsenal","The Arsenal screen","New, opened from the start screen: every ship, jet and missile with its picture, what it did for real and what it does here."]]],
-["The big strikes",[
-["b52","B-52G bombers (new)","Six B-52s come in from land, each with twelve Harpoons. The US answer to the Tu-22M3."],
-["slava","Slava class cruiser (new)","Sixteen P-500 Bazalts from the tubes beside the bridge."],
-["strike_rus","Russian strike","One press on STRIKE. The Granits leave at once, Tu-22M3 bombers follow as a second wave."],
-["strike_usa","US strike","Hornets and Tomcats gather ahead of the carrier, then go in together: 64 Harpoons."],
-["holds","A defence that holds","22 Granits against a full, healthy US group."],
-["breaks","A defence that breaks","56 missiles against damaged ships with nearly empty magazines."],
-["sink","A carrier goes down","Short slow motion, explosions along the hull, then it breaks in two."]]],
-["Ships and decks",[
-["deck","Nimitz flight deck","Parked jets are the real ones: what you see is ready or rearming."],
-["deck_rus","Kuznetsov flight deck","Slower launches over the ski jump."]]],
-["Playing it",[
-["controls","All four controls","Fleet mode, air plan, buying a ship, buying jets on repeat, moving the fleet, 100% strike."],
-["battle","A real battle, AI against AI","Six minutes in, both sides firing at once."],
-["map","The whole sea at once","Key M. Both sides shown here, in the game you only see what you have spotted."],
-["menu","Start screen","Choose a side and a difficulty."]]]];
+const ROUND=3;
+const CLIPS=[["Your notes from round 2",[
+["crash","Crashes, done again","Real pieces cut from the 3D models: a wing snaps off and the rest whips into a roll, the back breaks behind the cockpit, or everything comes apart. Engines and the radar dome of the E-2 fall on their own. Bombers burn first, then the metal gives way."],
+["missiles","Smoke on the missile","The smoke now follows exactly the same line as the missile. The Phoenix also no longer jumps upwards when its motor lights."],
+["breaks","One hit stops a cruise missile","No missile survives a hit any more. Granit and Kh-22 are harder to hit instead, so half of the good shots lose them. An interceptor that misses flies past and blows itself up."],
+["battle","A real battle, AI against AI","All of it together. A damaged bomber now calls EMERGENCY, RTB."]]],
+["Changed along with it",[
+["dogfight","Dogfight","The new wrecks in a crowd."],["strike_rus","Russian strike","Granits with the new one-hit rule."],["holds","A defence that holds","22 Granits against a healthy US group."],
+["strike_usa","US strike",""],["b52","B-52G strike",""],["flares","Flares and chaff","The smoke of heat-seekers no longer wobbles."],["notch","Notching",""],["guns","Guns",""]]],
+["Approved in round 2, only recorded again",[
+["arsenal","Arsenal","Cruise missiles now show how well they slip past defences."],["slava","Slava class cruiser",""],["shipguns","Ship guns",""],["altitude","Height",""],["deck","Nimitz flight deck",""],["deck_rus","Kuznetsov flight deck",""],
+["sink","A carrier goes down",""],["controls","All four controls",""],["map","The whole sea at once",""],["settings","Sliders",""],["menu","Start screen",""]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});
