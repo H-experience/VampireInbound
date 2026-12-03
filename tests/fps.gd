@@ -30,7 +30,7 @@ func _ready() -> void:
 					to.hp = 9999999; f.hp = 9999999
 					to.lx = to.x; to.ly = to.y; to.seen = b.sim.tick
 					b.sim._launch_asm(f, "granit", to, b.sim._fan(), f.dir)
-					b.sim.missiles[-1].x = b.sim.rnd(100) * Sim.U; b.sim.missiles[-1].y = b.sim.rnd(60) * Sim.U; b.sim.missiles[-1].hp = 999
+					b.sim.missiles[-1].x = b.sim.rnd(100) * Sim.U; b.sim.missiles[-1].y = b.sim.rnd(60) * Sim.U; b.sim.missiles[-1].evade = 100
 				b.look_at_map(b.pos(b.me.carrier.x, b.me.carrier.y))
 				await get_tree().process_frame
 				frames += 1

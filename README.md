@@ -22,6 +22,15 @@ Sounds and music are written by `tools/make_sounds.py` and `tools/make_music.py`
 
 Air combat in short: missiles drop, then light. Any hit kills a jet. A fighter can notch a radar missile (turn it to its side, dive, chaff) or break and throw flares against a heat-seeker; `shake` in `sim/data.gd` is the chance for each missile. Bombers only have chaff and flares, and rarely limp home burning. Guns come out when merged and out of heat-seekers.
 
+Anti-ship missiles: one hit stops any of them. `evade` is how many percent of the hits it slips away from.
+
+Wrecks: `art/wrecks.py` cuts the aircraft models into pieces and films them tumbling, `art/pack_wrecks.py` packs them. After a change to an aircraft:
+
+    blender -b --python art/wrecks.py -- su33     without names it renders all of them
+    python3 art/pack_wrecks.py && godot --headless --import .
+
+`game/wrecks.gd` decides how an aircraft comes apart (a wing, the back, or everything) and lets the pieces fall.
+
 - `sim/` the battle in whole numbers, without graphics. Everything, also the AI, acts through `Sim.order()`, so a seed and the order log replay exactly. That is the base for multiplayer.
 - `sim/data.gd` every unit and weapon.
 - `sim/admiral.gd` the computer player. It only looks at what its own side has spotted.

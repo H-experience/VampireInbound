@@ -172,7 +172,7 @@ func _detail(r: Rect2, team: int, m: Vector2) -> void:
 		_bar(p + Vector2(0, 30), "Speed", d.speed / 3.4, "%.1f" % d.speed, Color(0.5, 0.95, 0.65))
 		if d.kind == "asm":
 			_bar(p + Vector2(0, 60), "Damage", d.dmg / 180.0, str(d.dmg), red)
-			_bar(p + Vector2(0, 90), "Hits to stop it", d.hp / 3.0, str(d.hp), Hud.GOLD)
+			_bar(p + Vector2(0, 90), "Slips past defences", d.evade / 100.0, "%d%%" % d.evade, Hud.GOLD)
 		else:
 			_bar(p + Vector2(0, 60), "Catches a fighter", 1.0 - d.shake / 100.0, "%d%%, then it is dead" % (100 - d.shake), red)
 			_bar(p + Vector2(0, 90), "Hits missiles", d.pk_msl / 100.0, "%d%%" % d.pk_msl, Hud.GOLD)

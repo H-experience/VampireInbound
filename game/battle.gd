@@ -48,9 +48,9 @@ var picked: Sim.Ship                      ## Own ship whose details are shown.
 var ship_views := {}
 var jet_looks := {}                       ## id: [direction, bank, how visible, height, what is left of the step from the deck, size on deck, seconds in the air]
 var deck_spots := {}                      ## id: [place, direction, size] where a jet was last drawn before it took off or landed.
-var msl_looks := {}                       ## id: [height it was let go at, height now, how fast it climbs], for those from aircraft.
+var msl_looks := {}                       ## id: [height it was let go at (below zero: from a ship), height now, height a tick ago, where the smoke has got to]
 var clouds: ColorRect
-var _wrecks: Array = []                   ## Aircraft on their way down.
+var wrecks: Wrecks                        ## Aircraft on their way down.
 var _chutes: Array = []                   ## [place, height, age]
 var mood := 0.0                           ## How hot the music is.
 var _fight := 0.0
@@ -114,6 +114,7 @@ func _ready() -> void:
 	add_child(foam)
 	add_child(ground)
 	add_child(ships)
+	wrecks = Wrecks.new(self)
 	smoke = Puffs.new().setup(32768)
 	add_child(smoke)
 	add_child(shades)
@@ -387,7 +388,7 @@ func _event(e: Array) -> void:
 			var j: Sim.Jet = e[1]
 			if j.team == me.team or sim.visible(j) or reveal:
 				explode(over_sea(j), 0.8, false)
-				_tags.append([over_sea(j) - Vector2(0, 40), "HIT, LIMPING HOME", Color(1.0, 0.6, 0.3), 0.0])
+				_tags.append([over_sea(j) - Vector2(0, 40), "EMERGENCY, RTB", Color(1.0, 0.6, 0.3), 0.0])
 				sound("pop", over_sea(j), -4.0)
 		"stopped":
 			var m: Sim.Missile = e[1]
@@ -400,16 +401,14 @@ func _event(e: Array) -> void:
 				for i in 3:
 					foam.add(p + Vector2(randf_range(-50, 50), randf_range(10, 60)), 34, 0.9, Puffs.RING, Color(0.9, 0.95, 1, 0.7))
 				sound("pop", p, -9.0)
-		"grazed":
-			var p := pos(e[1].x, e[1].y) - Vector2(0, height(e[1]) if e[1] is Sim.Missile else 60.0)
-			if (e[1].team == me.team) or sim.visible(e[1]):
-				light.add(p, 90, 0.2, Puffs.GLOW, Color(1, 0.85, 0.6, 0.8))
-				smoke.add(p, 55, 1.0, Puffs.SMOKE, Color(0.35, 0.34, 0.33, 0.7))
-				sound("pop", p, -16.0)
-		"missed":
+		"missed":      # It loses the target, shoots past and blows itself up.
 			var m: Sim.Missile = e[1]
 			if _can_see(m):
-				smoke.add(pos(m.x, m.y) - Vector2(0, height(m)), 34, 0.8, Puffs.SMOKE, Color(0.55, 0.55, 0.55, 0.6))
+				var l: Array = msl_looks.get(m.id, [])
+				var q := pos(m.x, m.y) - Vector2(0, height(e[2]))
+				var from := pos(m.px, m.py) - Vector2(0, l[1] if l else height(m))
+				var way := (q - from).normalized().rotated(randf_range(0.10, 0.28) * (1 if randf() < 0.5 else -1))
+				_sparks.append(["past", from, way * m.speed * K * Sim.TPS, 0.0, randf_range(0.35, 0.6), m.type])
 		"flares", "chaff":
 			var j: Sim.Jet = e[1]
 			if j.team == me.team or sim.visible(j) or reveal:
@@ -529,22 +528,16 @@ func _ship_sunk(s: Sim.Ship) -> void:
 		cam.position = p + Vector2(0, BOTTOM / 2 / cam.zoom.x)
 
 
-## A jet becomes a fireball that keeps flying for a moment and falls into the sea.
-func _jet_down(j: Sim.Jet) -> void:
+## how: which way it comes apart, see Wrecks.How. Usually chance decides.
+func _jet_down(j: Sim.Jet, how := -1) -> void:
 	if j.team != me.team and not sim.visible(j) and not reveal:
 		return
-	var v: Array = jet_looks.get(j.id, [])
-	var h: float = v[3] if v else 90.0
-	var big: bool = JET[j.type] > 80.0
-	var d := Vector2.from_angle(j.dir * TAU / 1024.0)
 	var p := over_sea(j)
-	explode(p, 1.25 if big else 0.8, false)
-	_wrecks.append({"type": _jet_pic(j), "team": j.team, "p": p + Vector2(0, h), "v": d * j.speed * K * Sim.TPS * (0.95 if big else 1.15), "h": h, "vh": randf_range(0, 14) if big else randf_range(6, 34),
-		"rot": j.dir * TAU / 1024.0, "spin": randf_range(-0.5, 0.5) if big else randf_range(1.2, 4.2) * (1 if randf() < 0.5 else -1), "t": 0.0, "big": big, "roll": randf() * TAU})
-	for i in 7 if big else 4:      # Pieces, burning.
-		_sparks.append(["scrap", p, d * 70.0 + Vector2.from_angle(randf() * TAU) * randf_range(30, 110), 0.0, randf_range(0.9, 1.7), randf_range(0.6, 1.2)])
+	wrecks.down(j, how)
 	if Data.PLANES[j.type].aam and randf() < 0.6:
-		_chutes.append([p + Vector2(0, h) - d * 20.0, h + 14.0, -0.5])
+		var v: Array = jet_looks.get(j.id, [])
+		var h: float = v[3] if v else 90.0
+		_chutes.append([p + Vector2(0, h) - Vector2.from_angle(j.dir * TAU / 1024.0) * 20.0, h + 14.0, -0.5])
 	sound("fireball", p, -5.0)
 	_fight = 8.0
 
@@ -552,26 +545,7 @@ func _jet_down(j: Sim.Jet) -> void:
 func _fall(delta: float) -> void:
 	if delta <= 0.0:
 		return
-	for w: Dictionary in _wrecks:
-		var before: float = w.t
-		w.t += delta
-		w.p += w.v * delta
-		w.v *= exp(-0.35 * delta)
-		w.vh -= (52.0 if w.big else 88.0) * delta
-		w.h += w.vh * delta
-		w.rot += w.spin * delta
-		var q: Vector2 = w.p - Vector2(0, w.h)
-		var k := 1.7 if w.big else 1.0
-		if int(w.t * 45.0) != int(before * 45.0):
-			light.add(q, 120 * k, 0.1, Puffs.GLOW, Color(1.0, 0.5, 0.18, 0.5))
-			smoke.add(q + Vector2.from_angle(randf() * TAU) * 7 * k, randf_range(34, 52) * k, randf_range(0.3, 0.55), Puffs.FIRE, Color.WHITE)
-			smoke.add(q - w.v * 0.03, randf_range(30, 50) * k, randf_range(2.0, 3.6), Puffs.SMOKE, Color(0.08, 0.075, 0.07, 0.8))
-		if w.big and randf() < delta * 1.8:
-			explode(q + Vector2.from_angle(randf() * TAU) * 24, 0.4, false)
-			sound("pop", q, -10.0)
-		if w.h <= 0.0:
-			_splash(w.p, k * 1.25)
-	_wrecks = _wrecks.filter(func(w: Dictionary) -> bool: return w.h > 0.0)
+	wrecks.step(delta)
 	for c: Array in _chutes:
 		c[2] += delta
 		c[1] -= 15.0 * delta
@@ -592,8 +566,9 @@ func _splash(p: Vector2, size: float) -> void:
 	for i in 6:
 		foam.add(p + Vector2.from_angle(randf() * TAU) * randf() * 34 * size, randf_range(50, 90) * size, randf_range(3, 5), Puffs.SMOKE, Color(0.85, 0.95, 0.97, 0.5))
 	smoke.add(p, 60 * size, 4.0, Puffs.SMOKE, Color(0.1, 0.1, 0.1, 0.6))
-	wave(p, 170 * size, 0.5, 0.0016 * size)
-	sound("splash", p, -6.0)
+	if size > 0.8:
+		wave(p, 170 * size, 0.5, 0.0016 * size)
+	sound("splash", p, -6.0 if size > 0.8 else -14.0)
 
 
 ## The gun of a jet: a stream of tracers into the other one.
@@ -618,7 +593,7 @@ func over_sea(j: Sim.Jet) -> Vector2:
 func _let_go(m: Sim.Missile, j: Sim.Jet) -> void:
 	var v: Array = jet_looks.get(j.id, [])
 	var h: float = v[3] if v else 90.0
-	msl_looks[m.id] = [h, h, 0.0]
+	msl_looks[m.id] = [h, h, h, Vector2.INF]
 
 
 ## The motor lights: only now it is loud and bright.
@@ -657,10 +632,23 @@ func _tracers(s: Sim.Ship, m: Sim.Missile) -> void:
 
 ## How high something flies, in pixels. Only for the eye.
 func height(m: Sim.Missile) -> float:
-	var t := (sim.tick - m.lit + alpha) / Sim.TPS          # Below zero while it is still falling.
+	var l: Array = msl_looks.get(m.id, [])
+	return lerpf(l[2], l[1], alpha) if l else _plan_height(m)
+
+
+## Where a missile is drawn right now. The smoke follows exactly the same line.
+func _msl_at(m: Sim.Missile) -> Vector2:
+	return at(m, alpha) - Vector2(0, height(m))
+
+
+## The height it should have at the end of this tick.
+func _plan_height(m: Sim.Missile) -> float:
+	var t := float(sim.tick - m.lit) / Sim.TPS          # Below zero while it is still falling.
 	var top: float = LOOK[m.type][4]
 	var from: Array = msl_looks.get(m.id, [])
 	var h0 := 8.0
+	if from and from[0] < 0.0:
+		from = []
 	if from:       # Drops away under the wing and then catches itself.
 		var deep := 15.0 if m.kind == 1 else 26.0
 		var long: float = maxf(0.05, Data.WEAPONS[m.type].get("drop", 0.0))
@@ -689,9 +677,9 @@ func height(m: Sim.Missile) -> float:
 
 ## The direction something flies on screen, when it climbs or dives as well.
 func _slant(m: Sim.Missile) -> float:
-	var a := m.dir * TAU / 1024.0
 	var l: Array = msl_looks.get(m.id, [])
-	return (Vector2.from_angle(a) * m.speed * K - Vector2(0, l[2])).angle() if l else a
+	var way := pos(m.x - m.px, m.y - m.py) - Vector2(0, l[1] - l[2] if l else 0.0)
+	return way.angle() if way.length_squared() > 1.0 else m.dir * TAU / 1024.0
 
 
 func _trails() -> void:
@@ -699,36 +687,44 @@ func _trails() -> void:
 	var many := sim.missiles.size() > 500
 	var here := {}
 	for m in sim.missiles:
+		here[m.id] = true
 		var l: Array = msl_looks.get(m.id, [])
-		if l:
-			here[m.id] = true
-			var now_h := height(m)
-			l[2] = now_h - l[1]
-			l[1] = now_h
-			if sim.tick == maxi(m.lit, m.born + 1):
-				_ignite(m)
-		if sim.tick < m.lit or (many and (m.id + _fx_tick) % 2 == 0) or not _can_see(m):
+		if l.is_empty():
+			l = [-1.0, _plan_height(m), 0.0, Vector2.INF]
+			l[2] = l[1]
+			msl_looks[m.id] = l
+		else:
+			l[2] = l[1]
+			# No steeper than half the way up the screen, so it never jumps.
+			l[1] = minf(_plan_height(m), l[2] + maxf(2.5, m.speed * K * 0.8))
+		if sim.tick == maxi(m.lit, m.born + 1) and l[0] >= 0.0:
+			_ignite(m)
+		if sim.tick < m.lit or not _can_see(m):
+			l[3] = Vector2.INF
 			continue
-		var h := height(m)
-		var q := pos(m.x, m.y) - Vector2(0, h)
-		var step := m.speed * K
+		if many and (m.id + _fx_tick) % 2 == 0:
+			continue
+		# The picture has only just reached the start of this tick. Smoke comes out of the tail, so it ends there.
 		var rot := _slant(m)
-		var mid := q - Vector2.from_angle(rot) * step * 0.5
+		var tail: Vector2 = pos(m.px, m.py) - Vector2(0, l[2]) - Vector2.from_angle(rot) * MSL_PX[m.type] * 0.3
+		var old: Vector2 = l[3]
+		l[3] = tail
+		if old == Vector2.INF:
+			continue
+		var mid := (old + tail) / 2
+		var step := old.distance_to(tail)
+		rot = (tail - old).angle()
 		var look: Array = LOOK[m.type]
 		var burn: bool = (sim.tick - m.lit) < look[3] * Sim.TPS
 		var tint: Color = look[0]
 		if m.kind == 1:
 			if not burn:
-				if _fx_tick % 2:
-					continue
-				tint.a *= 0.3
-			if m.ir:                 # Heat-seekers weave about.
-				mid += Vector2.from_angle(rot + PI / 2) * sin(_fx_tick * 1.1 + m.id) * 3.0
+				tint.a *= 0.16
 			smoke.add(mid, look[1], look[2], Puffs.SMOKE, tint, Vector2(maxf(1.0, step * 4.0 / look[1]), 1.0), rot)
 		elif m.skim:
 			smoke.add(mid, look[1], look[2], Puffs.SMOKE, tint, Vector2(1.3, 1.0), rot)
 			if m.id % 2 == _fx_tick % 2 and sim.tick - m.lit > 36:
-				foam.add(pos(m.x, m.y), 22, 0.8, Puffs.SMOKE, Color(0.85, 0.95, 1, 0.45))
+				foam.add(pos(m.px, m.py), 22, 0.8, Puffs.SMOKE, Color(0.85, 0.95, 1, 0.45))
 		else:
 			smoke.add(mid, look[1], look[2], Puffs.SMOKE, tint, Vector2(1.15, 1.0), rot)
 	for id: int in msl_looks.keys():
@@ -738,7 +734,7 @@ func _trails() -> void:
 		var v: Array = jet_looks.get(j.id, [])
 		if v.is_empty() or v[2] < 0.3:
 			continue
-		var p := pos(j.x, j.y) - Vector2(0, v[3])
+		var p := pos(j.px, j.py) - Vector2(0, v[3])
 		var back: Vector2 = Vector2.from_angle(v[0]) * JET[j.type] * 0.45
 		if j.limp > 0:
 			smoke.add(p - back * 0.5, randf_range(34, 60), randf_range(2.5, 4.0), Puffs.SMOKE, Color(0.1, 0.095, 0.09, 0.8))
@@ -842,15 +838,12 @@ func _draw_shades() -> void:
 		var v: Array = jet_looks.get(p.id, [])
 		if v and v[2] > 0.01:
 			Art.draw(shades, _jet_pic(p), _jet_at(p, v) + Vector2(0, v[3]) + Vector2(v[3], v[3] * 0.8) * 0.62, Art.true_dir(v[0]), JET[p.type] * 0.92, Color(0, 0, 0, clampf(0.46 - v[3] * 0.0014, 0.16, 0.42) * v[2]), v[1])
-	for w: Dictionary in _wrecks:
-		Art.draw(shades, w.type, w.p + Vector2(w.h, w.h * 0.8) * 0.62, w.rot, JET[w.type.trim_suffix("_swept")] * 0.92, Color(0, 0, 0, 0.4))
+	wrecks.shades(shades)
 
 
 func _draw_jets(team: int) -> void:
 	var ci := jets[team]
-	for w: Dictionary in _wrecks:
-		if w.team == team:
-			Art.draw(ci, w.type, w.p - Vector2(0, w.h), w.rot, JET[w.type.trim_suffix("_swept")] * (0.9 + w.h * 0.0019), Color(0.42, 0.36, 0.32).lerp(Color.WHITE, maxf(0.0, 0.5 - w.t)), 48.0 * sin(w.roll + w.t * (1.0 if w.big else 7.0)))
+	wrecks.draw(ci, team)
 	for p in sim.planes:
 		if p.team != team:
 			continue
@@ -935,8 +928,16 @@ func _decoys(delta: float) -> void:
 				if step:
 					smoke.add(f[1], 13 * f[5], 0.9, Puffs.SMOKE, Color(0.12, 0.11, 0.1, 0.7))
 					light.add(f[1], 20 * f[5], 0.08, Puffs.GLOW, Color(1.0, 0.6, 0.25, 0.9))
+			"past":
+				var q: Vector2 = f[1]
+				f[1] += f[2] * delta
+				f[2] = f[2].rotated(signf(sin(f[4] * 999.0)) * 1.3 * delta)
+				var look: Array = LOOK[f[5]]
+				var long := q.distance_to(f[1])
+				smoke.add((q + f[1]) / 2 - f[2].normalized() * MSL_PX[f[5]] * 0.3, look[1], look[2] * 0.7, Puffs.SMOKE, Color(look[0], 0.2), Vector2(maxf(1.0, long * 4.0 / look[1]), 1.0), f[2].angle())
 				if t >= 1.0:
-					foam.add(f[1], 34, 0.9, Puffs.RING, Color(0.9, 0.95, 1, 0.8))
+					light.add(f[1], 60, 0.18, Puffs.GLOW, Color(1, 0.85, 0.6, 0.8))
+					smoke.add(f[1], 40, 1.1, Puffs.SMOKE, Color(0.5, 0.5, 0.5, 0.65))
 			"tracer":
 				if step:
 					light.add((f[1] as Vector2).lerp(f[2], t), 34, 0.07, Puffs.GLOW, Color(1.0, 0.85, 0.4), Vector2(1.0, 0.13), f[5])
@@ -996,13 +997,11 @@ func _draw_air() -> void:
 		if not fits.has_point(p):
 			continue
 		var h := height(m)
-		var d := Vector2.from_angle(m.dir * TAU / 1024.0)
 		var q := p - Vector2(0, h)
 		var look: Array = LOOK[m.type]
 		var l: float = MSL_PX[m.type] * maxf(1.0, 0.5 / cam.zoom.x)
 		var dir := _slant(m)
-		if msl_looks.has(m.id):
-			d = Vector2.from_angle(dir)
+		var d := Vector2.from_angle(dir)
 		if m.kind == 0 or h > 60.0:
 			Art.draw(air, m.type, p + Vector2(h, h * 0.8) * 0.62, Art.true_dir(m.dir * TAU / 1024.0), l, Color(0, 0, 0, clampf(0.42 - h * 0.0013, 0.12, 0.38)))
 		if sim.tick >= m.lit and (sim.tick - m.lit) < look[3] * Sim.TPS and cam.zoom.x > 0.3:
@@ -1015,6 +1014,9 @@ func _draw_air() -> void:
 		if m.led and m.led.alive and cam.zoom.x > 0.5 and (m.led.team == me.team or reveal):
 			# The shooter has to keep its radar on the target.
 			air.draw_dashed_line(over_sea(m.led), q if not m.target is Sim.Jet else over_sea(m.target), Color(look[5], 0.16), 1.5, 14.0)
+	for f: Array in _sparks:
+		if f[0] == "past" and f[3] >= 0.0:
+			Art.draw(air, f[5], f[1], Art.true_dir(f[2].angle()), MSL_PX[f[5]])
 	for c: Array in _chutes:
 		if c[2] > 0.0:
 			var q: Vector2 = c[0] - Vector2(sin(c[2] * 1.7) * 4.0, c[1])

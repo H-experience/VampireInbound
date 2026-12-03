@@ -3,12 +3,13 @@ class_name Data
 ## Distances are in map units (a screen is about 20 wide), speeds in units per second, times in seconds.
 
 const WEAPONS := {
-	# Anti-ship missiles. hp is how many hits it takes to stop one; skim means it flies low and is spotted late.
-	"granit": {"name": "P-700 Granit", "kind": "asm", "range": 60.0, "speed": 1.5, "dmg": 175, "hp": 2, "skim": false},
-	"moskit": {"name": "P-270 Moskit", "kind": "asm", "range": 14.0, "speed": 1.6, "dmg": 100, "hp": 1, "skim": true},
-	"bazalt": {"name": "P-500 Bazalt", "kind": "asm", "range": 40.0, "speed": 1.6, "dmg": 110, "hp": 1, "skim": false},
-	"kh22": {"name": "Kh-22", "kind": "asm", "range": 27.0, "speed": 2.0, "dmg": 124, "drop": 1.1, "hp": 2, "skim": false},
-	"harpoon": {"name": "Harpoon", "kind": "asm", "range": 15.0, "speed": 1.0, "dmg": 77, "drop": 0.7, "hp": 1, "skim": true},
+	# Anti-ship missiles. One hit stops any of them. evade: percent of the interceptors and gun bursts that would have hit but lose it,
+	# because it is very fast, jams and swerves, or hides in the waves. skim means it flies low and is spotted late.
+	"granit": {"name": "P-700 Granit", "kind": "asm", "range": 60.0, "speed": 1.5, "dmg": 175, "evade": 50, "skim": false},
+	"moskit": {"name": "P-270 Moskit", "kind": "asm", "range": 14.0, "speed": 1.6, "dmg": 100, "evade": 30, "skim": true},
+	"bazalt": {"name": "P-500 Bazalt", "kind": "asm", "range": 40.0, "speed": 1.6, "dmg": 110, "evade": 0, "skim": false},
+	"kh22": {"name": "Kh-22", "kind": "asm", "range": 27.0, "speed": 2.0, "dmg": 124, "drop": 1.1, "evade": 50, "skim": false},
+	"harpoon": {"name": "Harpoon", "kind": "asm", "range": 15.0, "speed": 1.0, "dmg": 77, "drop": 0.7, "evade": 30, "skim": true},
 	# Ship-launched defence. pk_msl: chance in percent to hit a missile. Aircraft are always killed, unless they shake it off:
 	# shake is the chance in percent that a fighter manages that with a well flown defence.
 	"sm2": {"name": "SM-2", "kind": "sam", "range": 18.0, "speed": 3.0, "pk_msl": 72, "shake": 42},
@@ -78,7 +79,6 @@ const NATIONS := {
 		]},
 }
 
-const SKIM_PK := 70          ## Sea-skimmers are harder to hit: percent of the normal chance.
 ## The longer a battle lasts, the hotter it gets: DEFCON drops from 5 to 1, and points, launchers and
 ## rearming all speed up. Percent for each step.
 const DEFCON_EVERY := 180.0

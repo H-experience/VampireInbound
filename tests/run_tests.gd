@@ -167,7 +167,7 @@ func _load() -> void:
 				to.seen = sim.tick; to.lx = to.x; to.ly = to.y
 				sim._launch_asm(from, "granit", to, sim._fan(), from.dir)
 				sim.missiles[-1].x = sim.rnd(100) * Sim.U
-				sim.missiles[-1].hp = 99
+				sim.missiles[-1].evade = 100
 			var t0 := Time.get_ticks_usec()
 			sim.step()
 			var ms := (Time.get_ticks_usec() - t0) / 1000.0

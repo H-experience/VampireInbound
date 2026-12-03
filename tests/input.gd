@@ -143,7 +143,7 @@ func _ready() -> void:
 	var c := b.sim.fleets[1].carrier
 	c.hp = 1
 	b.sim._launch_asm(b.me.ships[1], "harpoon", c, 0, 0)
-	b.sim.missiles[-1].x = c.x - 12000; b.sim.missiles[-1].y = c.y; b.sim.missiles[-1].tried = true; b.sim.missiles[-1].hp = 99
+	b.sim.missiles[-1].x = c.x - 12000; b.sim.missiles[-1].y = c.y; b.sim.missiles[-1].tried = true; b.sim.missiles[-1].evade = 100
 	for i in 40:
 		await wait(0.5)
 		if b.hud.over > 6.5: break

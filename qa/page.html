@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 2</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 3</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -54,32 +54,22 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div class="two"><button id="prev">Previous</button><button id="next">Next clip</button></div>
 </section></div>
 <div id="groups"></div>
-<h3><label for="overall">After playing: do the air fights, the height and the music work?</label></h3>
+<h3><label for="overall">After playing a whole battle: is it fun, is it too long, and what did you miss?</label></h3>
 <textarea id="overall" placeholder="Which of the four controls felt good, what was confusing, what is missing"></textarea>
 </main><script>
 {
-const ROUND=2;
-const CLIPS=[["Your notes from round 1",[
-["arsenal","New paint on every aircraft","The Su-33 has its blue-grey patches, a white nose, white fin tips and red stars. The Tomcat has black Jolly Rogers tails. Panel lines, soot and markings on all of them."],
-["deck_rus","Su-33 takeoff, repaired","The jump at 3.58 s came from the jet starting again at the middle of the ship. It now carries on from the bow. There are three starting places, as on the real ship."],
-["missiles","Drop, then ignite","Missiles fall away from the wing, then the motor lights and they accelerate. Shown first: a Phoenix from far away climbs high, a Phoenix from close by goes straight in. Sidewinder and R-73 sit on rails, so they light at once."],
-["notch","Notching","Fighters turn until the missile is exactly at their side, dive to the waves and drop chaff. In the last wave it does not work for everybody."],
-["crash","Shot down","Every hit kills a jet. It becomes a fireball and falls into the sea, sometimes with a parachute. At 13 s a B-52 survives a hit and limps away burning."],
-["guns","Guns","Only when merged and out of heat-seekers. Rare: about once in two or three battles."],
-["altitude","Height","Radar plane and bombers fly high with vapour trails, fighters in the middle, the Hornets with Harpoons just over the waves. Shadows, size and clouds show it."],
-["shipguns","Ship guns","Ships fire their guns at enemy ships closer than 5.5 units, about a quarter of the normal view. Carriers have none."],
-["settings","Sliders","Music, sounds and screen shake, on the start screen and in the pause menu. They are remembered."]]],
+const ROUND=3;
+const CLIPS=[["Your notes from round 2",[
+["crash","Crashes, done again","Real pieces cut from the 3D models: a wing snaps off and the rest whips into a roll, the back breaks behind the cockpit, or everything comes apart. Engines and the radar dome of the E-2 fall on their own. Bombers burn first, then the metal gives way."],
+["missiles","Smoke on the missile","The smoke now follows exactly the same line as the missile. The Phoenix also no longer jumps upwards when its motor lights."],
+["breaks","One hit stops a cruise missile","No missile survives a hit any more. Granit and Kh-22 are harder to hit instead, so half of the good shots lose them. An interceptor that misses flies past and blows itself up."],
+["battle","A real battle, AI against AI","All of it together. A damaged bomber now calls EMERGENCY, RTB."]]],
 ["Changed along with it",[
-["dogfight","Dogfight","14 against 14 with the new rules. Turn the sound on: the music is new as well, and gets hotter when missiles fly."],
-["flares","Flares and chaff","Flares with a hard turn against heat-seekers, chaff against radar."],
-["b52","B-52G strike","Harpoons drop before they light. Bombers throw out much more chaff and flares."],
-["strike_usa","US strike","Hornets go in low."],
-["strike_rus","Russian strike","The big missiles cruise higher and dive at the end."],
-["deck","Nimitz flight deck","Same repair: no step between deck and flight, landings come from behind."],
-["battle","A real battle, AI against AI","Everything at once."]]],
-["As before, with the new look",[
-["slava","Slava class cruiser","Sixteen Bazalts."],["holds","A defence that holds","22 Granits against a healthy US group."],["breaks","A defence that breaks","56 missiles against damaged ships."],
-["sink","A carrier goes down","Unchanged."],["controls","All four controls","Unchanged."],["map","The whole sea at once","Key M."],["menu","Start screen","With the sliders at the bottom left."]]]];
+["dogfight","Dogfight","The new wrecks in a crowd."],["strike_rus","Russian strike","Granits with the new one-hit rule."],["holds","A defence that holds","22 Granits against a healthy US group."],
+["strike_usa","US strike",""],["b52","B-52G strike",""],["flares","Flares and chaff","The smoke of heat-seekers no longer wobbles."],["notch","Notching",""],["guns","Guns",""]]],
+["Approved in round 2, only recorded again",[
+["arsenal","Arsenal","Cruise missiles now show how well they slip past defences."],["slava","Slava class cruiser",""],["shipguns","Ship guns",""],["altitude","Height",""],["deck","Nimitz flight deck",""],["deck_rus","Kuznetsov flight deck",""],
+["sink","A carrier goes down",""],["controls","All four controls",""],["map","The whole sea at once",""],["settings","Sliders",""],["menu","Start screen",""]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

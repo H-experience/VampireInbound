@@ -6,7 +6,7 @@ const CLIPS := {   # seconds, side, zoom
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
 	"strike_rus": [34.0, "russia", 0.5], "strike_usa": [46.0, "usa", 0.55],
 	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [33.0, "usa", 1.9], "flares": [14.0, "russia", 1.5],
-	"notch": [24.0, "russia", 1.35], "crash": [22.0, "usa", 1.35], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
+	"notch": [24.0, "russia", 1.35], "crash": [47.0, "usa", 3.2], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
 	"controls": [30.0, "usa", 0.6], "b52": [47.0, "usa", 0.62], "slava": [22.0, "russia", 0.8], "sink": [20.0, "usa", 1.0], "map": [24.0, "russia", 0.2], "battle": [40.0, "usa", 0.45],
 }
 var b: Battle
@@ -411,7 +411,7 @@ func _sink() -> void:
 		for m in b.sim.missiles:
 			if m.kind != 0: continue
 			m.target = b.sim.fleets[1].carrier
-			m.hp = 999
+			m.evade = 100
 			m.tried = true)
 
 
@@ -488,30 +488,51 @@ func _notch() -> void:
 ## What a hit looks like on every kind of aircraft.
 func _crash() -> void:
 	_empty()
+	b.hud.visible = false
 	b.cam.position = Vector2(50, 30) * Battle.PX
-	var by := b.sim.fleets[1]
-	var row := [["su33", 1.0], ["f14b", 2.4], ["fa18c", 3.8], ["su33", 4.6]]
-	var all: Array = []
-	for i in 4: all.append(_solo(row[i][0], i % 2, 46.5 + i * 0.5, 27.4 + i * 1.5, 0))
-	for p: Sim.Jet in all: p.aams.clear()
-	for i in 4: at(row[i][1], func() -> void: b.sim._down(all[i], by))
-	var big: Array = []
-	at(8.2, func() -> void:
-		for i in 2: big.append(_solo("b52g", 0, 45.5 + i * 2.5, 28.6 + i * 2.9, 0))
-		big.append(_solo("tu22m3", 1, 55, 27, 512)))
-	at(10.5, func() -> void: b.sim._down(big[0], by))
-	at(12.5, func() -> void: b.sim._down(big[2], by))
-	at(13.2, func() -> void:          # This one struggles on for a while.
-		var p: Sim.Jet = big[1]
-		p.limp = b.sim.tick + 5 * Sim.TPS
+	var H := Wrecks.How
+	Engine.time_scale = 0.8
+	var show := [["su33", 1, H.WING, 4.0], ["f14b", 0, H.BACK, 4.0], ["fa18c", 0, H.BURST, 4.0], ["su33", 1, H.BACK, 4.0], ["f14b", 0, H.WING, 4.0], ["e2c", 0, H.BURST, 4.6], ["ka31", 1, H.BACK, 3.4],
+		["b52g", 0, H.WING, 5.6], ["tu22m3", 1, H.BACK, 5.2]]
+	var now := [null]
+	var when := 0.1
+	for i in show.size():
+		var s: Array = show[i]
+		at(when, func() -> void:
+			b.sim.planes.clear()
+			for f in b.sim.fleets: f.planes.clear()
+			b.wrecks.all.clear()
+			b.cam.zoom = Vector2.ONE * (3.2 if i < 7 else 2.1)
+			now[0] = _solo(s[0], s[1], 47, 31 if s[1] == 0 else 30, 30 if s[1] == 0 else 980))
+		at(when + 0.8, func() -> void:
+			var p: Sim.Jet = now[0]
+			now[0] = null
+			p.alive = false
+			b._jet_down(p, s[2]))
+		when += s[3]
+	at(when, func() -> void:          # This one struggles on for a while.
+		b.wrecks.all.clear()
+		now[0] = _solo("b52g", 0, 49, 30.5, 0))
+	at(when + 0.8, func() -> void:
+		var p: Sim.Jet = now[0]
+		p.limp = b.sim.tick + 2 * Sim.TPS
 		p.speed = p.speed * 6 / 10
-		p.gx = p.x - 60 * Sim.U
 		p.asm_n = 0
-		b.sim.events.append(["burning", p])
-		b._event(["burning", p]))
+		b.sim.events.append(["burning", p]))
 	follow = func() -> void:
-		for p in b.sim.planes: p.seen = b.sim.tick; p.role = Sim.Role.SCOUT
-		if t > 8.2: b.cam.position = b.cam.position.lerp(Vector2(50.5, 30) * Battle.PX, 0.05)
+		var to := Vector2.ZERO
+		var n := 0.0
+		if now[0] and now[0].alive:
+			now[0].seen = b.sim.tick
+			now[0].role = Sim.Role.SCOUT
+			to = b.over_sea(now[0])
+			n = 1.0
+		else:
+			for w in b.wrecks.all:
+				var k := 3.0 if w.part in ["", "hull", "back", "core"] else 1.0
+				to += w.at() * k
+				n += k
+		if n > 0.0: b.cam.position = b.cam.position.lerp(to / n + Vector2(0, 16), 0.14 if b.cam.position.distance_to(to / n) < 400 else 1.0)
 
 
 ## Out of missiles and right on top of each other.

@@ -63,3 +63,6 @@ for i in (1, 2):  # A jet blows up and burns: boom, then the roar of the fall.
     x = t(2.2); save(f"fireball_{i}", 1.3 * sweep(x, 190, 36, 0.06) * env(x, 0.22) + noise(x, 2200 + 400 * i) * env(x, 0.22) + 0.45 * noise(x, 800) * (0.7 + 0.3 * noise(x, 12)) * np.exp(-((x - 0.8) / 0.6) ** 2), gain=0.8, drive=2.6)
 for i in (1, 2):  # Wreck into the water.
     x = t(1.9); save(f"splash_{i}", 1.2 * sweep(x, 110, 34, 0.07) * env(x, 0.16) + noise(x, 3800 + 500 * i) * env(x, 0.4, 0.03) * 0.8 + 0.4 * noise(x, 9000) * env(x, 0.7, 0.12), gain=0.7, drive=1.8)
+for i in (1, 2):  # Metal tearing: a sharp crack, then a groan with rattling pieces.
+    x = t(0.9); g = np.sign(np.sin(2 * np.pi * np.cumsum(95 + 60 * i * np.exp(-x / 0.2) + 25 * noise(x, 18)) / SR)) * (0.5 + 0.5 * noise(x, 70))
+    ring = sum(np.sin(2 * np.pi * f * x) * env(x, 0.09) for f in (1130 + 90 * i, 1710, 2630)); save(f"snap_{i}", 1.4 * noise(x, 6000) * env(x, 0.025) + 0.5 * noise(x, 2600) * g * env(x, 0.25) + 0.22 * ring + 0.8 * sweep(x, 160, 50, 0.04) * env(x, 0.1), gain=0.75, drive=2.4)

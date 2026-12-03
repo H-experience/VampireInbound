@@ -113,7 +113,8 @@ class Missile:
 	var speed: int
 	var full: int               ## Its top speed. Those dropped by aircraft fall first, then accelerate.
 	var lit := 0                ## The tick its motor lights.
-	var hp := 1
+	var evade := 0                  ## Percent of the hits it slips away from.
+	var want := 1                   ## Interceptors on it at the same time.
 	var skim := false
 	var target = null           ## Ship for anti-ship, plane or missile for interceptors.
 	var gx := 0
@@ -182,7 +183,7 @@ func _init(players: Array, seed_: int = 1) -> void:
 	for id: String in Data.WEAPONS:
 		var w: Dictionary = Data.WEAPONS[id]
 		_weapon[id] = {"range": roundi(w.range * U), "speed": roundi(w.speed * U / TPS), "kind": w.kind, "dmg": w.get("dmg", 0),
-			"hp": w.get("hp", 1), "skim": w.get("skim", false), "pk_msl": w.get("pk_msl", 0), "shake": w.get("shake", 0), "drop": roundi(w.get("drop", 0.0) * TPS),
+			"evade": w.get("evade", 0), "skim": w.get("skim", false), "pk_msl": w.get("pk_msl", 0), "shake": w.get("shake", 0), "drop": roundi(w.get("drop", 0.0) * TPS),
 			"ir": w.get("ir", false), "led": w.get("led", false), "agile": w.get("agile", 40), "cone": w.get("cone", 180)}
 	for z: Array in ZONES:
 		zones.append({"x": z[0] * U, "y": z[1] * U, "owner": -1, "by": -1, "t": 0})
@@ -567,7 +568,8 @@ func _launch_asm(from, weapon: String, t: Ship, fan: int, dir: int) -> void:
 	var w: Dictionary = _weapon[weapon]
 	var m := _missile(weapon, from.team, from.x, from.y, dir, w)
 	m.kind = 0
-	m.hp = w.hp
+	m.evade = w.evade
+	m.want = 2 if w.evade >= 50 else 1
 	m.skim = w.skim
 	m.target = t
 	m.gx = t.lx
@@ -792,14 +794,14 @@ func _pick_threat(s: Ship, r: int):
 	var bs := 1 << 60
 	var r2 := r * r
 	for m in missiles:
-		if m.kind != 0 or m.team == s.team or not m.alive or m.fooled or tick - m.seen > VIS or m.engaged > m.hp:
+		if m.kind != 0 or m.team == s.team or not m.alive or m.fooled or tick - m.seen > VIS or m.engaged > m.want:
 			continue
 		var dx := m.x - s.x
 		var dy := m.y - s.y
 		var d := dx * dx + dy * dy
 		if d <= r2:
 			# One interceptor each first, the doubles later.
-			var score := d + (r2 if m.engaged >= m.hp else 0)
+			var score := d + (r2 if m.engaged >= m.want else 0)
 			if score < bs:
 				bs = score
 				best = m
@@ -830,7 +832,7 @@ func _ciws(s: Ship) -> void:
 				best = m
 	if best:
 		events.append(["ciws", s, best])
-		if rnd(100) < s.ciws:
+		if rnd(10000) < s.ciws * (100 - best.evade):
 			_hit_missile(best, s.fleet)
 
 
@@ -871,13 +873,9 @@ func _shells() -> void:
 
 
 func _hit_missile(m: Missile, by: Fleet) -> void:
-	m.hp -= 1
-	if m.hp <= 0:
-		m.alive = false
-		by.stat.stopped += 1
-		events.append(["stopped", m])
-	else:
-		events.append(["grazed", m])
+	m.alive = false
+	by.stat.stopped += 1
+	events.append(["stopped", m])
 
 
 func _hurt_ship(t: Ship, dmg: int, by: Fleet, weapon: String) -> void:
@@ -1231,7 +1229,7 @@ func _dogfight(p: Jet) -> void:
 			best = o
 	if p.role == Role.DEFEND and not p.on_strike and shots > 0:
 		for m in missiles:
-			if m.kind != 0 or m.team == p.team or not m.alive or tick - m.seen > VIS or m.engaged >= m.hp:
+			if m.kind != 0 or m.team == p.team or not m.alive or tick - m.seen > VIS or m.engaged >= m.want:
 				continue
 			if absi(m.x - cx) > leash or absi(m.y - cy) > leash:
 				continue
@@ -1468,7 +1466,7 @@ func _retarget(m: Missile):
 	var best = null
 	var bd := 5 * U
 	for o in missiles:
-		if o.kind == 0 and o.team != m.team and o.alive and o.engaged <= o.hp and tick - o.seen <= VIS:
+		if o.kind == 0 and o.team != m.team and o.alive and o.engaged <= o.want and tick - o.seen <= VIS:
 			var d := IMath.dist(o.x - m.x, o.y - m.y)
 			if d < bd:
 				bd = d
@@ -1487,7 +1485,7 @@ func _intercept(m: Missile, t) -> void:
 	m.y = t.y
 	var w: Dictionary = _weapon[m.type]
 	if t is Missile:
-		if rnd(100) < (w.pk_msl * Data.SKIM_PK / 100 if t.skim else w.pk_msl):
+		if rnd(10000) < w.pk_msl * (100 - t.evade):
 			_hit_missile(t, _by(m))
 		else:
 			events.append(["missed", m, t])
@@ -1592,7 +1590,7 @@ func fingerprint() -> int:
 	for p in planes:
 		h = hash([h, p.id, p.x, p.y, p.st, p.asm_n])
 	for m in missiles:
-		h = hash([h, m.id, m.x, m.y, m.hp])
+		h = hash([h, m.id, m.x, m.y, m.dir])
 	for f in fleets:
 		h = hash([h, f.points])
 	return hash([h, _rng])
