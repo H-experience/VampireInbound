@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 6</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 7</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -55,22 +55,18 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 </section></div>
 <div id="groups"></div>
 <h3><label for="overall">After playing a whole battle: is it fun, is it too long, and what did you miss?</label></h3>
-<textarea id="overall" placeholder="Do you use FIRE NOW, or is the waiting fine now that you can see it? Are submarines the right next step?"></textarea>
+<textarea id="overall" placeholder="Submarines are next. What should they feel like? Which ones do you want to see?"></textarea>
 </main><script>
 {
-const ROUND=6;
-const CLIPS=[["How ships go down",[
-["sink","The end of a carrier","Explosions along the deck, parked jets slide into the sea, she breaks, crashes back, and both ends stand up. Big enough? Too long at 40 seconds?"],
-["endings","Six other endings","Nose up and break, break early, stand on end and slide under, roll over, blow up. Two of the same kind never follow each other, except explosions."]]],
-["Strikes",[
-["progress","See what a strike is waiting for","Taking off, forming up, firing, and a countdown to the hits. FIRE NOW (or R) ends the waiting: whoever is in reach fires, the rest follows."],
-["b52","B-52s stay away","They fire from further out, all at once, and turn around. Each now brings 8 Harpoons instead of 12 and costs a little more."]]],
-["What happened and who is who",[
-["log","Kill log","The latest kills, top right. L opens the whole list with filters. A click on a line looks at the place."],
-["names","Nameplates","Hold Alt. Press it twice to keep them, or tick the box in the menu. Enemies only show a name when you can see them."]]],
+const ROUND=7;
+const CLIPS=[["The sinking carrier",[
+["sink","Jets crash into each other","As the deck tilts they slide, pile up at the island, break, burn and blow up, and fall into the sea."]]],
+["Jets on deck can be lost",[
+["deckfire","Nimitz with a full deck","Three missiles hit her. Nobody aims at the jets, but what stands near the hit burns or is damaged. Armed jets blow up and can take their neighbours with them. The crew pushes the wrecks over the side."],
+["deckhit","Kuznetsov under fire","The same on the Russian side."]]],
 ["Crews",[
-["eject","Getting out","Ejection seats, also from a cockpit that was torn off. Too low or upside down ends badly. The crews of the E-2C and the Ka-31 have to use the door."]]],
-["All of it together",[["battle","A real battle, AI against AI","Are there too many names, lines and messages on the screen now?"]]]];
+["eject","Everybody gets out together","The back seat of the F-14B goes first, the pilot 0.4 seconds later. Tu-22M3: four people, B-52G: six. Too low still ends badly."]]],
+["All of it together",[["battle","A real battle, AI against AI","Does it matter enough that a full deck is dangerous now? Damaged jets have their own column under AIR PLAN."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

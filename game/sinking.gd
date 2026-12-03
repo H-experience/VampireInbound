@@ -704,9 +704,9 @@ func _bump(j: Dictionary, hard: float, booms: Array) -> void:
 			b.sound("snap", p, -9.0)
 	if j.part != "" or j.dead:
 		return
-	if randf() < clampf((hard - 1.5) * 0.09, 0.0, 0.55):
+	if randf() < clampf((hard - 0.9) * 0.13, 0.0, 0.6):
 		_tear(j)
-	if j.fuse == INF and randf() < clampf((hard - 2.0) * 0.06, 0.0, 0.35):
+	if j.fuse == INF and randf() < clampf((hard - 1.3) * 0.09, 0.0, 0.4):
 		j.hot = 12.0
 		j.fuse = randf_range(0.3, 2.5)
 

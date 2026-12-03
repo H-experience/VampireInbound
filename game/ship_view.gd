@@ -101,7 +101,7 @@ func update(delta: float, alpha: float) -> void:
 	shown = move_toward(shown, 1.0 if see else 0.0, delta * 3.0)
 	modulate.a = shown
 	visible = shown > 0.01
-	if s.slot < 0:
+	if s.slot < 0 and s.alive:
 		parked.clear()
 		for p in s.fleet.planes:
 			if p.alive and p.spot >= 0:
