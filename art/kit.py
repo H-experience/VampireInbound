@@ -29,11 +29,60 @@ TEAM = lambda: mat("team", (0.85, 0.0, 0.85), 0.5, dirt=0)      # Magenta: the g
 BLACK = lambda: mat("black", (0.018, 0.02, 0.024), 0.5, dirt=0)
 DARK = lambda: mat("dark", (0.06, 0.068, 0.078), 0.55)
 WHITE = lambda: mat("white", (0.8, 0.82, 0.8), 0.5, dirt=0.03)
+RED = lambda: mat("red", (0.75, 0.03, 0.025), 0.5, dirt=0)
+CREAM = lambda: mat("cream", (0.86, 0.87, 0.82), 0.42, dirt=0.05)
 YELLOW = lambda: mat("yellow", (0.85, 0.55, 0.06), 0.5, dirt=0.03)
 GLASS = lambda: mat("glass", (0.02, 0.06, 0.09), 0.08, 0.3, dirt=0)
 GOLDGLASS = lambda: mat("goldglass", (0.16, 0.12, 0.03), 0.06, 0.6, dirt=0)
 STEEL = lambda: mat("steel", (0.28, 0.29, 0.3), 0.35, 0.8)
 BURNT = lambda: mat("burnt", (0.13, 0.11, 0.10), 0.35, 0.8)
+
+def paint(name, rgb, patches=(), cell=0.2, rough=0.5, soot=None, lines=(1.9, 1.45), blobs=()):
+    """Aircraft paint: hard-edged camouflage patches [(colour, how much of the skin)], panel lines, stains, soot behind soot=(x from, x to)."""
+    if name in _mats: return _mats[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True; n = m.node_tree.nodes; l = m.node_tree.links; b = n["Principled BSDF"]; b.inputs["Roughness"].default_value = rough
+    pos = n.new("ShaderNodeTexCoord").outputs["Object"]
+    def math_(op, a, c=None, d=None):
+        x = n.new("ShaderNodeMath"); x.operation = op
+        for i, v in enumerate((a, c, d)):
+            if v is None: continue
+            if isinstance(v, (int, float)): x.inputs[i].default_value = v
+            else: l.new(v, x.inputs[i])
+        return x.outputs[0]
+    def mix(f, a, c, how="MIX"):
+        x = n.new("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = how
+        for i, v in ((0, f), (6, a), (7, c)):
+            if isinstance(v, tuple): x.inputs[i].default_value = (*v, 1)
+            elif isinstance(v, (int, float)): x.inputs[i].default_value = v
+            else: l.new(v, x.inputs[i])
+        return x.outputs[2]
+    def noise(scale, detail):
+        x = n.new("ShaderNodeTexNoise"); x.inputs["Scale"].default_value = scale; x.inputs["Detail"].default_value = detail; l.new(pos, x.inputs["Vector"]); return x
+    c = rgb
+    if patches:
+        sep0 = n.new("ShaderNodeSeparateXYZ"); l.new(pos, sep0.inputs[0]); flat = n.new("ShaderNodeCombineXYZ")
+        wob = noise(0.5, 1); w = math_("MULTIPLY", math_("SUBTRACT", wob.outputs["Fac"], 0.5), 2.4)
+        l.new(math_("ADD", sep0.outputs[0], w), flat.inputs[0]); l.new(math_("SUBTRACT", sep0.outputs[1], w), flat.inputs[1]); l.new(math_("MULTIPLY", sep0.outputs[2], 0.6), flat.inputs[2])
+        v = n.new("ShaderNodeTexVoronoi"); v.inputs["Scale"].default_value = cell; l.new(flat.outputs[0], v.inputs["Vector"]); sc = n.new("ShaderNodeSeparateColor"); l.new(v.outputs["Color"], sc.inputs[0]); at = 1.0
+        for col, share in patches:
+            at -= share; c = mix(math_("MULTIPLY", math_("GREATER_THAN", sc.outputs[0], at), math_("LESS_THAN", sc.outputs[0], at + share)), c, col)
+    if blobs:      # Patches placed by hand: (x, y, half length, half width, colour), with wavy edges.
+        s0 = n.new("ShaderNodeSeparateXYZ"); l.new(pos, s0.inputs[0]); w = math_("MULTIPLY", math_("SUBTRACT", noise(0.55, 1).outputs["Fac"], 0.5), 3.4)
+        for x, y, rx, ry, col in blobs:
+            dx = math_("DIVIDE", math_("ADD", math_("SUBTRACT", s0.outputs[0], x), w), rx); dy = math_("DIVIDE", math_("SUBTRACT", math_("SUBTRACT", s0.outputs[1], y), w), ry)
+            c = mix(math_("LESS_THAN", math_("ADD", math_("MULTIPLY", dx, dx), math_("MULTIPLY", dy, dy)), 1.0), c, col)
+    stain = n.new("ShaderNodeMapRange"); l.new(noise(0.3, 6).outputs["Fac"], stain.inputs["Value"])
+    for k, v in (("From Min", .3), ("From Max", .7), ("To Min", .82), ("To Max", 1.1)): stain.inputs[k].default_value = v
+    c = mix(1.0, c, stain.outputs[0], "MULTIPLY"); sep = n.new("ShaderNodeSeparateXYZ"); l.new(pos, sep.inputs[0])
+    if lines:
+        hit = None
+        for axis, gap in zip((0, 1), lines):
+            u = math_("FRACT", math_("DIVIDE", math_("ADD", sep.outputs[axis], 100 * gap + 0.4), gap)); h = math_("LESS_THAN", u, 0.085 / gap); hit = h if hit is None else math_("MAXIMUM", hit, h)
+        c = mix(math_("MULTIPLY", hit, 0.42), c, (0.03, 0.04, 0.05))
+    if soot:
+        f = n.new("ShaderNodeMapRange"); l.new(sep.outputs[0], f.inputs["Value"]); f.inputs["From Min"].default_value = soot[0]; f.inputs["From Max"].default_value = soot[1]
+        c = mix(math_("MULTIPLY", math_("MULTIPLY", f.outputs[0], noise(0.9, 4).outputs["Fac"]), 0.95), c, (0.06, 0.06, 0.06))
+    l.new(c, b.inputs["Base Color"]); _mats[name] = m; return m
 
 # ---------------------------------------------------------------- shapes
 class Model:
@@ -123,6 +172,17 @@ class Model:
     def line(self, a, b, w, z, m):
         a, b = Vector((*a, z)), Vector((*b, z)); d = (b - a).normalized(); s = Vector((-d.y, d.x, 0)) * w / 2; u = Vector((0, 0, 0.08)); r = [a + s, b + s, b - s, a - s]
         self.rings([[tuple(p) for p in r], [tuple(p + u) for p in r]], m)
+    def star(self, c, r, m, z, n=5, inner=0.4, turn=0.0):
+        pts = [(c[0] + math.cos(turn + i * math.pi / n) * r * (1 if i % 2 == 0 else inner), c[1] + math.sin(turn + i * math.pi / n) * r * (1 if i % 2 == 0 else inner)) for i in range(2 * n)]; bm = bmesh.new()
+        mid = bm.verts.new((*c, z)); vs = [bm.verts.new((*p, z)) for p in pts]
+        for i in range(2 * n): bm.faces.new((mid, vs[i], vs[(i + 1) % (2 * n)]))
+        self._add(bm, m)
+    def redstar(self, x, y, r, z):
+        for s in (1, -1): self.star((x, y * s), r * 1.3, WHITE(), z); self.star((x, y * s), r, RED(), z + .03)
+    def usstar(self, x, y, r, z):
+        """Star in a disc with bars, in low contrast as on modern Navy jets; only on the left wing."""
+        g = mat("insignia", (.12, .15, .19), dirt=0); k = [(x + r * math.cos(i * math.tau / 20), y + r * math.sin(i * math.tau / 20)) for i in range(20)]
+        self.box((x, y, z), (r * .55, r * 3.9, .02), g); self.plate(k, z, z + .04, g); self.star((x, y), r * .95, WHITE(), z + .07)
     def mast(self, c, h, r, m, arms=((0.6, 3.0),)):
         x, y, z = c; self.tube((x, y, z), (x, y, z + h), r, m, r * 0.45, 8)
         for t, w in arms: self.box((x, y, z + h * t), (r * 1.1, w, r * 0.9), m)

@@ -10,7 +10,8 @@ const PARK := {
 		[74, -18, -2.5], [60, -22, -2.5], [46, -25, -2.5], [60, 12, 2.6], [-44, 13, 2.7], [-58, 13, 2.7]],
 }
 const DECK := {"nimitz": 20.0, "kuznetsov": 18.0}
-const CATS := {"nimitz": [[72, 10, 162, 8], [72, -10, 162, -9], [-18, -18, 60, -30]], "kuznetsov": [[-20, 1, 152, 0]]}
+const CATS := {"nimitz": [[72, 10, 162, 8], [72, -10, 162, -9], [-18, -18, 60, -30]], "kuznetsov": [[-20, 1, 152, 0], [28, 13, 152, 3], [28, -11, 152, -3]]}
+const HOLD := {"nimitz": 0.5, "kuznetsov": 0.22}
 const WIRE := {"nimitz": [[-160, -2], [-60, -13], -0.13], "kuznetsov": [[-146, -3], [-50, -14], -0.13]}
 
 var s: Sim.Ship
@@ -120,16 +121,18 @@ func _draw_deck() -> void:
 					n += 1
 	for p: Sim.Jet in moving:
 		var size: float = b.JET[p.type] * 0.75
-		var t: float = clampf(1.0 - (p.timer - b.sim.tick - b.alpha) / 30.0, 0.0, 1.0)
+		var t: float = clampf(1.0 - (p.timer - b.sim.tick - b.alpha) / float(Sim.CAT if p.st == Sim.P.CAT else Sim.TRAP), 0.0, 1.0)
 		if p.st == Sim.P.CAT:
 			# Held on the catapult with the burners lit, then away.
 			var cats: Array = CATS[s.type]
 			var c: Array = cats[p.id % cats.size()]
-			var go := pow(maxf(0.0, t - 0.45) / 0.55, 2.0)
+			var hold: float = HOLD[s.type]
+			var go := pow(maxf(0.0, t - hold) / (1.0 - hold), 1.8)
 			var up := h + 2.0 + (pow(maxf(0.0, go - 0.7) / 0.3, 1.6) * 10.0 if s.type == "kuznetsov" else 0.0)
 			var q := spot(lerpf(c[0], c[2], go), lerpf(c[1], c[3], go), up)
 			var dir := heading + Vector2(c[2] - c[0], c[3] - c[1]).angle()
-			if t > 0.25 and not Data.PLANES[p.type].get("aew", false):
+			b.deck_spots[p.id] = [position + deck.position + q, dir, size]    # The flying jet carries on from here.
+			if t > 0.12 and not Data.PLANES[p.type].get("aew", false):
 				var back := -Vector2.from_angle(dir) * Vector2(1, Art.TILT)
 				deck.draw_line(q + back * size * 0.45, q + back * size * (0.75 + 0.5 * go + randf() * 0.12), Color(1, 0.62, 0.25, 0.9), 4.0)
 				deck.draw_line(q + back * size * 0.45, q + back * size * 0.65, Color(1, 0.95, 0.8), 2.5)
@@ -138,8 +141,16 @@ func _draw_deck() -> void:
 			Art.draw(deck, p.type, q, dir, size)
 		else:
 			var w: Array = WIRE[s.type]
-			var e := 1.0 - pow(1.0 - t, 3.0)
-			Art.draw(deck, p.type, spot(lerpf(w[0][0], w[1][0], e), lerpf(w[0][1], w[1][1], e), h + 2 + 12 * pow(maxf(0.0, 1.0 - t * 5.0), 2.0)), heading + w[2], size)
+			var e := 1.0 - pow(1.0 - t, 2.0)
+			var q := spot(lerpf(w[0][0], w[1][0], e), lerpf(w[0][1], w[1][1], e), h + 2 + 12 * pow(maxf(0.0, 1.0 - t * 3.0), 2.0))
+			var dir: float = heading + w[2]
+			var from: Array = b.deck_spots.get(p.id, [])
+			if from:    # Down the last bit of the approach.
+				var k := smoothstep(0.0, 0.5, t)
+				q = (from[0] - position).lerp(q, k)
+				dir = lerp_angle(from[1], dir, k)
+				size = lerpf(from[2], size, k)
+			Art.draw(deck, p.type, q, dir, size)
 
 
 func sink() -> void:

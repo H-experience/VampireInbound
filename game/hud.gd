@@ -24,6 +24,7 @@ var _press := {}              ## Buttons that were just pressed, for a short fla
 var _plans := {}
 var _plan_at := -99.0
 var _air_set: Array = []
+var _sliders := Sliders.new()
 
 
 func _ready() -> void:
@@ -38,6 +39,8 @@ func _ready() -> void:
 	steel.offset_top = -Battle.BOTTOM
 	steel.resized.connect(func() -> void: steel.material.set_shader_parameter("size", steel.size))
 	add_child(steel)
+	_sliders.visible = false
+	add_child(_sliders)
 
 
 func ping(p: Vector2, c: Color) -> void:
@@ -62,6 +65,7 @@ func _process(delta: float) -> void:
 		if b.target and b.me.alive:
 			for pct: int in [25, 50, 100]:
 				_plans[pct] = b.sim.plan_strike(b.me, b.target, pct)
+	_sliders.visible = menu and over < 0.0
 	queue_redraw()
 
 
@@ -505,15 +509,16 @@ func _box(r: Rect2, label: String, f: Callable) -> void:
 
 func _menu(w: float, h: float) -> void:
 	draw_rect(Rect2(0, 0, w, h), Color(0, 0.02, 0.04, 0.65))
-	var r := Rect2(w / 2 - 200, h / 2 - 190, 400, 300)
+	var r := Rect2(w / 2 - 250, h / 2 - 270, 500, 440)
 	plate(r)
-	txt(r.position + Vector2(0, 50), "PAUSED", 30, GREEN, BOLD, 1, 400)
+	txt(r.position + Vector2(0, 50), "PAUSED", 30, GREEN, BOLD, 1, 500)
+	_sliders.position = r.position + Vector2(40, 308)
 	_hot.clear()
-	_box(Rect2(r.position + Vector2(50, 80), Vector2(300, 56)), "Continue", func() -> void:
+	_box(Rect2(r.position + Vector2(100, 80), Vector2(300, 56)), "Continue", func() -> void:
 		menu = false
 		b.paused = false)
-	_box(Rect2(r.position + Vector2(50, 146), Vector2(300, 56)), "New battle", b.again)
-	_box(Rect2(r.position + Vector2(50, 212), Vector2(300, 56)), "Main menu", b.leave)
+	_box(Rect2(r.position + Vector2(100, 146), Vector2(300, 56)), "New battle", b.again)
+	_box(Rect2(r.position + Vector2(100, 212), Vector2(300, 56)), "Main menu", b.leave)
 
 
 func _end(w: float, h: float) -> void:

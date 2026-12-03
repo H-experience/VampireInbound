@@ -15,8 +15,8 @@ const FACTS := {
 	"e2c": "The flying radar station. From high up it sees ships and low missiles long before any ship does. Lose it and you are half blind.",
 	"su33": "The naval Su-27: huge, agile and able to carry twelve air-to-air missiles. It has to take off from a ski jump.",
 	"ka31": "A helicopter with a six-metre radar that unfolds under its belly. Slower and lower than a Hawkeye, but it fits on a carrier without catapults.",
-	"tu22m3": "A supersonic bomber flying from land. A regiment of these, each with Kh-22s, was the attack the US Navy trained for every week of the Cold War.",
-	"b52g": "Eight engines, 56 metres of wing, in service since the fifties. In the eighties two squadrons trained to sink ships, with twelve Harpoons under the wings of each bomber.",
+	"tu22m3": "A supersonic bomber flying from land. A regiment of these, each with Kh-22s, was the attack the US Navy trained for every week of the Cold War. Too big to dodge, so it throws out clouds of chaff.",
+	"b52g": "Eight engines, 56 metres of wing, in service since the fifties. In the eighties two squadrons trained to sink ships, with twelve Harpoons under the wings of each bomber. Cannot dodge anything, but now and then one limps home burning.",
 	"bazalt": "The older brother of the Granit: almost five tonnes, two and a half times the speed of sound. One missile of a salvo flies high and tells the others where to go.",
 	"granit": "Seven tonnes, two and a half times the speed of sound and a warhead of 750 kilos. A salvo flies together and shares out its targets.",
 	"moskit": "Three times the speed of sound, a few metres above the waves. Once it is over the horizon a ship has less than half a minute left.",
@@ -27,10 +27,10 @@ const FACTS := {
 	"s300f": "The naval version of the S-300, fired upwards from revolving drums. Very fast and deadly to aircraft.",
 	"uragan": "Medium range, one missile on a swinging arm at a time. The daily bread of Russian destroyers.",
 	"kinzhal": "Short range and quick to react. Jumps out of its cell, tips over and goes for whatever got through.",
-	"phoenix": "Half a tonne, and the longest reach of any air-to-air missile of its time. Climbs high and comes down from above. Made to stop bombers before they can fire.",
-	"amraam": "Has its own radar: fire it, turn away and it finds the target by itself. Leaves almost no smoke, so few see it coming.",
+	"phoenix": "Half a tonne, and the longest reach of any air-to-air missile of its time. Climbs high and comes down from above, except when the target is already close. Made to stop bombers before they can fire.",
+	"amraam": "Has its own radar: fire it, turn away and it finds the target by itself. Leaves almost no smoke, so few see it coming. The hardest radar missile to notch.",
 	"aim7": "Follows the echo of the jet's radar. The jet has to keep its nose on the target until it hits. Shoot down the jet and the missile is lost.",
-	"sidewinder": "Follows the heat of the engines. Short range, but very hard to shake off. Only flares help.",
+	"sidewinder": "Follows the heat of the engines. Short range, but very hard to shake off. Only flares and a hard turn help.",
 	"r27": "Long range and a big warhead, but the Su-33 has to keep its radar on the target until it hits.",
 	"r27t": "The same missile with a heat seeker. Needs no radar at all, so nothing warns the target. Flares fool it.",
 	"r73": "Steers with its own exhaust and can be fired far off the nose, where the pilot looks. The best dogfight missile of the nineties.",
@@ -174,7 +174,7 @@ func _detail(r: Rect2, team: int, m: Vector2) -> void:
 			_bar(p + Vector2(0, 60), "Damage", d.dmg / 180.0, str(d.dmg), red)
 			_bar(p + Vector2(0, 90), "Hits to stop it", d.hp / 3.0, str(d.hp), Hud.GOLD)
 		else:
-			_bar(p + Vector2(0, 60), "Hits aircraft", d.pk_air / 100.0, "%d%%" % d.pk_air, red)
+			_bar(p + Vector2(0, 60), "Catches a fighter", 1.0 - d.shake / 100.0, "%d%%, then it is dead" % (100 - d.shake), red)
 			_bar(p + Vector2(0, 90), "Hits missiles", d.pk_msl / 100.0, "%d%%" % d.pk_msl, Hud.GOLD)
 		_t(p + Vector2(0, 144), "Carried by", 17, Hud.DIM)
 		var x := p.x + 190
@@ -186,6 +186,8 @@ func _detail(r: Rect2, team: int, m: Vector2) -> void:
 		if Data.SHIPS.has(pick):
 			_bar(p, "Hull", d.hp / 8500.0, str(d.hp), Color(0.5, 0.95, 0.65))
 			_bar(p + Vector2(0, 30), "Guns against missiles", d.ciws / 10.0, "%d%% a burst" % d.ciws, Hud.GOLD)
+			if d.has("gun"):
+				_bar(p + Vector2(0, 60), "Guns against ships", d.gun[1] * d.gun[2] / d.gun[3] / 40.0, "range %.1f" % d.gun[0], red)
 			if d.has("deck"):
 				_bar(p + Vector2(0, 60), "Aircraft", d.deck / 42.0, str(d.deck), blue)
 		else:

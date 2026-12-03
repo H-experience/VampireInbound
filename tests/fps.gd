@@ -42,7 +42,7 @@ func _ready() -> void:
 
 func _cost(b: Battle) -> void:
 	var o := ""
-	for f: Array in [["step", b.sim.step], ["trails", b._trails], ["jets", b._jets], ["water", b._water], ["target", b.best_target], ["advance", func() -> void: for p: Puffs in [b.foam, b.smoke, b.light]: p.advance(b.now)], ["plans", func() -> void: for q: int in [25, 50, 100]: if b.target: b.sim.plan_strike(b.me, b.target, q)]]:
+	for f: Array in [["step", b.sim.step], ["trails", b._trails], ["jets", b._jets.bind(0.016)], ["water", b._water], ["target", b.best_target], ["advance", func() -> void: for p: Puffs in [b.foam, b.smoke, b.light]: p.advance(b.now)], ["plans", func() -> void: for q: int in [25, 50, 100]: if b.target: b.sim.plan_strike(b.me, b.target, q)]]:
 		var t := Time.get_ticks_usec()
 		for i in 10: f[1].call()
 		o += "%s %.1f  " % [f[0], (Time.get_ticks_usec() - t) / 10000.0]
