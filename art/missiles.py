@@ -29,6 +29,18 @@ def moskit():
         for z in (1, -1): m.tube((1.4, q * s * .85, q * z * .85), (-3.4, q * s * .85, q * z * .85), .24, G()); m.ball((1.5, q * s * .85, q * z * .85), (.35, .22, .22), R())
     fins(m, -.2, -2.2, .5, 1.5, G()); fins(m, -3.6, -4.6, .4, 1.2, G()); return m.join()
 
+def torpedo(l, r, body, nose, bands=(), twin=True):
+    """Blunt nose, thin tail with four fins, and two bronze screws turning against each other (or a shrouded one)."""
+    def b():
+        m = Model("m"); h = l / 2; z = mat("bronze", (.62, .38, .12), .32, .5, dirt=0)
+        m.body([(h, r * .3, r * .3, 0), (h - r * .25, r * .72, r * .72, 0), (h - r * .9, r, r, 0), (h - r * 2.4, r, r, 0)], nose(), 16); m.tube((h - r * 2.4, 0, 0), (-h + r * 4.6, 0, 0), r, body()); m.tube((-h + r * 4.6, 0, 0), (-h + r * .6, 0, 0), r, body(), r * .4)
+        for x, w, c in bands: m.tube((x, 0, 0), (x - w, 0, 0), r * 1.06, c())
+        fins(m, -h + r * 3.4, -h + r * 1.6, r * .6, r * 1.9, BLACK(), t=r * .16)
+        if twin: m.tube((-h + r * 1.2, 0, 0), (-h + r * .95, 0, 0), r * .95, z); m.tube((-h + r * .5, 0, 0), (-h + r * .25, 0, 0), r * .85, z)
+        else: m.tube((-h + r * 1.2, 0, 0), (-h, 0, 0), r * 1.0, z, r * .8)
+        return m.join()
+    return b
+
 # id: (model, length, pixels)
 ALL = {
  "granit": (granit, 10, 50), "kh22": (kh22, 11.6, 52), "moskit": (moskit, 9.4, 42), "bazalt": (bazalt, 11.7, 50),
@@ -41,5 +53,8 @@ ALL = {
  "sidewinder": (simple(2.9, .1, G, BLACK, .16, [(1.15, .75, .42, G), (-.85, -1.4, .48, G)], (.5, .1, BR)), 2.9, 22),        # Small, canards right behind the nose.
  "r27": (simple(4.1, .16, W, W, .7, [(1.35, 1.1, .34, G), (.35, -.4, .78, BLACK), (-1.5, -1.95, .62, W)]), 4.1, 30),      # Black butterfly fins.
  "r27t": (simple(4.0, .16, W, BLACK, .35, [(1.35, 1.1, .34, G), (.35, -.4, .78, BLACK), (-1.5, -1.95, .62, W)], (.9, .14, R)), 4.0, 30),
+ "mk48": (torpedo(5.8, .33, lambda: mat("tgreen", (.08, .19, .12), .45, dirt=0), BLACK, [(1.5, .22, Y)], False), 5.8, 36),
+ "type65": (torpedo(7.2, .33, lambda: mat("tsteel", (.52, .56, .58), .35, .3, dirt=0), lambda: mat("tnose", (.55, .12, .07), .45, dirt=0), [(1.9, .2, BLACK), (-1.4, .2, BLACK)]), 7.2, 42),      # The 53-65K.
+ "mk46": (torpedo(2.6, .21, W, BLACK, [(.45, .14, GR)]), 2.6, 20),
  "r73": (simple(2.9, .13, W, BLACK, .25, [(1.15, .9, .3, G), (.85, .5, .44, BLACK), (-.8, -1.35, .52, G)], (-.4, .14, GR)), 2.9, 23),
 }
