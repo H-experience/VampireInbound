@@ -264,7 +264,7 @@ func event(e: Array) -> void:
 				var from := v.position + v.along(0.25) if v else b.pos(s.x, s.y)
 				b.light.add(from, 190, 0.35, Puffs.GLOW, Color(1, 0.85, 0.6, 0.9))
 				for i in 5:
-					b.smoke.add(from + Vector2(randf_range(-16, 16), randf_range(-12, 12)), randf_range(60, 110), randf_range(1.4, 2.6), Puffs.SMOKE, Color(0.9, 0.9, 0.9, 0.7))
+					b.pyro.puff(from, randf_range(60, 100), randf_range(1.4, 2.6), Color(0.92, 0.92, 0.9, 0.6), Vector2.from_angle(randf() * TAU) * randf_range(30, 130), 0.2, 1.4, 1.2)
 				b._sparks.append(["asroc", from, b.pos(e[3], e[4]), 0.0, e[5] / float(Sim.TPS), "mk46"])
 				b._tags.append([from - Vector2(0, 60), Data.WEAPONS[e[2]].name.to_upper(), Color(1.0, 0.9, 0.6), 0.0])
 				b.sound("asm", from, -5.0)

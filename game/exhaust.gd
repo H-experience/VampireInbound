@@ -17,7 +17,8 @@ var trails: Blasts.Pool                   ## In the air.
 var wakes: Blasts.Pool                    ## On the water.
 var motors: Flames                        ## Filled anew with every tick.
 var when := 0.0                           ## In seconds of the battle: the start of this tick, where the pictures are now.
-var span := 1                             ## Ticks for one piece of a trail. More when there are many.
+var span := 1                             ## Ticks for one piece of a trail. More when there are many,
+var many := 0.0                           ## which are also thinner then, so that a salvo does not become a blanket. 0 to 1.
 var _last := {}                           ## key: [place, time] for streaks of everything else.
 
 
@@ -43,6 +44,7 @@ func step() -> void:
 	wakes.advance(b.now)
 	trails.material.set_shader_parameter("clock", b.now)
 	wakes.material.set_shader_parameter("clock", b.now)
+	trails.material.set_shader_parameter("many", many)
 	motors.material.set_shader_parameter("clock", b.now)
 	motors.material.set_shader_parameter("part", b.alpha)
 	motors.material.set_shader_parameter("far", maxf(1.0, 0.5 / b.cam.zoom.x))
@@ -53,7 +55,8 @@ func tick() -> void:
 	when += 1.0 / Sim.TPS
 	if absf(when - b.now) > 0.12: when = b.now
 	var n := b.sim.missiles.size()
-	span = 1 if n < 160 else (2 if n < 450 else 4)
+	span = 1 if n < 110 else (2 if n < 300 else (3 if n < 600 else 5))
+	many = lerpf(many, smoothstep(12.0, 110.0, n), 0.05)
 	motors.clear()
 
 
@@ -95,10 +98,11 @@ func missile(l: Battle.Shot, was: Vector2, at: Vector2) -> void:
 	elif m.kind == 1 and t < 8 and l.from < 0.0: power = 1.4
 	var low := m.kind == 0 and l.h < 30.0 and not boost
 	var fast: bool = m.kind == 0 and m.type in FAST
-	if b.on_screen.has_point(at):
+	var near := b.in_sight(at)
+	if near:
 		# Not a matrix here, see shaders/exhaust.gdshader.
 		motors.put(motor[1] * (1.25 if boost else 1.0), Vector2(l.way, l.long), was, at, Color(look[5], power), 1.9 if fast and low else (1.5 if m.kind == 1 and l.from < 0.0 and t < 24 else 0.0), m.id * 0.37 - floorf(m.id * 0.37))
-	if (m.id + b.sim.tick) % span and l.smoke != Vector2.INF: return
+	if (m.id + b.sim.tick) % (span if near else maxi(6, span * 2)) and l.smoke != Vector2.INF: return      # Out of sight a few long pieces will do, for when somebody looks there.
 	var tail := was - Vector2.from_angle(l.way) * l.long * 0.36
 	var old := l.smoke
 	var t0 := l.puffed
@@ -114,11 +118,25 @@ func missile(l: Battle.Shot, was: Vector2, at: Vector2) -> void:
 		secs += 1.6
 		c = Color(0.95, 0.94, 0.92, 1.2)
 	elif not burns: c.a *= 0.14
-	elif m.kind == 1 or m.type == "kh22": c.a = minf(1.0, c.a * 1.35)
-	else: c.a *= 0.62
+	elif m.kind == 1:
+		c.a = minf(1.0, c.a * 1.35)
+		secs = secs * 1.35 + 0.5
+	else:
+		c.a = minf(1.0, c.a * 1.3)
+		secs *= 1.5
 	if c.a > 0.04: add(trails, SMOKE, old, tail, t0, when, wide, secs, c, seed_)
-	if low and l.h < 20.0:
+	if low and l.h < 20.0 and near:
+		var sea := Vector2(0, l.was + 3.0)
 		if l.wet < 0.0: l.wet = l.was
-		add(wakes, WAKE, old + Vector2(0, l.wet + 3.0), tail + Vector2(0, l.was + 3.0), t0, when, 46.0 if fast else 26.0, 1.9 if fast else 1.3, Color(0.88, 0.96, 1.0, (0.8 if fast else 0.5) * (1.0 - l.h / 20.0)), seed_)
+		add(wakes, WAKE, old + Vector2(0, l.wet + 3.0), tail + sea, t0, when, 46.0 if fast else 26.0, 1.9 if fast else 1.3, Color(0.88, 0.96, 1.0, (0.8 if fast else 0.5) * (1.0 - l.h / 20.0)), seed_)
 		l.wet = l.was
+		if b.pyro.z > 0.4 and span < 3: _spray(tail + sea, at - was, 1.0 if fast else 0.6)
 	else: l.wet = -1.0
+
+
+## What it tears out of the sea.
+func _spray(p: Vector2, v: Vector2, much: float) -> void:
+	var side := v.normalized().orthogonal() * (1.0 if randf() < 0.5 else -1.0)
+	if randf() < much: b.pyro.puff(p + side * 5.0, randf_range(15, 30) * much, randf_range(0.5, 0.9), Color(0.90, 0.97, 1.0, 0.5), v * 2.5 + side * randf_range(8, 34) - Vector2(0, randf_range(12, 42)), 0.25, 0.0, 0.3)
+	if b.pyro.z > 0.7:
+		for k in 2: b.pyro.water(p + side * randf() * 6.0, v * 5.0 + side * randf_range(5, 50) - Vector2(0, randf_range(20, 80)) * much)

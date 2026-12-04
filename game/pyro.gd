@@ -114,7 +114,7 @@ func step(delta: float) -> void:
 
 
 func seen(p: Vector2, room := 0.0) -> bool:
-	return b.on_screen.grow(room).has_point(p)
+	return b.on_screen.grow(room).has_point(p) or (b.peek.visible and b.peek.rect.grow(room).has_point(p))
 
 
 # ---------------------------------------------------------------- what everything is made of
@@ -126,6 +126,11 @@ func puff(p: Vector2, size: float, secs: float, c: Color, v := Vector2.ZERO, fro
 
 func ember(p: Vector2, v: Vector2, secs: float, size := 2.2) -> void:
 	smoke.add(0.0, secs, Transform2D(v, Vector2(size, 0.0), p), Color(1.0, 0.45, 0.12, 1.0), secs, 2.0, randf() * 0.998)
+
+
+## A drop of water that catches the light.
+func water(p: Vector2, v: Vector2) -> void:
+	smoke.add(0.0, 0.6, Transform2D(v, Vector2(randf_range(1.3, 2.2), 0.0), p), Color(0.62, 0.72, 0.78, 0.55 - 0.3 * night), 0.6, 2.0, randf() * 0.998)
 
 
 ## A round that glows on its way. long: in pixels.
@@ -146,13 +151,16 @@ func burn(p: Vector2, f: float, delta: float, id: int, wide := 1.0, soot := SOOT
 	if f < 0.10:
 		blaze.glow(p, (9.0 + 120.0 * f) * wide, Color(1.0, 0.33, 0.08, 0.25 + 0.45 * night), 0.5, s)
 	else:
-		blaze.fire(Flames.SMALL, p + Vector2(sin(id * 3.1) * 5.0, 2.0) * wide, (34.0 + 46.0 * f) * wide, 0.75 + 0.4 * f, s, smoothstep(0.05, 0.16, f), 19.0 + 4.0 * s)
-		if f > 0.28 and z > 0.22:
-			blaze.fire(Flames.FIRE, p + Vector2(0, 1), (42.0 + 78.0 * f) * wide, 0.75 + 0.3 * f, fposmod(s + 0.43, 1.0), smoothstep(0.26, 0.45, f), 20.0 + 3.0 * s)
+		# Where a lot burns every fire is smaller, and they rise and fall one by one: a ragged front and not a torch.
+		var big := wide * (0.5 + 0.5 * much)
+		var up := 1.0 if much > 0.95 else 0.62 + 0.5 * sin(id * 4.7 + b.now * (0.5 + 0.4 * s)) * sin(id * 2.3 - b.now * 0.31)
+		blaze.fire(Flames.SMALL, p + Vector2(sin(id * 3.1) * 5.0, 2.0) * wide, (34.0 + 46.0 * f) * big * (0.75 + 0.3 * up), 0.75 + 0.4 * f, s, smoothstep(0.05, 0.16, f), 19.0 + 4.0 * s)
+		if f > 0.28 and z > 0.22 and up > 0.42:
+			blaze.fire(Flames.FIRE, p + Vector2(0, 1), (42.0 + 78.0 * f) * big * up, 0.75 + 0.3 * f, fposmod(s + 0.43, 1.0), smoothstep(0.26, 0.45, f) * smoothstep(0.42, 0.55, up), 20.0 + 3.0 * s)
 	if delta <= 0.0: return
 	if randf() < delta * (2.2 + 1.4 * f) * much:
-		var g := (95.0 + 120.0 * f) * wide * randf_range(0.8, 1.25)
-		puff(p + Vector2(randf_range(2, 14), randf_range(-26, -10)) * wide * (0.4 + f), g, randf_range(8.0, 10.5) + 4.0 * f, Color(soot, 0.6 + 0.35 * f), Vector2(randf_range(0, 14), -randf_range(16, 34) * (0.6 + f)), 0.2, 0.5 + 0.9 * f)
+		var g := (95.0 + 120.0 * f) * wide * randf_range(0.65, 1.45)
+		puff(p + Vector2(randf_range(2, 14), randf_range(-26, -10)) * wide * (0.4 + f), g, randf_range(6.0, 13.0) + 4.0 * f * randf(), Color(soot, 0.75 + 0.25 * f), Vector2(randf_range(-6, 16), -randf_range(12, 40) * (0.6 + f)), 0.2, 0.5 + 0.9 * f)
 	if z > 0.45 and randf() < delta * 5.0 * f * much:
 		ember(p + Vector2(randf_range(-8, 12), randf_range(-24, 0)) * wide, Vector2(randf_range(-14, 26), -randf_range(25, 80)), randf_range(0.7, 2.0), randf_range(1.5, 2.6))
 
@@ -194,7 +202,7 @@ func _ship(v: ShipView, delta: float) -> void:
 		var p := v.position + v.section(i, side)
 		var fought: bool = fights and i in h.busy
 		burn(p, f, delta, id, wide, FOUGHT if fought else SOOT, much)
-		if f > 0.4 and big: burn(v.position + v.section(i, -side - 0.02), f * 0.7, 0.0, id + 977, wide)
+		if f > 0.4 and big: burn(v.position + v.section(i, -side - 0.02), f * 0.7, 0.0, id + 977, wide, SOOT, much)
 		if i % 2 == 0 or f > 1.4 * had[i - 1]:
 			shine(p - Vector2(0, 8), (95.0 + 130.0 * f) * wide, minf(1.0, 0.35 + f), id * 0.31, 16.0)
 		if fought: _hose(v, i, p, f, delta)
@@ -283,16 +291,16 @@ func launch(m: Sim.Missile, from: Sim.Ship) -> void:
 	if up:
 		# The flame comes up beside the missile, and what the deck throws back rolls over both sides.
 		_lit.append([v, off + Vector2(randf_range(-5, 5), -2), Vector2(0.06, -1.0), b.now, 0.42, 74.0 * big, 17.0 * big, c])
-		for k in int(7 * big * much) + 2:
+		for k in int(5 * big * much) + 2:
 			var a := randf() * TAU
-			puff(p + Vector2(randf_range(-5, 5), randf_range(-4, 3)), randf_range(54, 96) * big, randf_range(2.2, 4.0), Color(0.93, 0.925, 0.91, 0.72), Vector2(cos(a), sin(a) * 0.7) * randf_range(40, 170) * sqrt(big), 0.18, 1.3, 0.8, randf() * 0.12)
-		for k in 2: puff(p - Vector2(0, 14 + 18 * k), 60.0 * big, randf_range(2.0, 3.2), Color(0.95, 0.94, 0.92, 0.8), Vector2(0, -50), 0.2, 1.4, 0.8, 0.05 * k)
+			puff(p + Vector2(randf_range(-5, 5), randf_range(-4, 3)), randf_range(44, 84) * big, randf_range(1.1, 2.2), Color(0.93, 0.925, 0.91, 0.5), Vector2(cos(a), sin(a) * 0.7) * randf_range(40, 170) * sqrt(big) + WIND * 0.9, 0.18, 1.3, 1.4, randf() * 0.12)
+		for k in 2: puff(p - Vector2(0, 14 + 18 * k), 52.0 * big, randf_range(1.2, 2.0), Color(0.95, 0.94, 0.92, 0.65), Vector2(0, -50) + WIND * 0.6, 0.2, 1.4, 1.4, 0.05 * k)
 	else:
 		# Out of a tube: the blast goes the other way, along the deck and over the side.
 		var back := -(gone + fwd * 0.4).normalized() * Vector2(1, Art.TILT)
 		_lit.append([v, off, back, b.now, 0.5 if m.kind == 0 else 0.22, 88.0 * big, 20.0 * big, c])
 		for k in int(9 * big * much) + 2:
-			puff(p + back * randf_range(0, 16) * big, randf_range(56, 100) * big, randf_range(2.6, 4.8), Color(0.91, 0.90, 0.88, 0.75), (back.rotated(randf_range(-0.75, 0.75)) * randf_range(60, 240) + Vector2(0, -randf() * 22)) * sqrt(big), 0.16, 1.4, 0.8, randf() * 0.2)
+			puff(p + back * randf_range(0, 16) * big, randf_range(56, 100) * big, randf_range(1.8, 3.6) * (1.0 if m.kind == 0 else 0.65), Color(0.91, 0.90, 0.88, 0.7 if m.kind == 0 else 0.5), (back.rotated(randf_range(-0.75, 0.75)) * randf_range(60, 240) + Vector2(0, -randf() * 22)) * sqrt(big) + WIND * 0.4, 0.16, 1.4, 1.3, randf() * 0.2)
 	for k in int(5 * big * much): ember(p, Vector2.from_angle(randf() * TAU) * randf_range(40, 160) * Vector2(1, 0.7) - Vector2(0, 30), randf_range(0.3, 0.8), 2.4)
 
 
@@ -549,6 +557,16 @@ func comet(p: Vector2, v: Vector2, size: float, fire: float, id: int) -> void:
 
 
 # ---------------------------------------------------------------- flares and chaff
+
+## Something small with a rocket motor. f: a spark of the battle, gets a number of its own for its trail.
+func rocket(f: Array, q: Vector2, d: Vector2, width: float, secs: float, c: Color, flame: float) -> void:
+	while f.size() < 6: f.append(0)
+	if f.size() == 6: f.append(1000000 + randi() % 1000000000)
+	exhaust.streak(f[6], q, width, secs, c)
+	if flame <= 0.0 or not seen(q): return
+	burner(q - d.normalized() * 3.0, d.normalized(), flame, 1.0, f[6] % 97)
+	air.glow(q, flame * 0.9, Color(1.0, 0.72, 0.4, 0.3 + 0.35 * night), 0.3, f[6] % 89)
+
 
 func flare(p: Vector2, size: float, t: float, seed_: float) -> void:
 	var a := 1.0 - smoothstep(0.75, 1.0, t)

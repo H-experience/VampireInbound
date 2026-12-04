@@ -642,6 +642,9 @@ func _effects(delta: float) -> void:
 				b._sparks.append(["scrap", on_map(w), Vector2.from_angle(randf() * TAU) * randf_range(40, 150) - Vector2(0, 60), 0.0, randf_range(0.5, 1.1), 1.0])
 			_white = maxf(_white, 0.12)
 	# Fire and smoke, wherever that part of her is now.
+	var burning := 0.0
+	for i in h.n: burning += minf(h.fire[i] / 1000.0, 0.6) * 2.0
+	var crowd := minf(1.0, 3.5 / maxf(0.1, burning))
 	for i in h.n:
 		var hot: float = minf(h.fire[i] / 1000.0, 0.6)
 		var x := (0.46 - 0.92 * (i + 0.5) / h.n) * long
@@ -658,7 +661,7 @@ func _effects(delta: float) -> void:
 				if w.y > -14.0: b.pyro.slick(on_map(Vector3(w.x, 0, w.z)) + Vector2(cos(i * 5.0 + k) * 16.0, sin(i * 3.0) * 12.0), hot * (1.0 + w.y / 14.0) * 0.8, delta * 0.6, v.s.id * 31 + i + k * 400, minf(f, 1.2))
 				if w.y > -1.0 and randf() < delta * 5.0: b.pyro.puff(on_map(w), randf_range(40, 80) * f, 3.0, Color(Pyro.STEAM, 0.7), Vector2(randf_range(-12, 18), -34), 0.2, 0.4)
 				continue
-			b.pyro.burn(on_map(w), minf(1.0, hot * 1.25), delta * 0.6, v.s.id * 31 + i + k * 400, minf(f, 1.25))
+			b.pyro.burn(on_map(w), minf(1.0, hot * 1.25), delta * 0.75, v.s.id * 31 + i + k * 400, minf(f, 1.25), Pyro.SOOT, crowd)
 			if k == 0 and i % 2 == 0: b.pyro.shine(on_map(w), 130.0 * f, hot * 1.2, i * 0.3, w.y * v.m1 * Art.RISE)
 	# Foam and air wherever the hull goes through the surface.
 	var parts: Array = [0] if not snapped else [1, 2]

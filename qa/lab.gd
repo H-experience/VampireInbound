@@ -1023,7 +1023,7 @@ func _wounds() -> void:
 			p.wound = show[i][2]
 			p.limp = b.sim.tick + 30 * Sim.TPS
 			p.speed = p.speed * 7 / 10
-			b._event(["burning", p]))
+			b._event(["burning", p, "", "sidewinder"]))
 	follow = func() -> void:
 		if not now[0]: return
 		now[0].role = Sim.Role.SCOUT
@@ -1366,7 +1366,7 @@ func _crash() -> void:
 		p.limp = b.sim.tick + 2 * Sim.TPS
 		p.speed = p.speed * 6 / 10
 		p.asm_n = 0
-		b.sim.events.append(["burning", p]))
+		b.sim.events.append(["burning", p, "", "sidewinder"]))
 	follow = func() -> void:
 		var to := Vector2.ZERO
 		var n := 0.0

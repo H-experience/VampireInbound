@@ -59,8 +59,8 @@ void fragment() {
 		COLOR = vec4((tint.rgb * a + vec3(a * a * a * a)) * left, 0.0);
 	} else {
 		vec4 c = mix(texture(puffs, ua), texture(puffs, ub), k.x);
-		float gone = smoothstep(0.3, 1.0, k.y);                          // The thin parts go first.
-		float left = tint.a * smoothstep(0.0, 0.04, k.y) * (1.0 - gone) * mix(1.0, 0.45, smoothstep(0.1, 0.6, k.y)) * smoothstep(gone * 0.6 - 0.15, gone * 0.6 + 0.3, c.a);
+		float gone = smoothstep(0.2, 1.0, k.y);                          // The thin parts go first.
+		float left = tint.a * smoothstep(0.0, 0.04, k.y) * (1.0 - gone) * mix(1.0, 0.45, smoothstep(0.1, 0.6, k.y)) * smoothstep(gone * 0.85 - 0.15, gone * 0.85 + 0.3, c.a);
 		vec3 s = tint.rgb * (sun * c.r + sky * c.g);
 		COLOR = vec4((s + vec3(1.0, 0.36, 0.07) * c.b * k.z * (0.35 + 0.65 * night)) * left, c.a * left);
 	}

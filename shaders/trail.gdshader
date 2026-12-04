@@ -6,6 +6,7 @@ render_mode blend_premul_alpha, unshaded, skip_vertex_transform;
 uniform sampler2D wisps : filter_linear_mipmap, repeat_enable;
 uniform float clock = 0.0;
 uniform float night = 0.0;
+uniform float many = 0.0;                                              // How full the sky is.
 uniform vec3 light = vec3(1.0);
 uniform vec2 wind = vec2(46.0, -21.0);
 varying vec4 tint;
@@ -32,7 +33,10 @@ void vertex() {
 			w *= 0.28 + 0.6 * sqrt(q) + 0.5 * q;
 			p += wind * (what == 2.0 ? 0.5 : 0.75) * (t - (1.0 - exp(-1.2 * t)) / 1.2);
 			float z = min(t * 0.55, 1.0) * k.z;
-			p += (vec2(sin(p.x * 0.031 + p.y * 0.017 + born * 1.3), cos(p.y * 0.029 - p.x * 0.013 + born * 1.7)) * 0.30 + vec2(sin(p.y * 0.083 + born * 4.1 + t), cos(p.x * 0.077 - born * 3.7 + t)) * 0.16) * z;
+			float own = k.y * 61.0;
+			p += (vec2(sin(p.x * 0.011 + p.y * 0.007 + own), cos(p.y * 0.012 - p.x * 0.009 + own * 1.7)) * 0.55
+				+ vec2(sin(p.y * 0.031 + born * 0.9 + own * 2.3), cos(p.x * 0.026 - born * 1.1 - own * 1.3)) * 0.22
+				+ vec2(sin(p.y * 0.083 + born * 2.9 + t), cos(p.x * 0.071 - born * 2.3 + own + t)) * 0.08) * z;
 		}
 		VERTEX = p + n * (UV.y - 0.5) * 2.0 * w;
 		world = VERTEX;
@@ -52,9 +56,9 @@ void fragment() {
 		COLOR = vec4(tint.rgb * light * a, a);
 	} else {
 		float r = d + (n - 0.5) * mix(0.35, 1.15, sqrt(q)) + (m - 0.5) * mix(0.25, 0.75, sqrt(q));
-		float a = (1.0 - smoothstep(mix(0.3, -0.25, sqrt(q)), 1.0, r)) * pow(1.0 - q, 1.5) * mix(1.25, 0.8, smoothstep(0.0, 0.25, q));
-		a = clamp(a, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.9, q * (1.25 - n))) * min(tint.a, 1.0);
-		vec3 c = tint.rgb * light * (0.80 + 0.26 * shade + 0.28 * (n - 0.5));
+		float a = (1.0 - smoothstep(mix(0.3, -0.25, sqrt(q)), 1.0, r)) * mix(1.3, 1.0 - 0.45 * many, smoothstep(0.0, 0.3, q)) * (1.0 - q) * (1.0 - 0.35 * q);
+		a = clamp(a, 0.0, 1.0) * (1.0 - smoothstep(0.25, 1.0, q * (1.3 - 0.8 * n))) * min(tint.a, 1.0);
+		vec3 c = tint.rgb * light * (0.92 + 0.26 * shade + 0.28 * (n - 0.5));
 		float glow = k.x == 2.0 ? 0.0 : hot * (0.22 + 0.9 * night) * (tint.a > 1.0 ? 1.0 : 0.6) * (1.0 - d * 0.6);
 		COLOR = vec4((c + vec3(1.0, 0.5, 0.16) * glow) * a, a);
 	}

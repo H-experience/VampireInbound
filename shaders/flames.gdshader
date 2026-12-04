@@ -56,11 +56,12 @@ void fragment() {
 		c = mix(tint.rgb * light * (0.8 + 0.5 * p.y), ramp(0.55 + 0.35 * k.y), k.y * smoothstep(-0.34, -0.02, r - e)) * a;
 	} else if (k.x < 5.5) {                                              // CHAFF: ten thousand strips that turn in the light.
 		float w = k.z * 9.0;
-		vec2 g = mat2(vec2(cos(w), sin(w)), vec2(-sin(w), cos(w))) * p * (15.0 + 6.0 * fract(k.z * 7.7)) + texture(wisps, p * 0.13 + k.z).rr * vec2(3.0, -3.0) + 60.0, q = floor(g), o = fract(g) - 0.5;
-		float h = hash2(q), b = smoothstep(0.62, 0.98, sin(clock * (5.0 + 9.0 * h) + h * 60.0)), keep = step(hash2(q + 7.0), 0.75 * (1.0 - r * r));
-		float s = b * keep * (1.0 - smoothstep(0.05, 0.5, length(o + vec2(h - 0.5, fract(h * 9.0) - 0.5) * 0.5) * (2.2 + 2.0 * fract(h * 17.0))));
+		vec2 g = mat2(vec2(cos(w), sin(w)), vec2(-sin(w), cos(w))) * p * (24.0 + 8.0 * fract(k.z * 7.7)) + texture(wisps, p * 0.13 + k.z).rr * vec2(3.0, -3.0) + 60.0, q = floor(g), o = fract(g) - 0.5;
+		float h = hash2(q), b = pow(max(0.0, sin(clock * (4.0 + 7.0 * h) + h * 60.0)), 9.0), keep = step(hash2(q + 7.0), 0.75 * max(0.0, 1.0 - r) * (1.15 - 0.5 * r));
+		vec2 l = (o + vec2(h - 0.5, fract(h * 9.0) - 0.5) * 0.4) * (3.2 + 1.5 * fract(h * 17.0));
+		float s = b * keep * exp(-2.2 * dot(l, l));
 		float n = texture(wisps, p * 0.23 + k.z).r, haze = max(0.0, 1.0 - r) * smoothstep(0.2, 1.0, n) * 0.26;
-		c = (vec3(0.86, 0.95, 1.0) * s * 1.5 * (0.5 + 0.5 * light) + vec3(0.78, 0.86, 0.92) * light * haze) * tint.a;
+		c = (vec3(0.86, 0.95, 1.0) * s * 0.85 * (0.4 + 0.6 * light) + vec3(0.78, 0.86, 0.92) * light * haze) * tint.a;
 		a = haze * tint.a;
 	} else if (k.x < 6.5) {                                              // BURNER: from right to left. The shocks stand still in it.
 		float x = 0.5 - p.x * 0.5, y = abs(p.y), f = flicker(clock * 30.0, k.z), u = x / (0.82 + 0.18 * f);

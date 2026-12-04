@@ -23,6 +23,7 @@ class Man:
 	var open := 0.0
 	var spin := 0.0
 	var stripe := Color.WHITE
+	var key := 1000000 + randi() % 1000000000
 
 	func at() -> Vector2:
 		return p - Vector2(0, h)
@@ -53,7 +54,7 @@ func out(p: Vector2, h: float, v: Vector2, vh: float, dir: float, roll: float, k
 		m.opens = randf_range(0.95, 1.25)
 		# The canopy or hatch goes first.
 		b._sparks.append(["scrap", m.at(), v * 0.5 + side * randf_range(-40, 40) - Vector2(0, 90 * up), 0.0, 0.9, 0.7])
-		b.smoke.add(m.at(), 34, 0.7, Puffs.SMOKE, Color(0.95, 0.95, 0.95, 0.75))
+		for k in 3: b.pyro.puff(m.at(), randf_range(24, 40), randf_range(0.6, 1.2), Color(0.95, 0.95, 0.95, 0.6), v * 0.5 + Vector2.from_angle(randf() * TAU) * 24.0, 0.25, 1.2)
 		b.light.add(m.at(), 90, 0.2, Puffs.GLOW, Color(1, 0.85, 0.6, 0.9))
 	else:
 		m.v -= side * randf_range(16, 40)
@@ -65,16 +66,15 @@ func out(p: Vector2, h: float, v: Vector2, vh: float, dir: float, roll: float, k
 
 func step(delta: float) -> void:
 	for m: Man in all.duplicate():
-		var puff := int(m.t * 50.0) != int((m.t + delta) * 50.0)
 		m.t += delta
 		if m.burn > 0.0:
 			m.burn -= delta
 			m.v += Vector2(m.push.x, m.push.y) * delta
 			m.vh += m.push.z * delta
-			if puff:
-				var back := Vector2(-m.push.x, m.push.z).normalized() * 7.0
-				b.smoke.add(m.at() + back, randf_range(11, 18), 1.3, Puffs.SMOKE, Color(0.93, 0.93, 0.92, 0.6))
-				b.light.add(m.at() + back, 30, 0.12, Puffs.GLOW, Color(1.0, 0.7, 0.3, 0.95))
+			var back := Vector2(-m.push.x, m.push.z).normalized()
+			b.pyro.exhaust.streak(m.key, m.at() + back * 8.0, 17.0, 2.0, Color(0.95, 0.95, 0.94, 1.1))
+			b.pyro.burner(m.at() + back * 4.0, -back, 26.0, minf(1.0, m.burn * 8.0), m.key % 97)
+			b.pyro.air.glow(m.at() + back * 8.0, 26.0, Color(1.0, 0.7, 0.35, 0.45 + 0.4 * b.pyro.night), 0.3, m.key % 89)
 		elif m.t > m.opens and m.h > 10.0:
 			m.open = move_toward(m.open, 1.0, delta * 2.2)
 		if m.open > 0.0:

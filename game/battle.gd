@@ -852,7 +852,7 @@ func _event(e: Array) -> void:
 			if _can_see(m):
 				var p := pos(m.x, m.y) - Vector2(0, height(m))
 				light.add(p, 90, 0.25, Puffs.GLOW, Color(1, 0.9, 0.7, 0.9))
-				smoke.add(p, 50 if m.kind == 1 else 90, 1.5, Puffs.SMOKE, Color(0.6, 0.6, 0.6, 0.7))
+				pyro.puff(p, 70 if m.kind == 1 else 120, 2.0, Color(0.6, 0.6, 0.6, 0.6), Vector2.ZERO, 0.3, 0.6)
 				if m.notched:      # Blows itself up far away.
 					return
 				if m.kind == 0:
@@ -862,7 +862,7 @@ func _event(e: Array) -> void:
 				sound("pop", p, -14.0)
 		"lost":
 			if _can_see(e[1]):
-				smoke.add(pos(e[1].x, e[1].y) - Vector2(0, height(e[1])), 34, 1.0, Puffs.SMOKE, Color(0.55, 0.55, 0.55, 0.6))
+				pyro.puff(pos(e[1].x, e[1].y) - Vector2(0, height(e[1])), 48, 1.4, Color(0.55, 0.55, 0.55, 0.5))
 		"splash":
 			if e[1].kind == 0 and _can_see(e[1]):
 				blasts.column(pos(e[1].x, e[1].y), 0.65)
@@ -1129,7 +1129,7 @@ func _ignite(m: Sim.Missile) -> void:
 	var c: Color = LOOK[m.type][5]
 	var big := 2.2 if m.kind == 0 else (1.8 if m.type == "phoenix" else 1.0)
 	light.add(p, 70 * big, 0.25, Puffs.GLOW, Color(c, 0.95))
-	smoke.add(p, 32 * big, 1.2, Puffs.SMOKE, Color(LOOK[m.type][0], 0.6))
+	for k in 3: pyro.puff(p, randf_range(32, 52) * big, randf_range(0.9, 1.7), Color(LOOK[m.type][0], 0.6), Vector2.from_angle(randf() * TAU) * 22.0 * big, 0.22, 1.4)
 	if m.kind == 1 and _tags.size() < 12 and cam.zoom.x > 0.45:
 		_tags.append([p + Vector2(randf_range(-10, 10), -16), TAGS[m.type], c.lerp(Color.WHITE, 0.35), 0.0])
 	if m.kind == 0:
@@ -1243,7 +1243,7 @@ func _trails() -> void:
 		elif j.wound == Sim.W_.ENGINE: pyro.exhaust.streak(j.id * 4, p - back + back.orthogonal() * 0.12, 30.0, 3.0, Color(0.2, 0.2, 0.2, 0.75))
 		elif j.wound == Sim.W_.CONTROLS: pyro.exhaust.streak(j.id * 4, p - back, 16.0, 1.6, Color(0.4, 0.4, 0.4, 0.4))
 		elif j.wound == Sim.W_.FIRE: pyro.exhaust.streak(j.id * 4, p - back * 0.6, 54.0, 5.0, Color(0.09, 0.085, 0.08, 1.2))
-		elif v[3] > 120.0 and not j.type in HELOS and cam.zoom.x > 0.3 and on_screen.has_point(p):
+		elif v[3] > 120.0 and not j.type in HELOS and cam.zoom.x > 0.3 and in_sight(p):
 			# Vapour trails, only up high.
 			var w := clampf((v[3] - 120.0) / 40.0, 0.25, 1.0)
 			for side: float in [-1.0, 1.0]:
@@ -1450,7 +1450,7 @@ func _decoys(delta: float) -> void:
 				pyro.flare(f[1], f[5], t, f[4])
 			"chaff":
 				f[1] += f[2] * delta
-				f[2] *= exp(-2.5 * delta)
+				f[2] = (f[2] as Vector2).lerp(Vector2(15, 9), 1.0 - exp(-2.5 * delta))      # Then it drifts and sinks.
 				pyro.chaff(f[1], f[5], t, f[4])
 			"scrap":
 				var up := maxf(40.0, 60.0 - (f[2] as Vector2).y)
@@ -1461,7 +1461,7 @@ func _decoys(delta: float) -> void:
 				f[1] += f[2] * delta
 				f[2] = f[2].rotated(signf(sin(f[4] * 999.0)) * 1.3 * delta)
 				var look: Array = LOOK[f[5]]
-				pyro.exhaust.add(pyro.exhaust.trails, Exhaust.SMOKE, q, f[1], now - delta, now, look[1], look[2] * 0.7, Color(look[0], 0.2), 0.5)
+				pyro.rocket(f, q, f[2], look[1], look[2] * 0.7, Color(look[0], 0.2), 0.0)
 				if t >= 1.0:
 					blasts.flash(f[1], 90)
 					blasts.film("air_a", f[1], 75, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.4, 0.4, 0.4), 1.3)
@@ -1470,7 +1470,7 @@ func _decoys(delta: float) -> void:
 				if before < 0.0:
 					light.add(f[1], 100, 0.14, Puffs.GLOW, Color(1, 0.8, 0.4))
 					light.add(f[1] + way.normalized() * 26, 70, 0.12, Puffs.GLOW, Color(1, 0.7, 0.3), Vector2(1.0, 0.3), way.angle())
-					smoke.add(f[1] + way.normalized() * 20, 40, 1.1, Puffs.SMOKE, Color(0.75, 0.72, 0.66, 0.6))
+					for k in 3: pyro.puff(f[1] + way.normalized() * (12 + 9 * k), randf_range(34, 56), randf_range(0.8, 1.7), Color(0.75, 0.72, 0.66, 0.5), way.normalized() * randf_range(20, 90), 0.22, 1.2)
 					sound("gun", f[1], -8.0)
 				if step:
 					var q: Vector2 = f[1] + way * t - Vector2(0, sin(t * PI) * way.length() * 0.12)
@@ -1485,9 +1485,7 @@ func _decoys(delta: float) -> void:
 						blasts.column(f[2], 0.42)
 			"asroc":
 				var q: Vector2 = _lob(f, t)
-				if step and t < 0.62:
-					smoke.add(q, 26, 2.4, Puffs.SMOKE, Color(0.95, 0.95, 0.95, 0.6))
-					light.add(q, 60, 0.1, Puffs.GLOW, Color(1, 0.8, 0.5, 0.9))
+				if t < 0.62: pyro.rocket(f, q, q - _lob(f, t - 0.02), 34.0, 3.4, Color(0.95, 0.95, 0.94, 1.1), 34.0)
 				if t >= 1.0:
 					_splash(f[2], 0.7)
 			"fish":
@@ -1497,24 +1495,20 @@ func _decoys(delta: float) -> void:
 				var way: Vector2 = f[2] - f[1]
 				if before < 0.0:
 					light.add(f[1], 90, 0.14, Puffs.GLOW, Color(1, 0.8, 0.4))
-					smoke.add(f[1], 46, 1.4, Puffs.SMOKE, Color(0.85, 0.85, 0.83, 0.6))
-				if step:
-					var q: Vector2 = f[1] + way * t - Vector2(0, sin(t * PI) * (40.0 + way.length() * 0.25))
-					smoke.add(q, 13, 0.8, Puffs.SMOKE, Color(0.9, 0.9, 0.9, 0.5))
-					light.add(q, 24, 0.08, Puffs.GLOW, Color(1, 0.75, 0.4, 0.9))
+					for k in 3: pyro.puff(f[1], randf_range(38, 64), randf_range(0.9, 1.9), Color(0.85, 0.85, 0.83, 0.55), -way.normalized().rotated(randf_range(-0.6, 0.6)) * randf_range(20, 110), 0.2, 1.3)
+				var high := 40.0 + way.length() * 0.25
+				pyro.rocket(f, f[1] + way * t - Vector2(0, sin(t * PI) * high), way - Vector2(0, cos(t * PI) * PI * high), 15.0, 1.5, Color(0.9, 0.9, 0.9, 0.7), 15.0 if t < 0.5 else 0.0)
 				if t >= 1.0:
 					blasts.column(f[2], 0.6)
 					light.add(f[2], 80, 0.15, Puffs.GLOW, Color(0.7, 0.95, 1.0, 0.6))
 					sound("pop", f[2], -8.0)
 			"mortar":
 				var q: Vector2 = f[1] + f[2] * t - Vector2(0, sin(t * PI) * 46.0)
-				if step:
-					smoke.add(q, 18, 1.1, Puffs.SMOKE, Color(0.9, 0.9, 0.9, 0.6))
-					light.add(q, 26, 0.1, Puffs.GLOW, Color(1, 0.8, 0.5, 0.9))
+				pyro.rocket(f, q, f[2] - Vector2(0, cos(t * PI) * PI * 46.0), 15.0, 1.6, Color(0.9, 0.9, 0.9, 0.7), 13.0)
 				if t >= 1.0:
 					light.add(q, 130, 0.25, Puffs.GLOW, Color(0.9, 0.95, 1.0, 0.8))
 					for i in 4:
-						smoke.add(q + Vector2(randf_range(-30, 30), randf_range(-24, 24)), randf_range(80, 130), randf_range(2.5, 3.6), Puffs.SMOKE, Color(0.82, 0.88, 0.92, 0.34))
+						pyro.puff(q + Vector2(randf_range(-22, 22), randf_range(-18, 18)), randf_range(60, 100), randf_range(1.6, 2.8), Color(0.82, 0.88, 0.92, 0.22), Vector2.ZERO, 0.25, 0.4, 0.5)
 					for i in 3:
 						_spawn.append(["chaff", q + Vector2(randf_range(-30, 30), randf_range(-24, 24)), Vector2(randf_range(-12, 12), 6), 0.0, 3.0, 2.0])
 	_sparks = _sparks.filter(func(f: Array) -> bool: return f[3] < f[4])
