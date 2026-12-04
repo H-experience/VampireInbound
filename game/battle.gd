@@ -37,6 +37,7 @@ const BOTTOM := 270.0                     ## Height of the panel.
 static var config := {"nation": "usa", "level": "normal", "seed": 0}
 
 var sim: Sim
+var journal: Journal                      ## Everything that happens, for the debrief.
 var me: Sim.Fleet
 var admirals: Array = []
 var alpha := 0.0
@@ -112,6 +113,7 @@ func _ready() -> void:
 	sim = Sim.new([{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}], seed_)
 	me = sim.fleets[0]
 	admirals = [Admiral.new(sim, 1, config.level, seed_)]
+	journal = Journal.new(sim, 0, config.level, seed_)
 	sim.order(0, {"t": "air", "scout": 30, "defend": 35})
 	water = ColorRect.new()
 	water.position = -Vector2(2500, 2500)
@@ -223,6 +225,7 @@ func _process(delta: float) -> void:
 		for a: Admiral in admirals:
 			a.step()
 		sim.step()
+		journal.take()
 		for e: Array in sim.events:
 			_event(e)
 		sim.events.clear()
@@ -1600,11 +1603,19 @@ func _key(k: int) -> void:
 				buy(Data.NATIONS[me.nation].shop[k - KEY_1].id)
 
 
+## Also when the window is closed in the middle of a battle.
+func _exit_tree() -> void:
+	journal.finish()
+	journal.save()
+
+
 func leave() -> void:
+	journal.finish()
 	sim.dispose()
 	get_tree().change_scene_to_file("res://game/menu.tscn")
 
 
 func again() -> void:
+	journal.finish()
 	sim.dispose()
 	get_tree().reload_current_scene()

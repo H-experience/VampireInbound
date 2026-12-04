@@ -57,11 +57,20 @@ func box(label: String) -> Vector2:
 	for i in b.hud._hot.size(): if b.hud._hot[i][3] == "" and i == int(label): return b.hud._hot[i][0].get_center()
 	return Vector2(-1, -1)
 
+func _tab(d: Debrief, i: int) -> void:
+	await click(d._hot[2 + i][0].get_center())
+
+## A button of the filters of the log, by its place.
+func _on(d: Debrief, label: String) -> Vector2:
+	return d._hot[9 + ["Both", "Us", "Them", "Everything", "Highlights"].find(label)][0].get_center()
+
 func scene() -> Node:
 	return get_tree().current_scene
 
 func _ready() -> void:
 	Sfx.keep = false
+	Journal.folder = "user://test_battles"
+	for f: String in Journal.files(): DirAccess.remove_absolute(f)
 	Sfx.level.names = 0.0
 	# Step aside, so the game can change scenes as usual.
 	await get_tree().process_frame
@@ -239,22 +248,52 @@ func _ready() -> void:
 	c.hull.fate = Hull.Fate.ABANDONED
 	b.sim._launch_asm(b.me.ships[1], "harpoon", c, 0, 0)
 	b.sim.missiles[-1].x = c.x - 12000; b.sim.missiles[-1].y = c.y; b.sim.missiles[-1].tried = true; b.sim.missiles[-1].evade = 100
-	for i in 40:
-		await wait(0.5)
+	for i in 200:
+		await wait(0.1)
 		if b.hud.over > 6.5: break
 	check(b.sim.winner == 0 and b.hud.over > 6.0 and b.hud._hot.size() == 1, "the carrier goes down before the end screen comes")
 	if b.hud.over > 6.0:
-		await click(b.hud.size / 2.0); await wait(1.5)
-		check(b.hud._hot.size() == 2, "a click brings the end screen")
-		await click(b.hud._hot[0][0].get_center()); await wait(0.5)
+		await click(b.hud.size / 2.0); await wait(1.8)
+		var d: Debrief = b.hud.debrief
+		check(d != null and b.paused and Journal.files().size() == 1, "a click brings the debrief, and the battle is written down")
+		if not d: return _end()
+		var stat := b.me.stat                # The fleets shoot on while the carrier goes down, the debrief ends with the battle.
+		var told: Dictionary = d.t.side[0]
+		check(told.strikes >= 1 and told.asm > 0 and told.asm <= stat.asm and told.hits > 0 and told.hits <= stat.hits and told.ships == 1, "its numbers are right %s" % told)
+		for i in 7:
+			await _tab(d, i)
+			check(d.tab == i, "page " + Debrief.TABS[i])
+		var all := d._rows.size()
+		await click(_on(d, "Highlights")); check(d._rows.size() < all and d.only_big, "the log can be filtered (%d of %d)" % [d._rows.size(), all])
+		await click(_on(d, "Everything")); check(d._rows.size() == all, "and shows everything again")
+		press(d.size * Vector2(0.3, 0.5), MOUSE_BUTTON_WHEEL_DOWN); await wait()
+		check(d._roll.log == 3, "the wheel scrolls")
+		await key(KEY_END); check(d._roll.log == all - d._lists["log"][2], "End goes to the end")
+		press(Vector2(d._lists["log"][3].get_center())); await wait()
+		check(d._roll.log < all - d._lists["log"][2], "and the bar can be pulled")
+		press(Vector2(d._lists["log"][3].get_center()), MOUSE_BUTTON_LEFT, false)
+		await key(KEY_LEFT); check(d.tab == 5, "the arrow keys turn the pages")
+		await key(KEY_ESCAPE); check(d.tab == 5 and not b.hud.menu, "the battle does not hear the keys")
+		await click(d._hot[1][0].get_center()); await wait(0.5)
 		check(scene() is Battle and scene() != b and scene().sim.tick < 100, "Fight again")
 		b = scene() as Battle
 		await key(KEY_ESCAPE)
 		await click(b.hud._hot[2][0].get_center()); await wait(0.4)
 		b = null
 		check(scene().name == "Menu" or scene().has_method("arsenal"), "Main menu")
+		var menu := scene()
+		check(Journal.files().size() == 1, "a battle of a few seconds is not kept")
+		await click(menu._hot[6][0].get_center()); await wait(0.3)
+		var l: Node = menu.get_child(-1)
+		check(l is Battles and l._all.size() == 1, "the last battles open")
+		await click(l._hot[1][0].get_center()); await wait(1.0)
+		check(l._open != null and l._open.j.rows.size() > 50, "and one of them shows its debrief")
+		await key(KEY_ESCAPE); await key(KEY_ESCAPE)
+		check(not (menu.get_child(-1) is Battles), "Escape twice closes both")
 	_end()
 
 func _end() -> void:
+	for f: String in Journal.files(): DirAccess.remove_absolute(f)
+	DirAccess.remove_absolute(Journal.folder)
 	print("All good" if fails == 0 else "%d failed" % fails)
 	get_tree().quit()

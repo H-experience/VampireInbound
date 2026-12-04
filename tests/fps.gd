@@ -7,6 +7,7 @@ var _dsum := 0
 var _psum := 0
 ## How long a frame takes in a busy battle.   godot --disable-vsync --resolution 1920x1080 res://tests/fps.tscn
 func _ready() -> void:
+	Journal.keep = false
 	Battle.config = {"nation": "usa", "level": "normal", "seed": 3}
 	var b: Battle = load("res://game/battle.tscn").instantiate()
 	add_child(b)

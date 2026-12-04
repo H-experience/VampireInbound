@@ -298,6 +298,8 @@ func _checks() -> void:
 	for k in 300: w.step(sim, 300, -1, false)
 	check(w.parts[0].broken == 1000, "what is destroyed needs new parts")
 
+	_journal()
+
 	print("Teams")
 	var players := []
 	for n in 16:
@@ -308,6 +310,73 @@ func _checks() -> void:
 		big.events.clear()
 	check(big.fleets.size() == 16, "8 against 8 starts")
 	print("All good" if _fails == 0 else "%d failed" % _fails)
+
+
+## Everything the debrief says has to agree with the battle itself.
+func _journal() -> void:
+	print("Journal")
+	var end := [0, 0]
+	var j: Journal
+	var stat := []
+	var left := []
+	for k in 2:      # The same battle with and without.
+		var s := duel(503)
+		var ai := [Admiral.new(s, 0, "hard", 3), Admiral.new(s, 1, "hard", 4)]
+		if k == 0:
+			j = Journal.new(s, 0, "hard", 503)
+		while s.winner < 0 and s.tick < 30 * 1200:
+			for a: Admiral in ai: a.step()
+			s.step()
+			if k == 0: j.take()
+			s.events.clear()
+		end[k] = s.fingerprint()
+		if k == 0:
+			stat = s.fleets.map(func(f: Sim.Fleet) -> Dictionary: return f.stat.duplicate())
+			left = [0, 1].map(func(t: int) -> int: return s.ships.filter(func(o: Sim.Ship) -> bool: return o.alive and o.team == t).size() + s.subs.filter(func(o: Sim.Ship) -> bool: return o.alive and o.team == t).size())
+		s.dispose()
+	check(end[0] == end[1], "writing everything down does not change the battle")
+	var y := Tally.new(j)
+	check(y.side[0] == stat[0] and y.side[1] == stat[1], "its numbers are those of the battle %s" % y.side[0])
+	check(y.left(0)[0] == left[0] and y.left(1)[0] == left[1], "and so are the ships that are left (%d and %d)" % left)
+	var odd := 0
+	var nobody := 0
+	for q: Dictionary in j.rows:
+		if q.k == "fire" and not q.fate in Journal.FATES: odd += 1
+		if q.k in ["fire", "stop", "hit", "down", "wound", "sunk"] and not j.units.has(q.by): nobody += 1
+	for t in 2:
+		for w: String in y.weapons[t]:
+			var d: Dictionary = y.weapons[t][w]
+			var sum := 0
+			for f: String in Journal.FATES: sum += d[f]
+			odd += int(sum != d.fired)
+	check(odd == 0, "every shot has exactly one end (%d shots)" % y.shots.size())
+	check(nobody == 0, "and somebody who fired it (%d without)" % nobody)
+	var sums := [0, 0, 0]
+	for q: Dictionary in y.strikes:
+		sums[0] += q.shots.size()
+		sums[1] += y.sum(q.layers)
+		sums[2] += int(q.layers.hit != q.hits.size())
+	check(sums[0] == stat[0].asm + stat[1].asm and sums[1] == sums[0] and sums[2] == 0, "every anti-ship missile belongs to one strike (%d)" % sums[0])
+	check(j.rows.all(func(q: Dictionary) -> bool: return y.say(q).length() > 8 and not y.say(q).contains("%") or q.k in ["water", "order"]), "every event can be said in words (%d)" % j.rows.size())
+	# The file. Never in the folder of the player.
+	Journal.folder = "user://test_battles"
+	for f: String in Journal.files(): DirAccess.remove_absolute(f)
+	j.save()
+	var back := Journal.read(j.path)
+	check(back != null and back.rows.size() == j.rows.size() and back.units.size() == j.units.size() and Tally.new(back).side == y.side, "it can be written and read again")
+	if back:
+		check(back.rows == j.rows and back.head == j.head and back.samples == j.samples, "without losing anything")
+		check(str(back.replay().fingerprint()) == back.head.print, "and the battle can be played again from it")
+	for k in Journal.KEEP + 3:
+		var c := Journal.new(duel(k), 0, "easy", k)
+		c.sim.tick = 5000
+		c.head.date = "2000-01-01 00:00:%02d" % k
+		c.finish()
+		c.save()
+	check(Journal.files().size() == Journal.KEEP and Journal.files()[0] == j.path, "only the newest %d stay" % Journal.KEEP)
+	for f: String in Journal.files(): DirAccess.remove_absolute(f)
+	DirAccess.remove_absolute(Journal.folder)
+	Journal.folder = Journal.HOME
 
 
 func _bots(n: int, la: String, lb: String, from: int) -> void:

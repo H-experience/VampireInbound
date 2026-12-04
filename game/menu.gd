@@ -7,6 +7,7 @@ var _hot: Array = []
 var _t := 0.0
 var _sliders: Sliders
 var _units := {}
+var _fought := false             ## There are battles to look at again.
 static var last := {"side": "usa", "level": "normal"}
 
 
@@ -16,6 +17,7 @@ func _ready() -> void:
 	_level = last.level
 	_sliders = Sliders.new()
 	add_child(_sliders)
+	_fought = not Journal.files().is_empty()
 	Sfx.menu_music()
 
 
@@ -42,6 +44,13 @@ func arsenal() -> void:
 	var a := Arsenal.new()
 	a.side = _side
 	a.pick = "f14b" if _side == "usa" else "su33"
+	a.done = a.queue_free
+	a.z_index = 5
+	add_child(a)
+
+
+func battles() -> void:
+	var a := Battles.new()
 	a.done = a.queue_free
 	a.z_index = 5
 	add_child(a)
@@ -130,6 +139,12 @@ func _draw() -> void:
 	_txt(go.position + Vector2(0, 51), "SET SAIL", 34, Color.WHITE, 360)
 	_hot.append([go, _start])
 	_sliders.position = Vector2(w / 2 - 640, 780)
+	if _fought:
+		var lb := Rect2(w / 2 + 410, 818, 200, 54)
+		draw_rect(lb, Color(0.12, 0.24, 0.28) if lb.has_point(m) else Color(0.05, 0.11, 0.14))
+		draw_rect(lb, Color(1, 1, 1, 0.25), false, 2)
+		_txt(lb.position + Vector2(0, 35), "Last battles", 21, Color.WHITE, 200)
+		_hot.append([lb, battles])
 	var ar := Rect2(w / 2 + 200, 818, 200, 54)
 	draw_rect(ar, Color(0.12, 0.24, 0.28) if ar.has_point(m) else Color(0.05, 0.11, 0.14))
 	draw_rect(ar, Color(1, 1, 1, 0.25), false, 2)

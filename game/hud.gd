@@ -700,11 +700,12 @@ func _menu(w: float, h: float) -> void:
 	_box(Rect2(r.position + Vector2(100, 212), Vector2(300, 56)), "Main menu", b.leave)
 
 
-var _watched := 5.0     ## How long the end screen waits for the carrier.
+var _watched := 5.0     ## How long the debrief waits for the carrier.
+var debrief: Debrief
 
 
 func _end(w: float, h: float) -> void:
-	# The carrier goes down first, the numbers come when she is gone or when you have seen enough.
+	# The carrier goes down first, the debrief comes when she is gone or when you have seen enough.
 	if over <= _watched:
 		for v: ShipView in b.ship_views.values():
 			if v.s.slot < 0 and v.dying >= 0.0 and over < 70.0:
@@ -716,21 +717,12 @@ func _end(w: float, h: float) -> void:
 			_hot.append([Rect2(0, 0, w, h), func() -> void: _watched = over - 0.001, Callable(), ""])
 			txt(Vector2(0, h - Battle.BOTTOM - 24), "Click for the result", 16, Color(1, 1, 1, 0.6 * clampf(over - 5.0, 0.0, 1.0)), FONT, 1, w)
 		return
-	var won := b.sim.winner == b.me.team
-	draw_rect(Rect2(0, 0, w, h), Color(0, 0.02, 0.04, 0.6 * a))
-	var r := Rect2(w / 2 - 330, h / 2 - 270, 660, 470)
-	plate(r, Color(0.05, 0.085, 0.1, a))
-	txt(r.position + Vector2(0, 66), "VICTORY" if won else "DEFEAT", 50, GREEN if won else Color(1, 0.4, 0.3), BOLD, 1, 660)
-	txt(r.position + Vector2(0, 98), "%s after %d:%02d" % ["The enemy carrier is gone" if won else "Your carrier is gone", b.sim.tick / 1200, b.sim.tick / Sim.TPS % 60], 17, INK, FONT, 1, 660)
-	var rows := [["Strikes", "strikes"], ["Anti-ship missiles fired", "asm"], ["Hits", "hits"], ["Ships sunk", "ships"], ["Aircraft shot down", "planes"], ["Missiles stopped", "stopped"]]
-	var foe := b.sim.fleets[1].stat
-	txt(r.position + Vector2(370, 140), "You", 16, GREEN, BOLD, 2, 90)
-	txt(r.position + Vector2(490, 140), "Enemy", 16, Color(1, 0.55, 0.45), BOLD, 2, 100)
-	for i in rows.size():
-		var y := 170 + i * 30
-		txt(r.position + Vector2(60, y), rows[i][0], 18)
-		txt(r.position + Vector2(370, y), str(b.me.stat[rows[i][1]]), 19, INK, BOLD, 2, 90)
-		txt(r.position + Vector2(490, y), str(foe[rows[i][1]]), 19, INK, BOLD, 2, 100)
-	_hot.clear()
-	_box(Rect2(r.position + Vector2(60, 388), Vector2(260, 56)), "Fight again", b.again)
-	_box(Rect2(r.position + Vector2(340, 388), Vector2(260, 56)), "Main menu", b.leave)
+	if not debrief:
+		b.journal.save()
+		debrief = Debrief.open(b.journal, get_parent())
+		debrief.buttons = [["Main menu", b.leave], ["Fight again", b.again]]
+		# Once it covers everything, the battle behind it can stop.
+		create_tween().tween_callback(func() -> void:
+			b.paused = true
+			b.visible = false
+			visible = false).set_delay(1.0)
