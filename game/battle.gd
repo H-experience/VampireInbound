@@ -169,6 +169,7 @@ func _ready() -> void:
 			link.played = 0
 		past = []
 		me = sim.fleets[link.you]
+		wish = link.seats[link.you].get("speed", 0)
 		Art.nations(link.players())
 		if not journal: journal = new_journal(sim, link)
 		if sim.tick == 0: order({"t": "air", "scout": 30, "defend": 35})
@@ -252,8 +253,9 @@ func _ready() -> void:
 	for s in sim.ships:
 		_add_ship(s)
 	Sinking.warm(over, cam.position, JET.keys().filter(func(n: String) -> bool: return ResourceLoader.exists("res://assets/jets/%s.glb" % n)))
+	if sim.winner >= 0: hud.over = 0.0      # Came back too late.
 	var more := sim.fleets.size() > 2
-	announce("SINK THE ENEMY CARRIER%s" % ("S" if more else ""), "Your scouts are already searching for %s" % ("them" if more else "her"), false, 5.0)
+	if sim.tick == 0: announce("SINK THE ENEMY CARRIER%s" % ("S" if more else ""), "Your scouts are already searching for %s" % ("them" if more else "her"), false, 5.0)
 
 
 static func new_journal(sim_: Sim, m: Match) -> Journal:
@@ -368,6 +370,7 @@ func alone(why: String) -> void:
 	link = null
 	Net.leave()
 	paused = false
+	config = {"nation": me.nation, "level": "normal", "seed": 0}      # For "Fight again".
 	for f in sim.fleets:
 		if f != me: admirals.append(Admiral.new(sim, f.id, "normal", f.id + 1))
 	if sim.winner < 0: announce("YOU SAIL ON ALONE", "%s. The computer takes command of the other fleets" % why, false, 6.0)
@@ -388,6 +391,9 @@ func _step() -> void:
 func _together(delta: float) -> float:
 	if link.error:
 		alone(link.error)
+		return 0.0
+	if not link.on and link.store() == 0 and link.stream.size() >= link.total:      # The host has called it off.
+		again.call_deferred()
 		return 0.0
 	if link.reload:
 		link.reload = false
@@ -631,8 +637,8 @@ func _log(kind: String, lost: int, what: String, who: String, with: String, p: V
 		kills.pop_front()
 
 
-func _event(e: Array) -> void:
-	depths.event(e)
+## What goes into the kill log. Also for what happened before this computer came.
+func note(e: Array) -> void:
 	match e[0]:
 		"hit":
 			_log("damage", e[1].team, e[1].name, e[5] if e.size() > 5 else "", e[4], pos(e[1].x, e[1].y))
@@ -650,6 +656,11 @@ func _event(e: Array) -> void:
 				_log("damage" if e[3] == "hurt" else "kill", e[1].team, Data.PLANES[e[2].type].name.get_slice(" ", 0) + " on deck", e[4], "" if e[5] == "fire" else e[5], pos(e[1].x, e[1].y))
 		"stopped":
 			_log("stop", e[1].team, Data.WEAPONS[e[1].type].name, e[2] if e.size() > 2 else "", e[3] if e.size() > 3 else "", pos(e[1].x, e[1].y))
+
+
+func _event(e: Array) -> void:
+	depths.event(e)
+	note(e)
 	match e[0]:
 		"asm":
 			var m: Sim.Missile = e[1]
@@ -1940,7 +1951,9 @@ func faster() -> void:
 
 ## Also when the window is closed in the middle of a battle.
 func _exit_tree() -> void:
-	if not journal: return
+	if not journal:      # It is played again from the beginning, see _together().
+		sim.dispose()
+		return
 	journal.finish()
 	journal.save()
 

@@ -28,7 +28,7 @@ static func reach(where: String) -> Line:
 	var l := Line.new()
 	if where:
 		var a := split(where)
-		var ip: String = a[0] if a[0].is_valid_ip_address() else IP.resolve_hostname(a[0], IP.TYPE_IPV4)
+		var ip := IP.resolve_hostname(a[0], IP.TYPE_ANY if ":" in a[0] else IP.TYPE_IPV4)      # Also writes ::1 the way packets have it.
 		if ip == "":
 			l.error = "There is no computer called %s" % a[0]
 			return l

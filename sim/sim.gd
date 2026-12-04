@@ -388,7 +388,7 @@ func _run_orders() -> void:
 				_fire_now(f)
 			"strike":
 				var t := ship_by_id(o.target)
-				if t:
+				if t and t.team != f.team and not t is Sub:
 					_strike(f, t, clampi(o.pct, 1, 100))
 	_orders.clear()
 

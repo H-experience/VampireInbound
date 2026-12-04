@@ -333,7 +333,7 @@ func _guest_panel(m: Match, g: Rect2) -> void:
 	_t(g.position + Vector2(28, 52), "%s hosts this game" % m.seats[0].name if m.seats[0].who == Match.Who.HUMAN else "Connected", 20, Color.WHITE, Hud.BOLD)
 	_t(g.position + Vector2(28, 86), "Click a free place to take it.", 18, Debrief.DIM)
 	if m.lost_at: _t(g.position + Vector2(28, 126), "The host does not answer.", 18, Color(1, 0.62, 0.45))
-	elif m.on: _t(g.position + Vector2(28, 126), "The battle goes on without you. The next one starts when the host is back here.", 18, Hud.GOLD)
+	elif m.on: _t(g.position + Vector2(28, 126), "The host is still in the battle. The next one starts after it.", 18, Hud.GOLD)
 	_button(Rect2(g.position.x + 28, g.end.y - 96, g.size.x - 56, 70), "READY. Waiting for the host" if me.set else "I AM READY", func() -> void: m.ask({"t": "set", "on": not me.set}), Color(0.12, 0.36, 0.33) if me.set else Color(0.68, 0.18, 0.12), not m.on, 26)
 
 

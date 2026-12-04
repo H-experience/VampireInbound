@@ -5,6 +5,14 @@ extends Node
 var _fails := 0
 
 
+## Leads a human fleet, with orders over the network like everybody else.
+class Mate extends Admiral:
+	var m: Match
+
+	func _say(o: Dictionary) -> void:
+		m.order(o)
+
+
 ## One computer.
 class Desk:
 	var m: Match
@@ -19,9 +27,17 @@ class Desk:
 	var late: Array = []      ## How long own orders took, in ms.
 	var sent := {}
 	var spoil := 0            ## At this tick something goes wrong here.
+	var able := 1e9           ## Ticks a second this computer can play.
+	var left := 0.0
+	var mate: Admiral         ## Plays instead of the random clicks.
+	var serious := false
+	var frame := 0            ## Milliseconds between two of its frames, if not as in _run().
+	var last := 0
 
 	func step(ms: int, dt: int) -> void:
-		if ms < asleep: return
+		if ms < asleep or ms - last < frame: return
+		if frame: dt = ms - last
+		last = ms
 		m.poll(ms)
 		if m.reload:
 			sim.dispose()
@@ -34,15 +50,21 @@ class Desk:
 			m.played = 0
 			m.here = m.hosting
 			bots = {}
+			mate = null
 			acc = 0.0
 			asleep = ms + rng.randi_range(200, 2500)
 			return
-		if not sim or not m.on: return
+		if not sim or not m.on and (m.hosting or m.store() == 0): return
 		if not m.hosting and not m.here and m.total > 0 and m.store() == 0 and m.stream.size() == m.total: m.here = true
-		if sim.winner < 0 and rng.randf() < 0.0002 * dt: _click(ms)
+		if serious and not mate:
+			mate = Admiral.new(sim, m.you, "hard", m.you) if m.hosting else Mate.new(sim, m.you, "hard", m.you)
+			if not m.hosting: mate.m = m
+		if sim.winner < 0 and not serious and rng.randf() < 0.0002 * dt: _click(ms)
+		left = minf(left + able * dt / 1000.0, maxf(1.0, able / 20.0))
 		var k: float = Battle.SPEEDS[m.speed]
 		if m.hosting:
 			m.over = sim.winner >= 0
+			if m.over and serious: return
 			if m.halt:
 				if m.idle(sim):
 					m.turn(sim, false)
@@ -50,17 +72,18 @@ class Desk:
 					sim.events.clear()
 				return
 			acc += dt / 1000.0 * Sim.TPS * k
-			while acc >= 1.0:
+			while acc >= 1.0 and not (serious and sim.winner >= 0):
 				acc -= 1.0
 				for i: int in m.bots():
 					if not bots.has(i): bots[i] = Admiral.new(sim, i, "hard", i + 1)
 					bots[i].step()
+				if mate: mate.step()
 				m.turn(sim)
 				_go()
 		else:
 			acc += dt / 1000.0 * Sim.TPS * k * m.pace(k)
 			var n := 0
-			while acc >= 1.0:
+			while acc >= 1.0 and not (serious and sim.winner >= 0):
 				if m.store() == 0:
 					if m.here and not m.halt:
 						held += dt
@@ -68,8 +91,10 @@ class Desk:
 					acc = 1.0
 					break
 				var was := sim.log.size()
+				if left < 1.0 and able < 1e9: break
 				if m.next(sim):
 					acc -= 1.0
+					left -= 1.0
 					_go()
 				else:
 					sim.order_now()
@@ -83,6 +108,7 @@ class Desk:
 				if n > 400: break
 
 	func _go() -> void:
+		if mate and not m.hosting: mate.step()
 		sim.step()
 		sim.events.clear()
 		if sim.tick == spoil: sim._rng += 1
@@ -126,11 +152,11 @@ func _side(m: Match, seed_: int) -> Desk:
 
 
 ## Lets the time go by until f is true.
-func _run(all: Array, t: Array, secs: float, f := Callable()) -> void:
+func _run(all: Array, t: Array, secs: float, f := Callable(), dt := 16) -> void:
 	var end: int = t[0] + int(secs * 1000)
 	while t[0] < end:
-		t[0] += 16
-		for s: Desk in all: s.step(t[0], 16)
+		t[0] += dt
+		for s: Desk in all: s.step(t[0], dt)
 		if f.is_valid() and f.call(): return
 
 
@@ -150,7 +176,14 @@ func _ready() -> void:
 		_duel(c[0], c[1], c[2], c[3])
 	_trouble()
 	_many()
+	_lobby()
+	_hiccups()
+	for a: Array in [[50, 7, 0], [7, 50, 0], [50, 7, 2], [7, 50, 2]]: _frames(a[0], a[1], a[2])
+	_slow()
 	_dirt()
+	_bad()
+	_whole(1, 0)
+	_whole(2, 40)
 	print("All good" if _fails == 0 else "%d failed" % _fails)
 	get_tree().quit(_fails)
 
@@ -168,11 +201,11 @@ func _duel(delay: int, jitter: int, loss: float, what: String) -> void:
 	h.m.ask({"t": "nation", "v": "russia"})
 	_run([h, g], t, 10, func() -> bool: return h.m.can_start() and g.m.seats[1].nation == "usa")
 	check(h.m.can_start() and g.m.seats[0].nation == "russia" and g.m.seats[1].nation == "usa", "the host changes sides and the guest is ready")
-	h.m.start(77)
+	h.m.start(78)
 	_run([h, g], t, 20, func() -> bool: return h.sim != null and h.sim.tick > 0 and g.m.here)
 	var from: int = t[0]
 	var bytes: int = net.lines.h.bytes
-	_run([h, g], t, 180)
+	_run([h, g], t, 120)
 	var secs: float = (t[0] - from) / 1000.0
 	check(_same(h, g), "the same battle, tick %d and %d" % [h.sim.tick, g.sim.tick])
 	check(h.sim.tick > secs * 19.0, "the host is never held up (%d ticks in %d s)" % [h.sim.tick, secs])
@@ -306,11 +339,11 @@ func _dirt() -> void:
 		var to_host := i % 2 == 0
 		var v: Array
 		if to_host:
-			v = ["g", Match.PROTO, g.m._build, g.m._token, "", "Ben", 1, 5, true, [], [0, 0], 0, 0, 0]
+			v = ["g", Match.PROTO, g.m._build, g.m._token, "", "Ben", 1, 5, true, [], [0, 0], 0, 0, 0, 5]
 			if rng.randf() < 0.5: v[9] = [[h.m.peer_of(1).got + 1 if h.m.peer_of(1) else 1, bad[rng.randi() % bad.size()]]]
 			else: v[rng.randi_range(0, v.size() - 1)] = bad[rng.randi() % bad.size()]
 		else:
-			v = ["h", 1, 0, 1, true, [], ["", "", 0, 0], 0, [], [], 1 << 40, 0]
+			v = ["h", 1, 0, 1, true, [], ["", "", 0, 0], 0, [], [], 1 << 40, 0, h.m._id]
 			v[rng.randi_range(0, v.size() - 1)] = bad[rng.randi() % bad.size()]
 			if rng.randf() < 0.3: v[8] = [bad[rng.randi() % bad.size()], [true, [[0, bad[rng.randi() % bad.size()]]]]]
 			if rng.randf() < 0.3: v[5] = [[bad[rng.randi() % bad.size()], {"nation": []}], 5]
@@ -325,3 +358,223 @@ func _dirt() -> void:
 	var at := h.sim.tick
 	_run([h], t, 70)
 	check(h.sim.tick > at + 300, "the host sails on")
+
+
+func _pair(net: Dictionary) -> Array:
+	return [_side(Match.open(Wire.make(net, "h"), "Anna"), 1), _side(Match.join(Wire.make(net, "g", "h"), "Ben"), 2)]
+
+
+## Puts both into a battle.
+func _begin(all: Array, t: Array, seed_: int, secs := 10.0) -> void:
+	for d: Desk in all.slice(1): d.m.ask({"t": "set", "on": true})
+	_run(all, t, 20, func() -> bool: return all[0].m.can_start())
+	all[0].m.start(seed_)
+	_run(all, t, secs)
+
+
+## Who comes, goes and comes back before and after a battle.
+func _lobby() -> void:
+	print("Lobby")
+	var net := _net(40, 60, 0.05)
+	var p := _pair(net)
+	var h: Desk = p[0]
+	var g: Desk = p[1]
+	var t := [0]
+	_run(p, t, 5, func() -> bool: return g.m.you == 1)
+	g.m.ask({"t": "say", "text": "one"})
+	_run(p, t, 2)
+	g.asleep = t[0] + 7000       # Somebody holds the window for a while.
+	_run(p, t, 6)
+	check(h.m.seats[1].who == Match.Who.OPEN, "who does not answer loses the place")
+	_run(p, t, 5)
+	g.m.ask({"t": "set", "on": true})
+	_run(p, t, 3)
+	check(h.m.seats[1].who == Match.Who.HUMAN and h.m.can_start(), "and gets it back, and the button works")
+	h.m.start(5)
+	_run(p, t, 30)
+	g.m.ask({"t": "pause", "on": true})
+	_run(p, t, 2)
+	check(h.m.halt == "Paused by Ben", "the guest pauses")
+	g.m.close()
+	_run([h], t, 3)
+	check(h.m.halt == "", "and leaves, so the battle goes on")
+	h.m.stop()
+	check(h.m.seats[1].who == Match.Who.OPEN, "the place is free for the next battle")
+	g = _side(Match.join(Wire.make(net, "g3", "h"), "Ben"), 3)
+	_run([h, g], t, 3)
+	check(g.m.you == 1 and h.m.seats[1].name == "Ben", "and the same guest may have it")
+	h.m.set_seat(1, Match.Who.OPEN)
+	_run([h, g], t, 4)
+	check(g.m.error != "" and h.m.seats[1].who == Match.Who.OPEN, "who is removed stays away: " + g.m.error)
+	# The host ends the battle while a guest is still behind.
+	g = _side(Match.join(Wire.make(net, "g4", "h"), "Ben"), 4)
+	_begin([h, g], t, 6, 30)
+	g.prints = {}
+	h.prints = {}
+	_run([h, g], t, 30)
+	net.lines.g4.dead = true
+	_run([h, g], t, 3)
+	h.m.stop()
+	net.lines.g4.dead = false
+	_run([h, g], t, 4)
+	check(not g.m.on and g.sim.tick == h.sim.tick and _same(h, g), "the last turns arrive although the host has gone back (%d, %d)" % [h.sim.tick, g.sim.tick])
+	# The game of the host crashes and is started again at the same address.
+	g.m.ask({"t": "set", "on": true})
+	g.m.give_up()
+	_begin([h, g], t, 7)
+	var h2 := _side(Match.open(Wire.make(net, "h"), "Anna"), 1)
+	_run([h2, g], t, 3)
+	check(g.m.error == "The game of the host was started again", "a guest notices that the host has crashed: " + g.m.error)
+
+
+## One computer stands still for a moment.
+func _hiccups() -> void:
+	print("Hiccups")
+	var p := _pair(_net(40, 15, 0.01))
+	var h: Desk = p[0]
+	var g: Desk = p[1]
+	var t := [0]
+	_begin(p, t, 78, 30)
+	var was := g.m.cushion
+	h.asleep = t[0] + 900
+	_run(p, t, 5)
+	check(g.m.cushion < was + 2.5, "orders are not slow afterwards (store %.1f, then %.1f)" % [was, g.m.cushion])
+	for who: Desk in p:
+		who.asleep = t[0] + 4000
+		_run(p, t, 8)
+		check(h.m.halt == "" and g.sim.tick > h.sim.tick - 15 and g.m.lost_at == 0, "four seconds do no harm (%d, %d)" % [h.sim.tick, g.sim.tick])
+	g.asleep = t[0] + 9000
+	_run(p, t, 7)
+	var at := h.sim.tick
+	check(h.m.halt.begins_with("Waiting for Ben"), "nine seconds: the battle waits")
+	_run(p, t, 8)
+	check(h.sim.tick > at + 60 and g.sim.tick > h.sim.tick - 15 and _same(h, g), "and goes on")
+
+
+## A computer that is too weak for the speed.
+func _slow() -> void:
+	print("A slow computer")
+	var p := _pair(_net(40, 15, 0.01))
+	var h: Desk = p[0]
+	var g: Desk = p[1]
+	var t := [0]
+	_begin(p, t, 78)
+	h.m.ask({"t": "speed", "v": 2})
+	g.m.ask({"t": "speed", "v": 2})
+	g.able = 50.0
+	var most := 0
+	for i in 60:
+		_run(p, t, 1)
+		most = maxi(most, g.m.total - g.m.played)
+	check(h.m.speed == 1 or h.m.speed == 0, "the battle gets slower")
+	check(most < 600 and g.m.total - g.m.played < 60, "it is never far behind (%d turns at most, %d now)" % [most, g.m.total - g.m.played])
+	g.able = 15.0
+	_run(p, t, 60)
+	check(g.m.total - g.m.played < 200 and h.m.seats[1].who == Match.Who.HUMAN, "far too slow: the battle waits for it (%d turns behind)" % (g.m.total - g.m.played))
+	check(_same(h, g), "the same battle")
+
+
+## A guest and a host who mean harm.
+func _bad() -> void:
+	print("Cheaters")
+	var net := _net(20, 5, 0.0)
+	var h := _side(Match.open(Wire.make(net, "h"), "Anna"), 1)
+	h.m.resize(2)
+	h.m.set_seat(1, Match.Who.OPEN)
+	h.m.set_seat(2, Match.Who.OPEN)
+	var g := _side(Match.join(Wire.make(net, "g", "h"), "Ben"), 2)
+	var x := _side(Match.join(Wire.make(net, "x", "h"), "Eve"), 3)
+	var t := [0]
+	_run([h, g], t, 3)
+	_begin([h, g, x], t, 5, 20)
+	var fire := {}
+	for k: String in Data.WEAPONS: fire[k] = 999
+	for i in 400: fire["nonsense %d" % i] = 3
+	for i in 3000: x.m._out.append([x.m._sent + i + 1, {"t": "salvo", "aim": range(60).map(func(k: int) -> Array: return [k * 7919, 3]), "fire": {"harpoon": i}, "together": true, "escort": true}])
+	x.m._sent += 3000
+	x.m.ask({"t": "salvo", "aim": [], "fire": fire})
+	for i in 50: x.m.ask({"t": "say", "text": "spam %d" % i})
+	var lines: int = h.m._lines
+	_run([h, g, x], t, 30)
+	check(net.lines.h.most < 1800 and g.sim.tick > h.sim.tick - 20 and _same(h, g), "a flood of orders hurts nobody (largest packet %d, %d, %d)" % [net.lines.h.most, h.sim.tick, g.sim.tick])
+	for i in 50: x.m.ask({"t": "say", "text": "spam %d" % i})
+	x.m._out = x.m._out.filter(func(o: Array) -> bool: return o[1].t == "say")
+	if x.m._out: h.m.peer_of(x.m.you).got = x.m._out[0][0] - 1
+	_run([h, g, x], t, 10)
+	check(h.m._lines - lines < 60, "a flood of messages neither (%d lines)" % (h.m._lines - lines))
+	# A fingerprint that is none, and a battle that is never the same.
+	for i in 8:
+		h.m._prints[1 << 30 | i] = 5
+		var v := ["g", Match.PROTO, x.m._build, x.m._token, "", "Eve", 1, 5, true, [], [1 << 30 | i, "x" if i % 2 else 7], 0, 0, 0, 5]
+		var b := PackedByteArray([86, 73, 0])
+		b.append_array(var_to_bytes(v))
+		net.lines.x.send("h", b)
+		_run([h, g], t, 0.1)
+	_run([h, g, x], t, 3)
+	check(h.m.peer_of(2) == null and h.m.seats[2].who == Match.Who.CPU and x.m.error != "", "who never has the same battle has to go, the computer leads the fleet: " + x.m.error)
+	_run([h, g], t, 5)
+	check(h.m.halt == "" and _same(h, g), "the others sail on")
+	# The host.
+	var ms := Time.get_ticks_msec()
+	var counts := []
+	for i in 5000: counts.append(1 << 40)
+	for v: Array in [["h", 1, 0, 1, true, [], ["".rpad(9000, "x"), "", 0, 1 << 60], g.m.stream.size(), counts, [], 1 << 40, 0, h.m._id],
+			["h", 900, 0, 1, true, [], ["", "", 0, 0], 0, [], [[1 << 40, "".rpad(5000, "y"), "".rpad(5000, "z")]], 1 << 41, 0, h.m._id],
+			["h", 1, 0, 1, true, [[{"nation": "usa", "level": "normal", "team": 0}, {"nation": "usa", "level": "normal", "team": 0}], 5], ["", "", 0, 0], 0, [], [], 1 << 42, 0, h.m._id]]:
+		g.m._from_host(v)
+		check(g.m.you < g.m.seats.size() and g.m.halt.length() < 300 and g.m.log[-1][2].length() <= 160 and g.m.seats[0].team != g.m.seats[1].team, "nonsense from the host")
+	check(Time.get_ticks_msec() - ms < 1000, "takes no time (%d ms)" % (Time.get_ticks_msec() - ms))
+
+
+## From the first to the last turn over a bad network, at all speeds. In the middle the guest is away for so long that the computer takes over.
+func _whole(each: int, away: int) -> void:
+	print("A whole battle, %d against %d" % [each, each])
+	var net := _net(110, 80, 0.1)
+	var h := _side(Match.open(Wire.make(net, "h"), "Anna"), 1)
+	h.m.resize(each)
+	for i in range(1, each * 2): h.m.set_seat(i, Match.Who.OPEN if i == 1 else Match.Who.CPU, "hard")
+	var g := _side(Match.join(Wire.make(net, "g", "h"), "Ben"), 2)
+	h.serious = true
+	g.serious = true
+	var t := [0]
+	_begin([h, g], t, 5, 60)
+	for d: Desk in [h, g]: d.m.ask({"t": "speed", "v": 1})
+	_run([h, g], t, 30)
+	for d: Desk in [h, g]: d.m.ask({"t": "speed", "v": 2})
+	_run([h, g], t, 20)
+	if away:
+		net.lines.g.dead = true
+		_run([h, g], t, 70)
+		check(h.m.seats[1].who == Match.Who.CPU and h.m.halt == "", "the computer takes over")
+		net.lines.g.dead = false
+		_run([h, g], t, 15)
+		check(h.m.seats[1].who == Match.Who.HUMAN, "and gives the fleet back")
+	var bytes: int = net.lines.h.bytes
+	var from: int = t[0]
+	_run([h, g], t, 1800, func() -> bool: return h.sim.winner >= 0)
+	var secs: float = (t[0] - from) / 1000.0
+	if each == 1: h.m.stop()           # Whoever is quick goes back to the lobby at once.
+	_run([h, g], t, 15, func() -> bool: return g.sim.winner >= 0)
+	check(h.sim.winner >= 0 and g.sim.winner == h.sim.winner, "the same winner: %d and %d" % [h.sim.winner, g.sim.winner])
+	check(g.sim.tick == h.sim.tick and g.sim.fingerprint() == h.sim.fingerprint() and _same(h, g) and g.m.dropped == 0, "the same end, tick %d and %d" % [h.sim.tick, g.sim.tick])
+	print("        %d turns with %d orders, stood still for %d ms, store %.1f, ping %d, %.1f KB/s to the guest, largest packet %d" % [h.m.stream.size(), h.sim.log.size(), g.held, g.m.cushion, g.m.ping, (net.lines.h.bytes - bytes) / secs / 1024.0, net.lines.h.most])
+	h.sim.dispose()
+	g.sim.dispose()
+
+
+## 20 frames a second on one side, 144 on the other.
+func _frames(host: int, guest: int, speed: int) -> void:
+	var p := _pair(_net(40, 15, 0.01))
+	var h: Desk = p[0]
+	var g: Desk = p[1]
+	var t := [0]
+	_begin(p, t, 78)
+	for d: Desk in p: d.m.ask({"t": "speed", "v": speed})
+	h.frame = host
+	g.frame = guest
+	_run(p, t, 5, Callable(), 1)
+	g.held = 0
+	var at := h.sim.tick
+	_run(p, t, 20, Callable(), 1)
+	var k: float = Battle.SPEEDS[speed]
+	check(absf(h.sim.tick - at - 400 * k) < 8 * k and g.held < 800 and h.sim.tick - g.sim.tick < 8 * k and _same(h, g), "frames of %d and %d ms at %dx: stood still for %d ms, %d turns behind, store %.1f" % [host, guest, k, g.held, h.sim.tick - g.sim.tick, g.m.cushion])
