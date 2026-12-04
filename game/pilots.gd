@@ -54,7 +54,7 @@ func out(p: Vector2, h: float, v: Vector2, vh: float, dir: float, roll: float, k
 		m.opens = randf_range(0.95, 1.25)
 		# The canopy or hatch goes first.
 		b._sparks.append(["scrap", m.at(), v * 0.5 + side * randf_range(-40, 40) - Vector2(0, 90 * up), 0.0, 0.9, 0.7])
-		for k in 3: b.pyro.puff(m.at(), randf_range(24, 40), randf_range(0.6, 1.2), Color(0.95, 0.95, 0.95, 0.6), v * 0.5 + Vector2.from_angle(randf() * TAU) * 24.0, 0.25, 1.2)
+		for k in 3: b.pyro.puff(m.at(), randf_range(14, 26), randf_range(0.5, 1.0), Color(0.95, 0.95, 0.95, 0.5), v * 0.5 + Vector2.from_angle(randf() * TAU) * 24.0, 0.25, 1.2)
 		b.light.add(m.at(), 90, 0.2, Puffs.GLOW, Color(1, 0.85, 0.6, 0.9))
 	else:
 		m.v -= side * randf_range(16, 40)
@@ -72,7 +72,7 @@ func step(delta: float) -> void:
 			m.v += Vector2(m.push.x, m.push.y) * delta
 			m.vh += m.push.z * delta
 			var back := Vector2(-m.push.x, m.push.z).normalized()
-			b.pyro.exhaust.streak(m.key, m.at() + back * 8.0, 17.0, 2.0, Color(0.95, 0.95, 0.94, 1.1))
+			b.pyro.exhaust.streak(m.key, m.at() + back * 8.0, 9.0, 1.7, Color(0.95, 0.95, 0.94, 0.9), Exhaust.SMOKE, 0.03)
 			b.pyro.burner(m.at() + back * 4.0, -back, 26.0, minf(1.0, m.burn * 8.0), m.key % 97)
 			b.pyro.air.glow(m.at() + back * 8.0, 26.0, Color(1.0, 0.7, 0.35, 0.45 + 0.4 * b.pyro.night), 0.3, m.key % 89)
 		elif m.t > m.opens and m.h > 10.0:

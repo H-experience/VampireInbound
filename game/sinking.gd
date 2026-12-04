@@ -644,7 +644,7 @@ func _effects(delta: float) -> void:
 	# Fire and smoke, wherever that part of her is now.
 	var burning := 0.0
 	for i in h.n: burning += minf(h.fire[i] / 1000.0, 0.6) * 2.0
-	var crowd := minf(1.0, 3.5 / maxf(0.1, burning))
+	var crowd := minf(1.0, 2.0 / maxf(0.1, burning))
 	for i in h.n:
 		var hot: float = minf(h.fire[i] / 1000.0, 0.6)
 		var x := (0.46 - 0.92 * (i + 0.5) / h.n) * long

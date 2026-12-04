@@ -39,6 +39,7 @@ class Piece:
 	var wait := 0.0           ## Until the next one leaves.
 	var roll := INF           ## How far it was turned over when the first one left. The others go right after.
 	var key := 0              ## Of its smoke.
+	var smoked := Vector2.INF     ## Where its last puff of smoke is.
 	var late := 0.0           ## How long they have waited for it to turn upright.
 
 	func at() -> Vector2:
@@ -246,6 +247,8 @@ func step(delta: float) -> void:
 		elif w.h <= 0.0:
 			all.erase(w)
 			b._splash(w.p, d[3] * (1.6 if w.big else 1.05))
+			if d[2] > 0.5 and b.in_sight(w.p):          # The fire goes out with a hiss.
+				for i in 6: b.pyro.puff(w.p + Vector2(randf_range(-16, 16), randf_range(-8, 4)), randf_range(50, 90), randf_range(1.6, 3.4), Color(Pyro.STEAM if i % 2 else Color(0.2, 0.19, 0.18), 0.6), Vector2(randf_range(-22, 22), -randf_range(16, 48)), 0.22, 0.5, 0.9, i * 0.08)
 
 
 func _burn(w: Piece, fire: float) -> void:
@@ -259,7 +262,11 @@ func _burn(w: Piece, fire: float) -> void:
 	var hot := fire * clampf(1.5 - w.t * (0.25 if fire > 0.6 else 0.8), 0.0, 1.0)
 	if not w.key: w.key = 1000000 + randi() % 1000000000
 	if hot > 0.05: b.pyro.comet(q, w.v - Vector2(0, w.vh), 0.95 * k, hot, w.key % 991)
-	b.pyro.exhaust.streak(w.key, q, randf_range(34, 46) * k, (2.2 + 3.0 * fire), Color(0.09, 0.085, 0.08, 0.45 + 0.6 * fire))
+	if fire < 0.5:
+		b.pyro.exhaust.streak(w.key, q, 24.0 * k, 2.0 + 2.0 * fire, Color(0.12, 0.115, 0.11, 0.5 + 0.4 * fire))
+	elif w.smoked == Vector2.INF or q.distance_to(w.smoked) > 11.0 * k:      # Thick black smoke that rolls.
+		w.smoked = q
+		if b.in_sight(q): b.pyro.puff(q, randf_range(52, 84) * k, randf_range(2.2, 4.2), Color(Pyro.SOOT, 0.85), w.v * 0.22 + Vector2.from_angle(randf() * TAU) * 9.0, 0.34, 1.2 * hot, 0.8)
 
 
 ## One piece of an aircraft, wherever somebody wants to have it.

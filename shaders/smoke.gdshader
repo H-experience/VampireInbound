@@ -15,6 +15,7 @@ varying vec2 ua;
 varying vec2 ub;
 varying flat vec4 k;                                                   // Between the frames, how old, light from below, what it is.
 varying vec4 tint;
+varying vec2 from_mid;
 
 void vertex() {
 	float t = mod(now - INSTANCE_CUSTOM.x + 80.0, 64.0) - 16.0, q = t / INSTANCE_CUSTOM.y, what = INSTANCE_CUSTOM.z;
@@ -22,6 +23,7 @@ void vertex() {
 	vec2 v = MODEL_MATRIX[0].xy, p = MODEL_MATRIX[3].xy;
 	float size = MODEL_MATRIX[1].x, from = MODEL_MATRIX[1].y;
 	tint = COLOR;
+	from_mid = UV * 2.0 - 1.0;
 	if (COLOR.a <= 0.0 || q < 0.0 || q >= 1.0) { VERTEX = vec2(0.0); }
 	else if (what < SMOKE) {
 		float e = (1.0 - exp(-1.7 * t)) / 1.7;
@@ -61,6 +63,7 @@ void fragment() {
 		vec4 c = mix(texture(puffs, ua), texture(puffs, ub), k.x);
 		float gone = smoothstep(0.2, 1.0, k.y);                          // The thin parts go first.
 		float left = tint.a * smoothstep(0.0, 0.04, k.y) * (1.0 - gone) * mix(1.0, 0.45, smoothstep(0.1, 0.6, k.y)) * smoothstep(gone * 0.85 - 0.15, gone * 0.85 + 0.3, c.a);
+		left *= 1.0 - smoothstep(mix(0.9, -0.1, gone), 1.15, length(from_mid));
 		vec3 s = tint.rgb * (sun * c.r + sky * c.g);
 		COLOR = vec4((s + vec3(1.0, 0.36, 0.07) * c.b * k.z * (0.35 + 0.65 * night)) * left, c.a * left);
 	}

@@ -364,7 +364,7 @@ func _ready() -> void:
 			await wait(0.1)
 			if scene() is Battle and not get_tree().root.get_children().any(func(n: Node) -> bool: return n is Loading): break
 		await wait(0.5)
-		check(scene() is Battle and scene().director.on and scene().admirals.size() == 2, "a battle can be watched (%s)" % [[scene(), scene().get("director") and scene().director.on, scene().get("admirals")]])
+		check(scene() is Battle and scene().director.on and scene().admirals.size() == scene().sim.fleets.size(), "a battle can be watched (%s)" % [[scene(), scene().get("director") and scene().director.on, scene().get("admirals")]])
 		await key(KEY_ESCAPE); await wait(0.5)
 		check(scene().has_method("arsenal") and Journal.files().size() == 1, "Escape ends it, and it is not kept")
 	_end()
