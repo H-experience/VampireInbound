@@ -114,7 +114,7 @@ func _process(delta: float) -> void:
 	if b.now - _plan_at > 0.2 or b.now < _plan_at or b.paused:
 		_plan_at = b.now
 		_plans.clear()
-		if b.target and b.me.alive:
+		if b.target and b.leads():
 			for pct: int in [25, 50, 100]:
 				_plans[pct] = b.sim.plan_strike(b.me, b.target, pct)
 		_replan()
@@ -130,7 +130,7 @@ func _process(delta: float) -> void:
 func _replan() -> void:
 	salvo = {}
 	_guns = []
-	if b.planning and b.me.alive:
+	if b.planning and b.leads():
 		_guns = b.sim.shooters(b.me, b.aim)
 		salvo = b.sim.plan_salvo(b.me, b.aim, b.fire, b.together, b.escort)
 
@@ -280,7 +280,7 @@ func _draw() -> void:
 
 func _minimap(r: Rect2) -> void:
 	_map = r
-	var go := [["WHOLE MAP", "M", KEY_M, "Shows the whole sea, or goes back to your carrier."], ["CARRIER", "F", KEY_F, "Looks at your carrier."], ["LAST ALARM", "V", KEY_V, "Looks at the place of the last alarm."]]
+	var go := [["WHOLE MAP", "M", KEY_M, "Shows the whole sea, or goes back to your carrier."], ["CARRIER", "F", KEY_F, "Looks at your carrier." if b.me.alive else "Looks at your ships and the carriers of your friends, one after the other."], ["LAST ALARM", "V", KEY_V, "Looks at the place of the last alarm."]]
 	var x := r.position.x - 3
 	var names := 0.0
 	for g: Array in go: names += command.wide(g[0], LOW, BOLD)
@@ -313,7 +313,10 @@ func _minimap(r: Rect2) -> void:
 		var q := _to_map(b.pos(s.x, s.y) if mine or b.sim.visible(s) else b.pos(s.lx, s.ly))
 		var e := 4.5 if s.slot < 0 else 3.0
 		var sc := Color(Art.paint(s.team), 1.0 if mine or b.sim.visible(s) else 0.5)
-		if mine:      # As on the sea: your ships are round, theirs are diamonds.
+		if b.ally(s):      # As on the sea: your ships are round, those of friends are rings, theirs are diamonds.
+			draw_circle(q, e, sc.darkened(0.75))
+			draw_arc(q, e - 0.5, 0, TAU, 16, sc.lightened(0.1), 2.0)
+		elif mine:
 			draw_circle(q, e, sc)
 			if s.slot < 0: draw_arc(q, e, 0, TAU, 16, Color.WHITE, 1.0)
 		else:
@@ -329,7 +332,7 @@ func _minimap(r: Rect2) -> void:
 		var q := _to_map(b.pos(s.x, s.y) if mine or b.sim.visible(s) else b.pos(s.lx, s.ly))
 		var c := Color(Art.paint(s.team).lightened(0.25), 1.0 if mine or b.sim.visible(s) else 0.55)
 		draw_line(q - Vector2(5, 0), q + Vector2(5, 0), Color(1, 1, 1, c.a), 1.5)
-		draw_colored_polygon(PackedVector2Array([q + Vector2(-4, 1), q + Vector2(4, 1), q + Vector2(2, 4.5), q + Vector2(-2, 4.5)]), c)
+		draw_colored_polygon(PackedVector2Array([q + Vector2(-4, 1), q + Vector2(4, 1), q + Vector2(2, 4.5), q + Vector2(-2, 4.5)]), c if not b.ally(s) else c.darkened(0.5))
 	for t in b.sim.torps:
 		if b.depths.shows(t):
 			draw_rect(Rect2(_to_map(b.pos(t.x, t.y)) - Vector2.ONE, Vector2(2.5, 2.5)), Color(1, 0.9, 0.4) if t.team == b.me.team else Color(1, 0.35, 0.8))
@@ -371,7 +374,7 @@ var _care_at := Rect2()
 func _damage_panel(w: float, y: float) -> void:
 	_care_at = Rect2()
 	var s := b.picked
-	_ship_pic.visible = s != null and s.team == b.me.team and not menu and over < 0.0
+	_ship_pic.visible = s != null and s.fleet == b.me and not menu and over < 0.0
 	if not _ship_pic.visible:
 		return
 	var h := s.hull
@@ -482,7 +485,7 @@ func _waiting() -> bool:
 
 ## Who fires how much at whom, and when it arrives.
 func _planner(w: float, y: float) -> void:
-	if not b.planning or menu or over >= 0.0 or not b.me.alive or b.aim.is_empty():
+	if not b.planning or menu or over >= 0.0 or not b.leads() or b.aim.is_empty():
 		return
 	var rows := maxi(1, _guns.size())
 	var r := Rect2(w - 758, y - 8 - 214 - maxi(rows * 46, b.aim.size() * 34), 748, 214 + maxi(rows * 46, b.aim.size() * 34))
@@ -701,29 +704,48 @@ func _top(w: float) -> void:
 		txt(q.position + Vector2(0, 18), str(n), LOW, Color(0.03, 0.05, 0.06) if n == d else DIM, BOLD, 1, 24)
 	txt(Vector2(r.position.x + 243, 29), "%02d:%02d" % [b.sim.tick / 1200, b.sim.tick / Sim.TPS % 60], 19, INK, BOLD)
 	txt(Vector2(r.position.x, 29), "PAUSED" if b.paused else "%dx" % Battle.SPEEDS[b.speed], LOW, GOLD if b.paused or b.speed else DIM, BOLD, 2, 382)
-	if b.linked(): _others(r)
+	if b.linked() or b.sim.fleets.size() > 2 and over < 0.0: _others(r)
 	_hot.append([r, b.faster, Callable(), "The lower the DEFCON, the faster points, launchers and jets. At DEFCON 1 no ships arrive, nothing is repaired and air defence missiles are not refilled.\nSpace pauses, Tab or a click changes the speed.%s" % ("\nThe speed changes once all players want it. Enter: write to them." if b.linked() else "")])
 
 
-## Beside the clock: who else is in the battle, and how far away.
+## Beside the clock: who else is in the battle, and how far away. With several fleets also who still has a carrier.
 func _others(r: Rect2) -> void:
 	var m := b.link
-	if b.wish > b.speed: txt(Vector2(r.position.x, 64), "You want %dx, the others do not yet" % Battle.SPEEDS[b.wish], LOW, DIM, FONT, 1, r.size.x)
+	if b.linked() and b.wish > b.speed and b.me.alive: txt(Vector2(r.position.x, 64), "You want %dx, the others do not yet" % Battle.SPEEDS[b.wish], LOW, DIM, FONT, 1, r.size.x)
+	var two := b.sim.fleets.size() == 2
 	for side in 2:
-		var x := r.position.x - 12 if side == 0 else r.end.x + 12
-		for i in m.seats.size():
-			var s: Dictionary = m.seats[i]
-			if (s.team == b.me.team) != (side == 0): continue
-			var ms: int = m.ping if not m.hosting and i == 0 else (s.ping if m.hosting else 0)
-			var bad: bool = s.who == Match.Who.HUMAN and s.away or i == 0 and m.lost_at > 0
-			var t := m.called(i) + ("  no connection" if bad else ("  %d ms" % ms if ms and s.who == Match.Who.HUMAN else ""))
-			var tw := command.wide(t, LOW, BOLD) + 30
-			var q := Rect2(x - tw if side == 0 else x, 8, tw, 28)
-			draw_rect(q, Color(0.04, 0.07, 0.085, 0.85))
-			draw_rect(Rect2(q.position if side else Vector2(q.end.x - 4, 8), Vector2(4, 28)), Art.paint(s.team))
-			txt(q.position + Vector2(13, 20), t, LOW, ALARM if bad else (GOLD if ms > 250 else INK), BOLD)
+		var room := (r.position.x - 24) if side == 0 else (size.x - r.end.x - 24 - 98)      # The button of the log is in the corner.
+		var x := 0.0
+		var y := 8.0
+		for f in b.sim.fleets:
+			if (f.team == b.me.team) != (side == 0) or f == b.me and not two: continue
+			var i := f.id
+			var t := b.who(f)
+			var ms := 0
+			var bad := false
+			if b.linked():
+				var s: Dictionary = m.seats[i]
+				ms = m.ping if not m.hosting and i == 0 else (s.ping if m.hosting else 0)
+				bad = s.who == Match.Who.HUMAN and s.away or i == 0 and m.lost_at > 0
+				if s.who != Match.Who.HUMAN: ms = 0
+				if s.who == Match.Who.CPU and not t.begins_with("Computer"): t += " (computer)"
+			if bad: t += "  no connection"
+			elif not f.alive: t += "  lost"
+			elif ms and (two or ms > 250): t += "  %d ms" % ms
+			var tw := minf(command.wide(t, LOW, BOLD) + 30, room)
+			if x + tw > room:
+				x = 0.0
+				y += 32.0
+			var q := Rect2(r.position.x - 12 - x - tw if side == 0 else r.end.x + 12 + x, y, tw, 28)
+			draw_rect(q, Color(0.12, 0.2, 0.23, 0.95) if q.has_point(mouse) and not two else Color(0.04, 0.07, 0.085, 0.85))
+			draw_rect(Rect2(q.position if side else Vector2(q.end.x - 4, y), Vector2(4, 28)), Art.paint(f.team) if f.alive else DIM.darkened(0.4))
+			command.fit(q.position + Vector2(13, 20), t, LOW, ALARM if bad else (GOLD if ms > 250 else (INK if f.alive else DIM)), BOLD, tw - 26)
+			if not f.alive: draw_line(q.position + Vector2(13, 14), q.position + Vector2(13 + command.wide(b.who(f), LOW, BOLD), 14), DIM, 1.5)
 			_cover.append(q)
-			x += (-tw - 8) if side == 0 else tw + 8
+			if not two:
+				var go := b.watch.bind(f) if side == 0 and f.alive else func() -> void: pass
+				_hot.append([q, go, Callable(), "%s, %s.%s" % [b.who(f), f.carrier.name if f.alive else "has lost the carrier", "\nClick: look there." if side == 0 and f.alive else ""]])
+			x += tw + 8
 
 
 func _feed(y: float) -> void:
@@ -820,8 +842,8 @@ func _banner(w: float) -> void:
 	if over >= 0.0:
 		if over > 1.2 and over <= _watched:
 			var won := b.sim.winner == b.me.team
-			var foe: Sim.Fleet = b.sim.fleets.filter(func(f: Sim.Fleet) -> bool: return f.team != b.sim.winner)[0]
-			headline(w, "VICTORY" if won else "DEFEAT", "%s is lost" % foe.carrier.name if foe.carrier else "", GREEN if won else ALARM, clampf(over - 1.2, 0.0, 1.0))
+			var c := b.last_lost
+			headline(w, "VICTORY" if won else "DEFEAT", ("%s is lost" % c.name if b.sim.fleets.size() == 2 else "%s, led by %s, was the last %s" % [c.name, "you" if c.fleet == b.me else b.who(c.fleet), "enemy carrier" if won else "carrier of your side"]) if c else "", GREEN if won else ALARM, clampf(over - 1.2, 0.0, 1.0))
 		return
 	if b.banner_t > 0.0:
 		headline(w, b.banner, b.banner_sub, Color.WHITE if b.banner_bad and fmod(b.banner_t, 0.5) < 0.12 else (ALARM if b.banner_bad else GOLD), minf(1.0, b.banner_t * 1.5))
@@ -837,6 +859,12 @@ func _banner(w: float) -> void:
 		_cover.append(Rect2(w / 2 - tw / 2 - 16, 52, tw + 32, 32))
 		draw_rect(Rect2(w / 2 - tw / 2 - 16, 52, tw + 32, 32), Color(0.35, 0.04, 0.03, 0.85))
 		txt(Vector2(w / 2 - tw / 2, 75), s, 20, Color(1, 0.85, 0.8), BOLD)
+	elif b.theirs and b.banner_t <= 0.0:      # Friends have their own alarm. Here it is only good to know.
+		var s := "Missiles heading for " + ", ".join(b.theirs.keys().map(func(f: Sim.Fleet) -> String: return "%s: %d" % [b.who(f), b.theirs[f][0]]))
+		var tw := command.wide(s, LOW, BOLD)
+		_cover.append(Rect2(w / 2 - tw / 2 - 14, 52, tw + 28, 28))
+		draw_rect(Rect2(w / 2 - tw / 2 - 14, 52, tw + 28, 28), Color(0.05, 0.09, 0.12, 0.8))
+		txt(Vector2(w / 2 - tw / 2, 72), s, LOW, Battle.ALLY, BOLD)
 
 
 func _tips() -> void:
@@ -864,9 +892,10 @@ func _tips() -> void:
 			return
 	if _rest > 0.3 and _rest_on and not b.planning:      # A ship on the map.
 		var s := _rest_on
-		var mine := s.team == b.me.team
-		var lines := ["%s, %s" % [Data.label(s.type), Data.SHIPS[s.type].role.to_lower()], "Click: look after her" if mine else "Click: plan a strike"]
-		if mine: lines.push_front(s.name)
+		var mine := s.fleet == b.me
+		var lines := ["%s, %s" % [Data.label(s.type), Data.SHIPS[s.type].role.to_lower()], "Click: look after her" if mine else ("%s leads her" % b.who(s.fleet) if b.ally(s) else "Click: plan a strike")]
+		if mine or b.ally(s): lines.push_front(s.name)
+		elif b.sim.fleets.size() > 2: lines.insert(1, "Led by " + b.who(s.fleet))
 		var tw := 0.0
 		for l: String in lines: tw = maxf(tw, FONT.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x)
 		var r := Rect2((mouse + Vector2(22, 18)).min(Vector2(size.x - tw - 32, size.y - Battle.BOTTOM - 24 - lines.size() * 23)), Vector2(tw + 24, lines.size() * 23 + 12))
