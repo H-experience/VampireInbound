@@ -57,6 +57,7 @@ static func open(journal: Journal, where: Node) -> Debrief:
 
 
 func _ready() -> void:
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
 	modulate.a = 0.0

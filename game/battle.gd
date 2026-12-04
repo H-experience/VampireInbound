@@ -46,6 +46,7 @@ var paused := false
 var speed := 0
 var reveal := false
 var target: Sim.Ship                      ## What STRIKE points at.
+var _chosen := false                      ## The player has picked it, so it stays.
 var planning := false                     ## The strike planner is open.
 var aim: Array = []                       ## Its targets: [ship, share]
 var fire: Dictionary = {}                 ## Missiles per kind of shooter; all of them where nothing is set.
@@ -294,6 +295,7 @@ func _process(delta: float) -> void:
 	_screen(delta)
 	if target and (not target.alive or not sim.known(target)):
 		target = null
+		_chosen = false
 	aim = aim.filter(func(a: Array) -> bool: return a[0].alive and sim.known(a[0]))
 	if not target:
 		target = aim[0][0] if aim else best_target()
@@ -650,6 +652,7 @@ func _contact_made(s: Sim.Ship) -> void:
 	var where := bearing(pos(s.x, s.y))
 	say("Contact in the %s: %s" % [where, ", ".join(names)], Color(1.0, 0.8, 0.4), "contact%d" % _contact.n)
 	var big := s.slot < 0
+	if big and not _chosen and not planning: target = s      # The one that counts.
 	if now - float(_announced.get(big, -999.0)) < 90.0 or not big and not _announced.is_empty():
 		return
 	_announced[big] = now
@@ -1615,6 +1618,7 @@ func aim_at(s: Sim.Ship) -> void:
 	elif aim.size() < 6:
 		aim.append([s, 1])
 	target = aim[0][0]
+	_chosen = true
 
 
 func plan(on: bool) -> void:

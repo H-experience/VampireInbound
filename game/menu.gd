@@ -1,6 +1,10 @@
 extends Control
 ## Pick a side and a difficulty, then fight.
 
+const WHAT := {"easy": "The enemy is slow to react and slow to buy", "normal": "The enemy strikes when it can and spends what it has", "hard": "The enemy reacts at once and spends every point at once"}
+const KEYS := [[["Right-click", "sail there"], ["Click an enemy", "plan a strike"], ["Q", "fire 25%"], ["E", "50%"], ["R", "100%"], ["Space", "pause"], ["Tab", "speed"]],
+	[["W A S D", "look around"], ["Wheel", "zoom"], ["M", "whole map"], ["F", "carrier"], ["V", "last alarm"], ["H", "damaged ships"], ["L", "kill log"], ["Alt", "names"], ["F11", "full screen"]]]
+
 var _side := "usa"
 var _level := "normal"
 var _hot: Array = []
@@ -12,6 +16,7 @@ static var last := {"side": "usa", "level": "normal"}
 
 
 func _ready() -> void:
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_side = last.side
 	_level = last.level
@@ -126,29 +131,50 @@ func _draw() -> void:
 		x += cw + 28
 	x = w / 2 - 3 * 170 / 2.0 - 10
 	for l: String in ["easy", "normal", "hard"]:
-		var r := Rect2(x, 722, 170, 54)
+		var r := Rect2(x, 716, 170, 54)
 		var on := _level == l
 		draw_rect(r, Color(0.12, 0.3, 0.3) if on else Color(0.04, 0.085, 0.11, 0.94))
 		draw_rect(r, Color(0.4, 1, 0.7) if on else Color(1, 1, 1, 0.22 if r.has_point(m) else 0.1), false, 2)
 		_txt(r.position + Vector2(0, 35), l.capitalize(), 21, Color.WHITE if on else Color(0.7, 0.78, 0.8), 170)
 		_hot.append([r, func() -> void: _level = l])
 		x += 180
-	var go := Rect2(w / 2 - 180, 806, 360, 78)
+	var go := Rect2(w / 2 - 180, 818, 360, 74)
 	draw_rect(go, Color(0.85, 0.25, 0.16) if go.has_point(m) else Color(0.68, 0.18, 0.12))
 	draw_rect(go, Color(1, 0.6, 0.5), false, 3)
-	_txt(go.position + Vector2(0, 51), "SET SAIL", 34, Color.WHITE, 360)
+	_txt(go.position + Vector2(0, 49), "SET SAIL", 34, Color.WHITE, 360)
 	_hot.append([go, _start])
-	_sliders.position = Vector2(w / 2 - 640, 780)
+	_sliders.position = Vector2(w / 2 - 736, 752)
 	if _fought:
-		var lb := Rect2(w / 2 + 410, 818, 200, 54)
+		var lb := Rect2(w / 2 + 410, 828, 200, 54)
 		draw_rect(lb, Color(0.12, 0.24, 0.28) if lb.has_point(m) else Color(0.05, 0.11, 0.14))
 		draw_rect(lb, Color(1, 1, 1, 0.25), false, 2)
 		_txt(lb.position + Vector2(0, 35), "Last battles", 21, Color.WHITE, 200)
 		_hot.append([lb, battles])
-	var ar := Rect2(w / 2 + 200, 818, 200, 54)
+	var ar := Rect2(w / 2 + 200, 828, 200, 54)
 	draw_rect(ar, Color(0.12, 0.24, 0.28) if ar.has_point(m) else Color(0.05, 0.11, 0.14))
 	draw_rect(ar, Color(1, 1, 1, 0.25), false, 2)
 	_txt(ar.position + Vector2(0, 35), "Arsenal", 21, Color.WHITE, 200)
 	_hot.append([ar, arsenal])
-	_txt(Vector2(0, 930), "Right-click: move the fleet     Click an enemy: aim the strike     Q E R: fire 25, 50, 100%     Wheel: zoom     M: whole map     Alt: names     L: kill log     Space: pause", 17, Color(0.5, 0.65, 0.68), w, false)
-	_txt(Vector2(0, 958), "W A S D: camera     F: find the fleet     V: last alarm     G: submarines hunt or guard     Tab: game speed     F11: full screen", 17, Color(0.5, 0.65, 0.68), w, false)
+	_txt(Vector2(0, 798), WHAT[_level], 18, Color(0.6, 0.75, 0.76), w, false)
+	_keys(Vector2(w / 2, 938))
+
+
+## The keys, as they are drawn in the battle.
+func _keys(p: Vector2) -> void:
+	for row: Array in KEYS:
+		var wide := -30.0
+		for k: Array in row:
+			wide += _wide(k[0], true) + 14 + 8 + _wide(k[1], false) + 30
+		var x := p.x - wide / 2
+		for k: Array in row:
+			var r := Rect2(x, p.y - 18, _wide(k[0], true) + 14, 25)
+			draw_rect(r, Color(0.03, 0.06, 0.08, 0.9))
+			draw_rect(r, Color(0.6, 0.8, 0.8, 0.45), false, 1.0)
+			_txt(Vector2(x + 7, p.y), k[0], 17, Color(0.85, 0.94, 0.94))
+			_txt(Vector2(r.end.x + 8, p.y), k[1], 17, Color(0.6, 0.75, 0.77), 0.0, false)
+			x += r.size.x + 8 + _wide(k[1], false) + 30
+		p.y += 38
+
+
+func _wide(s: String, bold: bool) -> float:
+	return (Hud.BOLD if bold else Hud.FONT).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x

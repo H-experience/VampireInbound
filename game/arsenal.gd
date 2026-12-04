@@ -52,8 +52,12 @@ var _hot: Array = []
 
 
 static func units(n: String) -> Array:
-	return [["SHIPS", ["nimitz", "ticonderoga", "burke", "losangeles"]], ["AIRCRAFT", ["f14b", "fa18c", "b52g", "e2c", "sh60"]], ["ANTI-SHIP MISSILES AND TORPEDOES", ["harpoon", "mk48", "mk46"]], ["AIR-TO-AIR MISSILES", ["phoenix", "amraam", "aim7", "sidewinder"]], ["AIR DEFENCE MISSILES", ["sm2", "sparrow"]]] if n == "usa" \
-		else [["SHIPS", ["kuznetsov", "kirov", "slava", "sovremenny", "oscar"]], ["AIRCRAFT", ["su33", "tu22m3", "ka31", "ka27"]], ["ANTI-SHIP MISSILES", ["granit", "bazalt", "moskit", "kh22"]], ["AIR-TO-AIR MISSILES AND TORPEDOES", ["r27", "r27t", "r73", "type65", "umgt"]], ["AIR DEFENCE MISSILES", ["s300f", "uragan", "kinzhal"]]]
+	return [["SHIPS AND SUBMARINES", ["nimitz", "ticonderoga", "burke", "losangeles"]], ["AIRCRAFT", ["f14b", "fa18c", "b52g", "e2c", "sh60"]], ["ANTI-SHIP MISSILES", ["harpoon"]], ["TORPEDOES", ["mk48", "mk46"]], ["AIR-TO-AIR MISSILES", ["phoenix", "amraam", "aim7", "sidewinder"]], ["AIR DEFENCE MISSILES", ["sm2", "sparrow"]]] if n == "usa" \
+		else [["SHIPS AND SUBMARINES", ["kuznetsov", "kirov", "slava", "sovremenny", "oscar"]], ["AIRCRAFT", ["su33", "tu22m3", "ka31", "ka27"]], ["ANTI-SHIP MISSILES", ["granit", "bazalt", "moskit", "kh22"]], ["AIR-TO-AIR MISSILES", ["r27", "r27t", "r73"]], ["TORPEDOES", ["type65", "umgt"]], ["AIR DEFENCE MISSILES", ["s300f", "uragan", "kinzhal"]]]
+
+
+## Ships that bring a light torpedo to a submarine with a rocket: {torpedo: [rocket, ...]}
+const BY_ROCKET := {"mk46": "asroc", "umgt": "rpk6"}
 
 
 ## [[weapon, how many], ...]
@@ -75,6 +79,7 @@ static func load_text(id: String) -> String:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func _process(_d: float) -> void:
@@ -131,14 +136,15 @@ func _draw() -> void:
 	_t(back.position + Vector2(52, 31), "Back", 20, Color.WHITE, Hud.BOLD)
 	_hot.append([back, func() -> void: done.call()])
 	var y := 128.0
+	var at := 0      # Five cards in a row. A group that still fits goes beside the one before.
 	for g: Array in units(side):
-		_t(Vector2(x0, y + 14), g[0], 15, Hud.GREEN, Hud.BOLD)
-		y += 24
-		var x := x0
+		if at + g[1].size() > 5:
+			y += 162
+			at = 0
+		_t(Vector2(x0 + at * 168, y + 15), g[0], 17 if Hud.BOLD.get_string_size(g[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x < g[1].size() * 168 else 15, Hud.GREEN, Hud.BOLD)
 		for id: String in g[1]:
-			_card(id, Rect2(x, y, 194, 118), team, m)
-			x += 202
-		y += 136
+			_card(id, Rect2(x0 + at * 168, y + 25, 162, 118), team, m)
+			at += 1
 	_detail(Rect2(x0 + 850, 128, 830, 820), team, m)
 
 
@@ -146,9 +152,11 @@ func _card(id: String, r: Rect2, team: int, m: Vector2) -> void:
 	var on := id == pick
 	draw_rect(r, Color(0.13, 0.27, 0.33) if on else (Color(0.085, 0.16, 0.2) if r.has_point(m) else Color(0.055, 0.11, 0.14)))
 	draw_rect(r, Hud.GREEN if on else Color(1, 1, 1, 0.12), false, 2)
-	Art.draw_icon(self, id, team, Rect2(r.position + Vector2(20, 2), Vector2(154, 90)))
+	Art.draw_icon(self, id, team, Rect2(r.position + Vector2(8, 2), Vector2(r.size.x - 16, 90)))
 	var n: String = (Data.WEAPONS[id] if Data.WEAPONS.has(id) else (Data.SHIPS[id] if Data.SHIPS.has(id) else Data.PLANES[id])).name
-	_t(r.position + Vector2(97 - Hud.FONT.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x / 2, 110), n, 15, Color.WHITE if on else Hud.INK)
+	var sz := 17
+	while sz > 14 and Hud.FONT.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > r.size.x - 8: sz -= 1
+	_t(r.position + Vector2((r.size.x - Hud.FONT.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x) / 2, 110), n, sz, Color.WHITE if on else Hud.INK)
 	_hot.append([r, func() -> void: pick = id])
 
 
@@ -165,7 +173,7 @@ func _detail(r: Rect2, team: int, m: Vector2) -> void:
 	_t(p, d.name, 34, Color.WHITE, Hud.BOLD)
 	var role := ""
 	if weapon:
-		role = {"asm": "Anti-ship missile", "sam": "Air defence missile", "aam": "Air-to-air missile", "torp": "Torpedo"}[d.kind]
+		role = {"asm": "Anti-ship missile", "sam": "Air defence missile", "aam": "Air-to-air missile", "torp": "Light torpedo against submarines" if BY_ROCKET.has(pick) else "Torpedo against ships and submarines"}[d.kind]
 		if d.kind == "aam":
 			role += ", follows heat. Flares fool it." if d.get("ir", false) else (", guided by the jet's radar. Notching shakes it off, chaff helps." if d.get("led", false) else ", has its own radar. Chaff fools it.")
 		elif d.kind == "asm":
@@ -178,8 +186,8 @@ func _detail(r: Rect2, team: int, m: Vector2) -> void:
 	var blue := Color(0.4, 0.75, 1.0)
 	var red := Color(1.0, 0.5, 0.35)
 	if weapon:
-		_bar(p, "Range", sqrt(d.range / 60.0), "%d" % d.range, blue)
-		_bar(p + Vector2(0, 30), "Speed", d.speed / 3.4, "%.1f" % d.speed, Color(0.5, 0.95, 0.65))
+		_bar(p, "Range", sqrt(d.range / 60.0), "%.1f screens" % (d.range / 20.0), blue)
+		_bar(p + Vector2(0, 30), "Speed", d.speed / 3.4, "a screen in %d s" % roundi(20.0 / d.speed), Color(0.5, 0.95, 0.65))
 		if d.kind == "torp":
 			_bar(p + Vector2(0, 60), "Damage", d.dmg / 600.0, "%d" % d.dmg, red)
 			_bar(p + Vector2(0, 90), "Catches a submarine", d.pk_msl / 100.0, "%d%%" % d.pk_msl, Hud.GOLD)
@@ -192,39 +200,39 @@ func _detail(r: Rect2, team: int, m: Vector2) -> void:
 		_t(p + Vector2(0, 144), "Carried by", 17, Hud.DIM)
 		var x := p.x + 190
 		for id: String in Data.SHIPS.keys() + Data.PLANES.keys():
-			if loadout(id).any(func(w: Array) -> bool: return w[0] == pick):
-				_small(id, Rect2(x, p.y + 122, 180, 96), team, m, "")
-				x += 188
+			if loadout(id).any(func(w: Array) -> bool: return w[0] == pick) or Data.SHIPS.has(id) and Data.SHIPS[id].get("rocket", "") == BY_ROCKET.get(pick, "-"):
+				_small(id, Rect2(x, p.y + 122, 150, 96), team, m, "")
+				x += 156
 	else:
 		if Data.SHIPS.has(pick):
 			_bar(p, "Size", sqrt(d.tons / 97000.0), "%d tonnes, %d sections" % [d.tons, d.cells], Color(0.5, 0.95, 0.65))
 			if d.has("sub"):
-				_bar(p + Vector2(0, 30), "Noise", d.noise / 100.0, "heard at %d%% of the distance" % d.noise, Hud.GOLD)
-				_bar(p + Vector2(0, 60), "Sonar", d.sonar / 7.0, "%.1f" % d.sonar, blue)
+				_bar(p + Vector2(0, 30), "Noise", d.noise / 100.0, ("quiet, " if d.noise < 70 else "loud, ") + "%d%% of the average" % d.noise, Hud.GOLD)
+				_bar(p + Vector2(0, 60), "Sonar", d.sonar / 7.0, "%.1f screens" % (d.sonar / 20.0), blue)
 			else:
 				_bar(p + Vector2(0, 30), "Guns against missiles", d.ciws / 10.0, "%d%% a burst" % d.ciws, Hud.GOLD)
 				var arms: Array = [d.get("rocket", ""), d.get("rbu", "")].filter(func(x: String) -> bool: return x != "").map(func(x: String) -> String: return Data.WEAPONS[x].name)
-				_bar(p + Vector2(0, 90), "Sonar", d.sonar / 7.0, "%.1f%s" % [d.sonar, ", " + " and ".join(arms) if arms else ""], blue)
+				_bar(p + Vector2(0, 90), "Sonar", d.sonar / 7.0, "%.1f screens%s" % [d.sonar / 20.0, ", " + " and ".join(arms) if arms else ""], blue)
 			if d.has("gun"):
-				_bar(p + Vector2(0, 60), "Guns against ships", d.gun[1] * d.gun[2] / d.gun[3] / 40.0, "range %.1f" % d.gun[0], red)
+				_bar(p + Vector2(0, 60), "Guns against ships", d.gun[1] * d.gun[2] / d.gun[3] / 40.0, "reach %.1f screens" % (d.gun[0] / 20.0), red)
 			if d.has("deck"):
 				_bar(p + Vector2(0, 60), "Aircraft", d.deck / 42.0, str(d.deck), blue)
 		else:
-			_bar(p, "Speed", d.speed / 1.35, "%.2f" % d.speed, Color(0.5, 0.95, 0.65))
-			_bar(p + Vector2(0, 30), "Sees aircraft at", d.see[1] / 32.0, "%d" % d.see[1], blue)
+			_bar(p, "Speed", d.speed / 1.35, "a screen in %d s" % roundi(20.0 / d.speed), Color(0.5, 0.95, 0.65))
+			_bar(p + Vector2(0, 30), "Sees aircraft at", d.see[1] / 32.0, "%.1f screens" % (d.see[1] / 20.0), blue)
 			_bar(p + Vector2(0, 60), "Flares and chaff", (d.cm[0] + d.cm[1]) / 14.0, "%d and %d salvos" % [d.cm[0], d.cm[1]], Hud.GOLD)
-		_t(p + Vector2(0, 124), "Carries", 17, Hud.DIM)
+		_t(p + Vector2(0, 146), "Carries", 17, Hud.DIM)
 		var x := p.x
 		for w: Array in loadout(pick):
-			_small(w[0], Rect2(x, p.y + 138, 180, 110), team, m, "%d x " % w[1])
+			_small(w[0], Rect2(x, p.y + 158, 180, 110), team, m, "%d x " % w[1])
 			x += 190
 		if loadout(pick).is_empty():
-			_t(p + Vector2(190, 124), "Only a radar", 17)
+			_t(p + Vector2(190, 146), "Only a radar", 17)
 
 
 func _small(id: String, r: Rect2, team: int, m: Vector2, before: String) -> void:
 	draw_rect(r, Color(0.1, 0.19, 0.235) if r.has_point(m) else Color(0.06, 0.12, 0.15))
 	Art.draw_icon(self, id, team, Rect2(r.position + Vector2(20, 2), Vector2(r.size.x - 40, r.size.y - 30)))
 	var n: String = before + (Data.WEAPONS[id] if Data.WEAPONS.has(id) else (Data.SHIPS[id] if Data.SHIPS.has(id) else Data.PLANES[id])).name
-	_t(r.position + Vector2(r.size.x / 2 - Hud.FONT.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x / 2, r.size.y - 10), n, 15)
+	_t(r.position + Vector2(r.size.x / 2 - Hud.FONT.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x / 2, r.size.y - 10), n, 16)
 	_hot.append([r, func() -> void: pick = id])

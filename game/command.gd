@@ -112,6 +112,8 @@ func _doing() -> Array:
 	var me := b.me
 	if not me.alive:
 		return ["Carrier lost", RED]
+	if h.over >= 0.0:
+		return ["The battle is won", Hud.GREEN]
 	if b.inbound > 0:
 		return ["Under attack, radars on" if me.stance == Sim.Stance.FIGHT or b.sim.tick < me.alert_until else "Under attack", RED]
 	if me.stance == Sim.Stance.BACK:
@@ -128,7 +130,7 @@ func _doing() -> Array:
 func _fleet(r: Rect2) -> void:
 	h.txt(r.position + Vector2(0, 15), "FLEET", 16, Hud.GREEN, Hud.BOLD)
 	var doing := _doing()
-	h.txt(r.position + Vector2(0, 15), doing[0], 15, doing[1], Hud.FONT, 2, r.size.x)
+	h.txt(r.position + Vector2(0, 15), doing[0], 16, doing[1], Hud.FONT, 2, r.size.x)
 	var names := [["SILENT", "hard to find", "Z", Color(0.4, 0.75, 1.0), "Radars off. The enemy sees you at half the distance. If you are found, the radars come on by themselves."],
 		["RADAR", "see far", "X", Color(1.0, 0.55, 0.35), "Radars on. You see far and stop missiles early, but you are easier to find."],
 		["GO HOME", "reload, repair", "C", Color(0.95, 0.85, 0.45), "The fleet sails home, where launchers reload four times as fast and ships are repaired.\nNothing is repaired at DEFCON 1."]]
@@ -144,8 +146,8 @@ func _fleet(r: Rect2) -> void:
 		var c := tone if on else tone.lerp(Color(0.5, 0.58, 0.6), 0.35)
 		if i == 2: _anchor(q.position + Vector2(24, 28), c)
 		else: _dish(q.position + Vector2(22, 30), c, i == 1)
-		h.txt(q.position + Vector2(45, 24), n[0], 15, Color.WHITE if on else Hud.INK, Hud.BOLD)
-		h.txt(q.position + Vector2(45, 45), n[1], 15, c.lightened(0.35))
+		fit(q.position + Vector2(45, 24), n[0], 16, Color.WHITE if on else Hud.INK, Hud.BOLD, bw - 68)
+		fit(q.position + Vector2(45, 45), n[1], 16, c.lightened(0.35), Hud.FONT, bw - 48)
 		cap(Vector2(q.end.x - 2, q.position.y + 2), n[2])
 	_ships(Rect2(r.position.x, r.position.y + 84, r.size.x, r.size.y - 84 - 50))
 	_subs(Rect2(r.position.x, r.end.y - 46, r.size.x, 46))
@@ -308,7 +310,7 @@ func _subs(r: Rect2) -> void:
 	h.draw_line(r.position - Vector2(0, 2), Vector2(r.end.x, r.position.y - 2), Color(SEA, 0.35), 1.0)
 	h.txt(r.position + Vector2(0, 18), "SUBMARINES" if n == 0 else "SUBS", 15, SEA.lightened(0.3), Hud.BOLD)
 	if n == 0:
-		h.txt(r.position + Vector2(0, 39), "None. You can buy them in REINFORCE.", 15, Hud.DIM)
+		h.txt(r.position + Vector2(0, 39), "None. You can buy them in REINFORCE.", 16, Hud.DIM.lightened(0.15))
 		return
 	cap(r.position + Vector2(19, 24), "G", SEA.lightened(0.3))
 	var x := r.position.x + 46
@@ -530,9 +532,9 @@ func _lane(i: int, r: Rect2, jets: Dictionary, n: int, raid: int) -> void:
 	h.draw_rect(Rect2(r.position, Vector2(5, r.size.y)), c)
 	if over and _drag < 0: h.draw_rect(_lanes[i], Color(1, 1, 1, 0.05))
 	h.txt(r.position + Vector2(12, r.size.y / 2 - 3), LANES[i], 16, c.lightened(0.3), Hud.BOLD)
-	h.txt(r.position + Vector2(12, r.size.y / 2 + 15), JOBS[i], 15, Hud.INK)
+	h.txt(r.position + Vector2(12, r.size.y / 2 + 15), JOBS[i], 16, Hud.INK)
 	h._hot.append([_lanes[i], func() -> void: pass, Callable(), DUTY[i] + "\nDrag jets to another job, or turn the wheel, to change two at a time."])
-	_jets(Rect2(r.position.x + 118, r.position.y + 2, r.size.x - 118 - 102, r.size.y - 4), jets, 2)
+	_jets(Rect2(r.position.x + 126, r.position.y + 2, r.size.x - 126 - 101, r.size.y - 4), jets, 2)
 	if _drag >= 0 and _drag != i:
 		h.draw_rect(_lanes[i].grow(-1), Color(c.lightened(0.4), 1.0 if over else 0.4), false, 2.5 if over else 1.5)
 		if over: _next = shifted(_drag, i)
@@ -632,7 +634,7 @@ func _shop(r: Rect2) -> void:
 		elif d.get("asw", false): more = "\nLooks for submarines around the fleet on its own and attacks them."
 		h.button("buy" + id, q, Hud.GOLD if rep else Color(0.35, 0.65, 0.75), rep, why == "", b.buy.bind(id), func() -> void:
 			b.order({"t": "repeat", "item": id, "on": not rep})
-			click(), "%s%s. %s.\n%s%s%s\nRight-click: keep buying it automatically." % ["%d x " % it.n if it.n > 1 else "", d.name, d.role, Arsenal.load_text(id), more, "\n%s." % why if why else ""])
+			click(), "%s%s. %s.\n%s%s%s\nRight-click: keep buying it automatically." % ["%d x " % it.n if it.n > 1 else "", d.name, d.role, Arsenal.load_text(id), more, "\n%s." % b.why_not(id) if why else ""])
 		# Units are shown in colour, like production icons.
 		var box := Rect2(q.position + Vector2(3, 3), Vector2(bw - 6, bh - 39))
 		h.draw_rect(box, Color(0.14, 0.36, 0.42) if d.get("sub", false) else (Color(0.08, 0.25, 0.35) if ship else Color(0.16, 0.36, 0.5)))
@@ -649,7 +651,7 @@ func _shop(r: Rect2) -> void:
 	var z := 0
 	for k: Dictionary in b.sim.zones:
 		z += int(k.owner == b.me.team)
-	h.txt(Vector2(r.position.x, r.end.y - 4), "%d of %d sea zones held, each brings points" % [z, b.sim.zones.size()], 15, Hud.DIM.lightened(0.15))
+	h.txt(Vector2(r.position.x, r.end.y - 4), "%d of %d sea zones held, each brings points" % [z, b.sim.zones.size()], 16, Hud.DIM.lightened(0.15))
 
 
 ## The name of a class or an aircraft as everybody says it.
@@ -663,12 +665,15 @@ static func brief(s: String) -> String:
 func _strike(r: Rect2) -> void:
 	h.txt(r.position + Vector2(0, 15), "STRIKE", 16, Color(1, 0.5, 0.35), Hud.BOLD)
 	var t := b.target
+	if h.over >= 0.0:
+		h.txt(r.position + Vector2(0, 130), "The battle is over", 18, Hud.INK, Hud.BOLD, 1, r.size.x)
+		return
 	if not t:
 		h.draw_arc(Vector2(r.get_center().x, r.position.y + 72), 26, 0, TAU, 40, Hud.DIM, 2.0)
 		h.draw_arc(Vector2(r.get_center().x, r.position.y + 72), 13, 0, TAU, 30, Color(Hud.DIM, 0.6), 1.5)
 		h.draw_line(Vector2(r.get_center().x, r.position.y + 72), Vector2(r.get_center().x, r.position.y + 72) + Vector2.from_angle(b.now * 1.5) * 26, Hud.GREEN, 2.0)
 		h.txt(r.position + Vector2(0, 130), "No enemy found yet", 18, Hud.INK, Hud.BOLD, 1, r.size.x)
-		para(r.position + Vector2(0, 154), "Your scouts are searching.\nMore scouts find them faster.", 15, Hud.DIM.lightened(0.15), r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		para(r.position + Vector2(0, 154), "Your scouts are searching.\nMore scouts find them faster.", 16, Hud.DIM.lightened(0.15), r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var q := Rect2(r.end.x - 108, r.position.y - 3, 108, 25)
 	if h._waiting():
@@ -704,7 +709,7 @@ func _strike(r: Rect2) -> void:
 		var can: bool = p.n > 0
 		var heat: float = [1.0, 0.75, 0.55][i]
 		h.button("go%d" % i, q, Color(heat, 0.3 * heat, 0.18 * heat), can and i == 0, can, b.strike.bind(pct), Callable(),
-			"Fires %s of everything that reaches the target. Ships fire at once. Jets form up and follow as one big wave.\nFiring gives your position away, and empty launchers take time to refill." % ["all", "half", "a quarter"][i])
+			_when(p) + "Fires %s of everything that reaches the target. Ships fire at once. Jets form up and follow as one big wave.\nFiring gives your position away, and empty launchers take time to refill." % ["all", "half", "a quarter"][i])
 		var y := bh * 0.5 + 6
 		h.txt(q.position + Vector2(9, y + 1), "%d%%" % pct, 19, Color.WHITE if can else Hud.DIM, Hud.BOLD)
 		cap(Vector2(q.end.x - 6, q.get_center().y - 9.5), ["R", "E", "Q"][i], Hud.INK if can else Hud.DIM)
@@ -715,7 +720,16 @@ func _strike(r: Rect2) -> void:
 			var last: int = (p.eta + Sim.LATE) / Sim.TPS
 			h.txt(q.position + Vector2(0, y), "%d s" % last if absi(last - first) < 4 else "%d + %d s" % [first, last], 15, Hud.GOLD, Hud.FONT, 2, r.size.x - 32)
 		else:
-			h.txt(q.position + Vector2(68, y), "strike under way" if h._busy() else "nothing in range", 15, Hud.DIM.lightened(0.1))
+			h.txt(q.position + Vector2(68, y), "strike under way" if h._busy() else "nothing in range", 16, Hud.DIM.lightened(0.1))
+
+
+## What the numbers on the button mean.
+func _when(p: Dictionary) -> String:
+	if p.n == 0:
+		return ""
+	var first: int = (p.first + Sim.LATE) / Sim.TPS
+	var last: int = (p.eta + Sim.LATE) / Sim.TPS
+	return "%d missiles, " % p.n + ("there in %d seconds.\n" % last if absi(last - first) < 4 else "the first there in %d seconds and the last in %d.\n" % [first, last])
 
 
 ## The anti-ship missile most of a salvo is made of.
