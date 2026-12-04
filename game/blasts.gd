@@ -19,6 +19,7 @@ var bits: Pool                 ## Sparks and pieces.
 var sea: Pool                  ## On the water, below the ships.
 var night := 0.0
 var oil: Array = []            ## [place, when it catches fire, for how many seconds, number]
+var _flashes: Array = []       ## [place, when], of the last second.
 var _later: Array = []         ## [when, what to do]
 
 
@@ -160,15 +161,26 @@ func film(name: String, p: Vector2, px: float, wait := 0.0, flip := 1.0, turn :=
 ## Light on the water and on everything above it. The colder the sky, the more there is to see of it.
 func shine(p: Vector2, r: float, secs: float, c := Color(1.0, 0.47, 0.14), wait := 0.0) -> void:
 	sea.add(wait, secs, Transform2D(0.0, Vector2(r * 2.0, r * 2.0 * Art.TILT), 0.0, p), Color(c, 0.24 + 0.7 * night), secs, SHINE, randf())
-	if wait <= 0.0: b.light.add(p, r * 1.5, secs * 0.9, Puffs.GLOW, Color(c, 0.2 + 0.2 * night))
+	if wait <= 0.0: b.light.add(p, r * 1.5, secs * 0.6, Puffs.GLOW, Color(c, (0.12 + 0.24 * night) / (1.0 + 0.5 * _dazzled(p))))
 
 
 func flash(p: Vector2, r: float, secs := 0.1, wait := 0.0) -> void:
 	if wait > 0.0:
 		later(wait, flash.bind(p, r, secs))
 		return
-	b.light.add(p, r, secs, Puffs.GLOW, Color(1.0, 0.93, 0.78, 1.0))
-	b.light.add(p, r * 0.5, secs * 0.7, Puffs.GLOW, Color(1.0, 1.0, 1.0, 1.0))
+	var much := 1.0 / (1.0 + _dazzled(p))
+	_flashes.append([p, b.now])
+	b.light.add(p, r, secs, Puffs.GLOW, Color(1.0, 0.93, 0.78, much))
+	b.light.add(p, r * 0.5, secs * 0.7, Puffs.GLOW, Color(1.0, 1.0, 1.0, much))
+
+
+## How many flashes there were here a moment ago. The eye is used to the light then, and a salvo does not become one white spot.
+func _dazzled(p: Vector2) -> float:
+	while not _flashes.is_empty() and b.now - _flashes[0][1] > 0.9: _flashes.pop_front()
+	var n := 0.0
+	for f: Array in _flashes:
+		if p.distance_squared_to(f[0]) < 90000.0: n += 1.0 - (b.now - f[1]) / 0.9
+	return n
 
 
 func shock(p: Vector2, r: float, secs: float, wait := 0.0, much := 0.9) -> void:

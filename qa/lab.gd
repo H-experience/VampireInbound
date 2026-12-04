@@ -853,7 +853,8 @@ func _blasts() -> void:
 	at(7.4, func() -> void: _strike_at(s, "granit", 4, 1))
 	for i in 5: at(11.5 + i * 0.4, func() -> void:
 		var q: Vector2 = p.call(-280 + i * 130, -150 + 70 * sin(i * 2.1))
-		b.blasts.air(q, [0.5, 0.75, 0.5, 0.6, 0.5][i], [12.0, 120.0, 12.0, 100.0, 12.0][i], Vector2(0.6, 0.5))
+		if i % 2: b.blasts.air(q, [0.0, 0.75, 0.0, 0.6][i], [0.0, 120.0, 0.0, 100.0][i], Vector2(0.6, 0.5))
+		else: b.blasts.shot(q, 0.5, 12.0, Vector2(0.6, 0.5))
 		b.sound("pop", q))
 	at(15.0, func() -> void: b.blasts.fuel(p.call(-230, 110), 1.0, 0.0))
 	at(16.2, func() -> void: b.blasts.fuel(p.call(40, 130), 0.6, 0.0))
