@@ -2,12 +2,12 @@ extends Node
 ## Plays a battle by itself and saves pictures.  godot res://qa/shot.tscn -- --side=usa --at=5,40,80 --out=/path
 func _ready() -> void:
 	Journal.keep = false
-	var a := {"side": "usa", "at": "5,40,80", "out": "build", "seed": "3", "zoom": "0.8", "speed": "4", "mood": "day", "watch": ""}
+	var a := {"side": "usa", "at": "5,40,80", "out": "build", "seed": "3", "zoom": "0.8", "speed": "4", "mood": "day", "watch": "", "size": "1"}
 	for s in OS.get_cmdline_user_args():
 		var kv := s.trim_prefix("--").split("=")
 		a[kv[0]] = kv[1]
 	DirAccess.make_dir_recursive_absolute(a.out)
-	Battle.config = {"nation": a.side, "level": "normal", "seed": int(a.seed), "mood": a.mood, "watch": a.watch != ""}
+	Battle.config = {"nation": a.side, "level": "normal", "seed": int(a.seed), "mood": a.mood, "watch": a.watch != "", "size": int(a.size)}
 	var b: Battle = load("res://game/battle.tscn").instantiate()
 	add_child(b)
 	b.frozen_hud = true

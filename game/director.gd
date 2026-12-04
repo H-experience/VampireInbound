@@ -98,6 +98,7 @@ func touched() -> void:
 func step(delta: float) -> void:
 	_marks = _marks.filter(func(m: Array) -> bool: return b.now - m[5] < m[4])
 	b.zones.visible = not on
+	b.over.visible = not on or b._named()      # Nothing is written into the film, unless somebody holds Alt.
 	_bar = move_toward(_bar, float(on), delta * 3.0)
 	visible = _bar > 0.0
 	if not on:
@@ -247,7 +248,7 @@ func shots() -> Array[Dictionary]:
 
 ## The next battle to watch.
 static func another(level: String) -> Dictionary:
-	return {"nation": ["usa", "russia"].pick_random(), "level": level, "seed": 0, "watch": true}
+	return {"nation": ["usa", "russia"].pick_random(), "level": level, "seed": 0, "watch": true, "size": [1, 1, 2, 2, 3].pick_random()}
 
 
 func _draw() -> void:

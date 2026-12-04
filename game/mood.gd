@@ -54,14 +54,6 @@ func setup(battle: Battle, kind_: String) -> Mood:
 		_rain.material = ShaderMaterial.new()
 		_rain.material.shader = preload("res://shaders/rain.gdshader")
 		b.screen.add_sibling(_rain)
-		var hiss := AudioStreamPlayer.new()
-		hiss.bus = "sfx"
-		hiss.stream = preload("res://assets/sounds/rain.wav").duplicate()
-		hiss.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		hiss.stream.loop_end = int(hiss.stream.get_length() * hiss.stream.mix_rate)
-		hiss.volume_db = -25.0
-		add_child(hiss)
-		hiss.play()
 	return self
 
 

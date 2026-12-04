@@ -267,7 +267,7 @@ func event(e: Array) -> void:
 					b.pyro.puff(from, randf_range(60, 100), randf_range(1.4, 2.6), Color(0.92, 0.92, 0.9, 0.6), Vector2.from_angle(randf() * TAU) * randf_range(30, 130), 0.2, 1.4, 1.2)
 				b._sparks.append(["asroc", from, b.pos(e[3], e[4]), 0.0, e[5] / float(Sim.TPS), "mk46"])
 				b._tags.append([from - Vector2(0, 60), Data.WEAPONS[e[2]].name.to_upper(), Color(1.0, 0.9, 0.6), 0.0])
-				b.sound("asm", from, -5.0)
+				b.sound(Sfx.LAUNCH[e[2]], from, -5.0)
 		"rbu":
 			var s: Sim.Ship = e[1]
 			if s.team == b.me.team or b.reveal or sim.visible(s):
@@ -296,7 +296,7 @@ func event(e: Array) -> void:
 					var q := spot(o, randf_range(-0.5, 0.5), 0.06 * (1 if i % 2 else -1))
 					b.smoke.add(q - Vector2(0, randf_range(0, 22)), randf_range(34, 70), randf_range(0.9, 2.2), Puffs.SMOKE, Color(0.9, 0.98, 1.0, 0.8))
 					b.foam.add(q, randf_range(60, 120), 2.6, Puffs.RING, Color(0.92, 1, 1, 0.8))
-				b.sound("splash", p, -1.0)
+				b.sound("blow", p, -2.0)
 		"sub_down":
 			if e[1].fleet == b.me: b.say("%s has stopped the water and dives." % e[1].name, Color(0.65, 0.85, 1.0))
 		"sub_fixed":
@@ -348,7 +348,7 @@ func _under(s: Sim.Ship, cell: int, from: int, snaps: bool) -> void:
 		b._sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(50, 170) - Vector2(0, 90), 0.0, randf_range(0.7, 1.4), 1.0])
 	b._flash = minf(0.12, b._flash + 0.05 * clampf(b.cam.zoom.x, 0.2, 1.0))
 	b._kick += Vector2(randf_range(-1, 1), -4.0)
-	b.sound("hit", p, -4.0)
+	b.sound("keel", p, 3.0 if snaps else 0.5)
 	if s.team == b.me.team:
 		b._last_alert = p
 	if snaps:
