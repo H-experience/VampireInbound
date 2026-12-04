@@ -34,6 +34,7 @@ var _hulls := {}                 ## id: what was known of the damage.
 var _busy := {}                  ## Ship or Jet: the strike it is part of.
 var _hurt := {}                  ## id: [[who, its name, weapon, strike], ...] for everything that hit it.
 var _count := {}
+var _counted := -1
 var _orders := 0
 var _top := 0                    ## The newest torpedo.
 var _falling: Array = []         ## Torpedoes on their way by rocket: [row of the rocket, x, y]
@@ -73,7 +74,8 @@ func take() -> void:
 	for o: Variant in _busy.keys():
 		if not o.alive or (not o.on_strike if o is Sim.Jet else o.asm_queue.is_empty()):
 			_busy.erase(o)
-	if sim.tick % Sim.TPS == 0:
+	if sim.tick % Sim.TPS == 0 and sim.tick > _counted:      # Orders during a pause come in the same tick again.
+		_counted = sim.tick
 		_second()
 	if sim.winner >= 0:
 		finish("won" if sim.winner == int(head.side) else "lost")

@@ -325,6 +325,13 @@ func order(fleet: int, o: Dictionary) -> void:
 	_orders.append([fleet, o])
 
 
+## Orders given while the battle stands still count at once, and go into the log as if they came with the next tick.
+func order_now() -> void:
+	tick += 1
+	_run_orders()
+	tick -= 1
+
+
 func _run_orders() -> void:
 	for pair: Array in _orders:
 		var f := fleets[pair[0]]
@@ -598,6 +605,8 @@ func _assign_roles(f: Fleet) -> void:
 		var role: int = Role.STRIKE if i < strike else (Role.DEFEND if i < n - scouts else Role.SCOUT)
 		if not p.on_strike:
 			p.role = role
+			if p.st == P.QUEUED and role == Role.STRIKE:
+				p.st = P.READY      # Strike jets wait on deck until they are sent.
 			if p.st == P.READY and Data.PLANES[p.type].has("clean") and p.clean == (role == Role.STRIKE):
 				# Wrong weapons under the wings: the deck crew swaps them.
 				if tick == 0:

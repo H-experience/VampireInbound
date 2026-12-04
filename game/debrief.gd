@@ -124,7 +124,7 @@ func _input(e: InputEvent) -> void:
 	var long: String = {2: "strikes", 4: "story", 6: "log"}.get(tab, "")
 	match e.keycode:
 		KEY_ESCAPE:
-			if esc.is_valid(): esc.call()
+			if esc.is_valid() and not e.echo and _age > 1.0: esc.call()
 		KEY_RIGHT, KEY_TAB: _go((tab + 1) % TABS.size())
 		KEY_LEFT: _go((tab + TABS.size() - 1) % TABS.size())
 		KEY_DOWN, KEY_UP, KEY_PAGEDOWN, KEY_PAGEUP, KEY_HOME, KEY_END:

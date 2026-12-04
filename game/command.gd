@@ -400,14 +400,17 @@ func shifted(from: int, to: int) -> Array:
 	var best := []
 	var off := 9999.0
 	for m in range(1, int(air[from]) + 1):
-		var a := air.duplicate()
-		a[from] -= m
-		a[to] += m
-		var c := split(a, n)
-		var e: float = (absi(c[to] - now[to] - k) + absi(c[from] - now[from] + k)) * 100.0 + absf(m - 100.0 * k / n)
-		if e < off:
-			off = e
-			best = a
+		for d: int in [0, 1, -1, 2, -2]:      # Sometimes the third job has to give a little, so that rounding is right for all.
+			var a := air.duplicate()
+			a[from] -= m
+			a[to] += m + d
+			a[3 - from - to] -= d
+			if a[to] < 0 or a[3 - from - to] < 0: continue
+			var c := split(a, n)
+			var e: float = (absi(c[to] - now[to] - k) + absi(c[from] - now[from] + k)) * 100.0 + absf(m - 100.0 * k / n) + absi(d) * 3.0
+			if e < off:
+				off = e
+				best = a
 	return best if best and k > 0 else air
 
 
@@ -789,4 +792,4 @@ func _progress(r: Rect2) -> void:
 	var going: bool = op.get("now", false)
 	h.button("now", q, Color(1.0, 0.3, 0.18), not going, not going, func() -> void: b.order({"t": "now"}), Callable(), "Stop waiting for each other. Ships and aircraft in reach fire at once, the rest fires as soon as it gets there.\nThe enemy has an easier time with several small waves.")
 	h.txt(q.position + Vector2(14, 30), "FIRING AS THEY COME" if going else "FIRE NOW", 16 if going else 20, Hud.DIM if going else Color.WHITE, Hud.BOLD)
-	if not going: cap(Vector2(q.end.x - 8, q.get_center().y - 9.5), "R")
+	if not going and not b.planning: cap(Vector2(q.end.x - 8, q.get_center().y - 9.5), "R")

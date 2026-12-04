@@ -11,6 +11,7 @@ var _hot: Array = []
 var _t := 0.0
 var _sliders: Sliders
 var _units := {}
+var _page: Control               ## The arsenal or the last battles, on top of the menu.
 var _fought := false             ## There are battles to look at again.
 static var last := {"side": "usa", "level": "normal"}
 
@@ -42,7 +43,7 @@ func _gui_input(e: InputEvent) -> void:
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if e.pressed and e.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+	if e.pressed and e.keycode in [KEY_ENTER, KEY_KP_ENTER] and not is_instance_valid(_page):
 		_start()
 
 
@@ -50,6 +51,7 @@ func arsenal() -> void:
 	var a := Arsenal.new()
 	a.side = _side
 	a.pick = "f14b" if _side == "usa" else "su33"
+	_page = a
 	a.done = a.queue_free
 	a.z_index = 5
 	add_child(a)
@@ -57,6 +59,7 @@ func arsenal() -> void:
 
 func battles() -> void:
 	var a := Battles.new()
+	_page = a
 	a.done = a.queue_free
 	a.z_index = 5
 	add_child(a)

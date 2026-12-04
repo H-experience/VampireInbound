@@ -131,9 +131,11 @@ func _gui_input(e: InputEvent) -> void:
 			accept_event()
 			return
 		if not e.pressed:
-			command.drop(e.position)
-			_slide = {}
-			_on_map = false
+			if e.button_index == MOUSE_BUTTON_LEFT:
+				command.drop(e.position)
+				_slide = {}
+			if e.button_index != MOUSE_BUTTON_WHEEL_UP and e.button_index != MOUSE_BUTTON_WHEEL_DOWN:
+				_on_map = false
 			return
 		if not menu and over < 0.0 and command.press(e.position, e.button_index):
 			accept_event()
@@ -829,9 +831,14 @@ var _watched := 5.0     ## How long the debrief waits for the carrier.
 var debrief: Debrief
 
 
+## Seen enough of the sinking.
+func result() -> void:
+	if over > 1.0: _watched = minf(_watched, over - 0.001)
+
+
 func _end(w: float, h: float) -> void:
 	# The carrier goes down first, the debrief comes when she is gone or when you have seen enough.
-	if over <= _watched:
+	if over <= _watched and not debrief:
 		for v: ShipView in b.ship_views.values():
 			if v.s.slot < 0 and v.dying >= 0.0 and over < 70.0:
 				_watched = maxf(_watched, over + 1.5)
@@ -839,13 +846,14 @@ func _end(w: float, h: float) -> void:
 	if a <= 0.0:
 		if over > 5.0:
 			_hot.clear()
-			_hot.append([Rect2(0, 0, w, h), func() -> void: _watched = over - 0.001, Callable(), ""])
+			_hot.append([Rect2(0, 0, w, h), result, Callable(), ""])
 			txt(Vector2(0, h - Battle.BOTTOM - 24), "Click for the result", 20, Color(1, 1, 1, 0.85 * clampf(over - 5.0, 0.0, 1.0)), FONT, 1, w)
 		return
 	if not debrief:
 		b.journal.save()
 		debrief = Debrief.open(b.journal, get_parent())
 		debrief.buttons = [["Main menu", b.leave], ["Fight again", b.again]]
+		debrief.esc = b.leave
 		# Once it covers everything, the battle behind it can stop.
 		create_tween().tween_callback(func() -> void:
 			b.paused = true

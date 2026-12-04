@@ -243,6 +243,9 @@ func at(o, a: float) -> Vector2:
 
 func order(o: Dictionary) -> void:
 	sim.order(me.id, o)
+	if paused and hud.over < 0.0:      # You can plan in peace and see at once what you ordered.
+		sim.order_now()
+		_heard()
 
 
 ## A message at the left. One with the same key replaces the older one, the same text again is counted.
@@ -300,6 +303,13 @@ func _add_ship(s: Sim.Ship) -> void:
 
 # ---------------------------------------------------------------- every frame
 
+func _heard() -> void:
+	journal.take()
+	for e: Array in sim.events:
+		_event(e)
+	sim.events.clear()
+
+
 func _process(delta: float) -> void:
 	_camera(delta)
 	var game := 0.0
@@ -317,10 +327,7 @@ func _process(delta: float) -> void:
 		for a: Admiral in admirals:
 			a.step()
 		sim.step()
-		journal.take()
-		for e: Array in sim.events:
-			_event(e)
-		sim.events.clear()
+		_heard()
 		_trails()
 		if steps >= 12:
 			_acc = 0.0
@@ -505,7 +512,7 @@ func _event(e: Array) -> void:
 		"sunk":
 			_log("kill", e[1].team, e[1].name, e[3] if e.size() > 3 else "", e[4] if e.size() > 4 else "", pos(e[1].x, e[1].y))
 		"hangar":
-			_log("kill", e[1].team, Data.PLANES[e[2].type].name.get_slice(" ", 0), "Hangar fire", "", pos(e[1].x, e[1].y))
+			if e[1].team == me.team or reveal or sim.visible(e[1]): _log("kill", e[1].team, Data.PLANES[e[2].type].name.get_slice(" ", 0), "Hangar fire", "", pos(e[1].x, e[1].y))
 		"deck":
 			var sees: bool = e[1].team == me.team or reveal or sim.visible(e[1])
 			if sees and e[3] != "fire":
@@ -1752,7 +1759,8 @@ func buy(id: String) -> void:
 
 func _key(k: int) -> void:
 	match k:
-		KEY_SPACE: paused = not paused
+		KEY_SPACE:
+			if hud.over < 0.0: paused = not paused
 		KEY_TAB: speed = (speed + 1) % SPEEDS.size()
 		KEY_Z: order({"t": "stance", "v": 0})
 		KEY_X: order({"t": "stance", "v": 1})
@@ -1760,8 +1768,8 @@ func _key(k: int) -> void:
 		KEY_Q: strike(25)
 		KEY_E: strike(50)
 		KEY_R:
-			if hud.holding(): order({"t": "now"})
-			elif planning: fire_plan()
+			if planning: fire_plan()
+			elif hud.holding(): order({"t": "now"})
 			else: strike(100)
 		KEY_T: plan(not planning)
 		KEY_G: hunt(not me.hunt)
@@ -1781,7 +1789,8 @@ func _key(k: int) -> void:
 		KEY_M: cam.zoom = Vector2.ONE * (0.2 if cam.zoom.x > 0.3 else 0.8); look_at_map(SIZE / 2 if cam.zoom.x < 0.3 else get_global_mouse_position())
 		KEY_F11: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		KEY_ESCAPE:
-			if planning and not hud.menu: planning = false
+			if hud.over >= 0.0: hud.result()
+			elif planning and not hud.menu: planning = false
 			else: hud.menu = not hud.menu; paused = hud.menu
 		_:
 			if k >= KEY_1 and k < KEY_1 + Data.NATIONS[me.nation].shop.size():
