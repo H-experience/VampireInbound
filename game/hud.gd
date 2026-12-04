@@ -295,8 +295,12 @@ func _clipped_circle(r: Rect2, c: Vector2, rad: float, col: Color) -> void:
 		draw_colored_polygon(pts, col)
 
 
+var _care_at := Rect2()
+
+
 ## The ship the admiral looks after, cut open: water, fire, what is broken and where the crew is.
 func _damage_panel(w: float, y: float) -> void:
+	_care_at = Rect2()
 	var s := b.picked
 	_ship_pic.visible = s != null and s.team == b.me.team and not menu and over < 0.0
 	if not _ship_pic.visible:
@@ -307,6 +311,7 @@ func _damage_panel(w: float, y: float) -> void:
 	var deep_ := long * 0.1 - 60.0
 	var r := Rect2(w - long - 68, y - 356 - deep_, long + 58, 348 + deep_)
 	_cover.append(r)
+	_care_at = r
 	draw_rect(r, Color(0.025, 0.06, 0.08, 0.93))
 	draw_rect(r, Color(0.35, 0.6, 0.62), false, 1.5)
 	_hot.append([r, func() -> void: pass, Callable(), ""])
@@ -390,7 +395,7 @@ func _damage_panel(w: float, y: float) -> void:
 		_hot.append([q, func() -> void:
 			b.order({"t": "care", "ship": s.id, "cell": -1 if mine else i})
 			Sfx.play("click", -4.0, 0.0), Callable(), "\n".join(tips)])
-	txt(Vector2(r.position.x + 16, r.end.y - 9), "Green dots: the crew. Click a section to send everybody there.", 16, DIM)
+	txt(Vector2(r.position.x + 16, r.end.y - 9), "Green dots: the crew. Click a section to send them there.", 16, DIM)
 	if h.wrecks() > 0:
 		var cost := b.sim.spares_cost(s)
 		var q := Rect2(r.end.x - 196, r.end.y - 30, 188, 25)
@@ -750,6 +755,8 @@ func _tips() -> void:
 				r.position.y = 92
 			elif _hot[i][0].position.y < size.y - Battle.BOTTOM:      # In a panel: above what it explains, so that the rest stays in view.
 				r.position.y = _hot[i][0].position.y - r.size.y - (24 if _hot[i][0].size.y < 28 else 8)
+			if _care_at.has_point(_hot[i][0].get_center()):      # Above the whole panel, the picture of the ship would hide it.
+				r.position = Vector2(minf(r.position.x, size.x - r.size.x - 8), _care_at.position.y - r.size.y - 8)
 			if _log_at.has_point(_hot[i][0].get_center()):      # Beside the log, not on top of it.
 				r.position = Vector2(_log_at.position.x - r.size.x - 8, clampf(mouse.y - 10, 8, _log_at.end.y))
 			draw_rect(r, Color(0.03, 0.06, 0.075, 0.97))

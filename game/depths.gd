@@ -159,7 +159,8 @@ func _draw() -> void:
 func over(ci: CanvasItem) -> void:
 	var z1 := 1.0 / b.cam.zoom.x
 	for s: Sim.Sub in b.sim.subs:
-		if s.team != b.me.team and not b.reveal and not b.sim.visible(s) and b.sim.tick - s.seen <= Deep.LOST:
+		var named: bool = boats.has(s.id) and boats[s.id].shown >= 0.5      # Still fading, with her name below.
+		if s.team != b.me.team and not named and not b.reveal and not b.sim.visible(s) and b.sim.tick - s.seen <= Deep.LOST:
 			b.label(b.pos(s.lx, s.ly), "SUBMARINE?", 17, Color(1, 0.66, 0.5, 1.0 - 0.5 * float(b.sim.tick - s.seen) / Deep.LOST))
 	for o: Boat in boats.values():
 		if o.lost >= 0.0 or o.shown < 0.5:
