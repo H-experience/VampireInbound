@@ -8,6 +8,8 @@ const INK := Color(0.82, 0.9, 0.92)
 const DIM := Color(0.5, 0.62, 0.66)
 const GREEN := Color(0.4, 1.0, 0.62)
 const GOLD := Color(1.0, 0.82, 0.38)
+const ALARM := Color(1, 0.25, 0.18)
+const FEED_S := 11.0          ## Seconds a message stays.
 const ROLE := [Color(0.45, 0.8, 1.0), Color(0.45, 0.95, 0.6), Color(1.0, 0.55, 0.35)]
 
 var b: Battle
@@ -19,6 +21,10 @@ var _pings: Array = []
 var command: Command           ## The bar at the bottom.
 var _map := Rect2()
 var _on_map := false
+var covers: Array[Rect2] = []  ## Where the panels and messages are. Nothing on the map is written there.
+var _cover: Array[Rect2] = []
+var _rest := 0.0               ## How long the mouse has been on the same ship.
+var _rest_on: Sim.Ship
 var _press := {}              ## Buttons that were just pressed, for a short flash.
 var _plans := {}
 var _plan_at := -99.0
@@ -53,7 +59,7 @@ func _ready() -> void:
 	add_child(_sliders)
 	_ship_pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_ship_pic.draw.connect(func() -> void:
-		if b.picked: Art.draw(_ship_pic, b.picked.type, Vector2.ZERO, 0.0, 600.0))
+		if b.picked: Art.draw(_ship_pic, b.picked.type, Vector2.ZERO, 0.0, 800.0 if b.picked.hull.n > 12 else 600.0))
 	add_child(_ship_pic)
 
 
@@ -73,6 +79,8 @@ func _process(delta: float) -> void:
 		over += delta
 	if not b.frozen_hud:
 		mouse = get_local_mouse_position()
+	_rest = _rest + delta if b.hovered and b.hovered == _rest_on else 0.0
+	_rest_on = b.hovered
 	if b.now - _plan_at > 0.2 or b.now < _plan_at or b.paused:
 		_plan_at = b.now
 		_plans.clear()
@@ -160,6 +168,11 @@ func _gui_input(e: InputEvent) -> void:
 			accept_event()
 
 
+## The mouse is on the sea, not on a panel.
+func on_sea() -> bool:
+	return Rect2(Vector2.ZERO, size - Vector2(0, Battle.BOTTOM)).has_point(mouse) and not _hot.any(func(h: Array) -> bool: return h[0].has_point(mouse))
+
+
 func _from_map(p: Vector2) -> Vector2:
 	return ((p - _map.position) / _map.size).clamp(Vector2.ZERO, Vector2.ONE) * Battle.SIZE
 
@@ -205,9 +218,11 @@ func button(id: String, r: Rect2, c: Color, on: bool, can: bool, left: Callable,
 
 func _draw() -> void:
 	_hot.clear()
+	_cover = []
 	var w := size.x
 	var h := size.y
 	var y := h - Battle.BOTTOM
+	_cover.append(Rect2(0, y, w, Battle.BOTTOM))
 	_minimap(Rect2(10, y + 42, 366, 219.6))
 	command.draw(386, y + 14, w - 396, Battle.BOTTOM - 22)
 	_top(w)
@@ -217,6 +232,7 @@ func _draw() -> void:
 	_damage_panel(w, y)
 	_planner(w, y)
 	_kill_log(w, y)
+	covers = _cover
 	_tips()
 	command.ghost()
 	if over >= 0.0:
@@ -289,32 +305,42 @@ func _clipped_circle(r: Rect2, c: Vector2, rad: float, col: Color) -> void:
 		draw_colored_polygon(pts, col)
 
 
+var _care_at := Rect2()
+
+
 ## The ship the admiral looks after, cut open: water, fire, what is broken and where the crew is.
 func _damage_panel(w: float, y: float) -> void:
+	_care_at = Rect2()
 	var s := b.picked
 	_ship_pic.visible = s != null and s.team == b.me.team and not menu and over < 0.0
 	if not _ship_pic.visible:
 		return
 	var h := s.hull
-	var r := Rect2(w - 668, y - 350, 658, 342)
+	var long := 800.0 if h.n > 12 else 600.0      # A carrier has more sections, they need the room for their names.
+	var mid := long / 2 + 29
+	var deep_ := long * 0.1 - 60.0
+	var r := Rect2(w - long - 68, y - 356 - deep_, long + 58, 348 + deep_)
+	_cover.append(r)
+	_care_at = r
 	draw_rect(r, Color(0.025, 0.06, 0.08, 0.93))
 	draw_rect(r, Color(0.35, 0.6, 0.62), false, 1.5)
 	_hot.append([r, func() -> void: pass, Callable(), ""])
 	txt(r.position + Vector2(16, 28), s.name, 20, Color.WHITE, BOLD)
-	txt(r.position + Vector2(16, 48), Data.label(s.type), 13, DIM)
+	txt(r.position + Vector2(16, 49), Data.label(s.type), 16, DIM)
+	var sx := maxf(230.0, BOLD.get_string_size(s.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 40)      # What she is doing, beside her name.
 	var close := Rect2(r.end.x - 38, r.position.y + 8, 30, 28)
 	button("close", close, Color(0.5, 0.7, 0.75), false, true, func() -> void: b.picked = null, Callable(), "Leave her to her crew.")
 	txt(close.position + Vector2(0, 20), "X", 15, INK, BOLD, 1, 30)
 	var state := h.doing if h.doing else "All well"
 	var bad := h.hopeless > 4
-	txt(r.position + Vector2(230, 28), "May abandon ship: " + h.reason if bad and h.reason else state, 15 if bad else 16, Color(1, 0.45, 0.35) if bad else (GOLD if h.doing else GREEN), BOLD)
+	command.fit(r.position + Vector2(sx, 28), "May abandon ship: " + h.reason if bad and h.reason else state, 18, Color(1, 0.45, 0.35) if bad else (GOLD if h.doing else GREEN), BOLD, r.size.x - sx - 48)
 	var facts := PackedStringArray()
 	if h.boat: facts.append("at the surface" if s.up else "under pressure, water comes in fast" if h.flooded() > 2 else "submerged")
 	if absi(h.list) >= 10: facts.append("leans %d° to %s" % [absi(h.list) / 10, "starboard" if h.list > 0 else "port"])
 	if h.flooded() > 2: facts.append("%d t of water" % (int(Data.SHIPS[s.type].tons) * h.total_water() / Hull.FULL / 10 * 10))
 	if h.crew < 990: facts.append("crew %d%%" % (h.crew / 10))
 	if h.works("power") == 0: facts.append("no electricity")
-	txt(r.position + Vector2(230, 48), ", ".join(facts), 14, INK)
+	if facts: command.fit(r.position + Vector2(sx, 49), ", ".join(facts), 16, INK, FONT, r.size.x - sx - 48)
 	# The ship itself, bow to the right.
 	if _pic_of != s.id:
 		_pic_of = s.id
@@ -322,15 +348,15 @@ func _damage_panel(w: float, y: float) -> void:
 		var half: float = Art.meta[s.type].px / 2.0
 		_ship_pic.material.set_shader_parameter("halfsize", Vector2(half, half * (0.23 if s.slot < 0 else 0.125)))
 		_ship_pic.material.set_shader_parameter("sections", float(h.n))
-	_ship_pic.position = r.position + Vector2(329, 164)
+	_ship_pic.position = r.position + Vector2(mid, 164 + deep_ / 2)
 	_ship_pic.queue_redraw()
 	_ship_pic.material.set_shader_parameter("float_", Vector3.ZERO)
 	if b.ship_views.has(s.id):
 		b.ship_views[s.id].show_damage(_ship_pic.material)
 	# The sections below it.
-	var cw := 600.0 * 0.96 / h.n
-	var x0 := r.position.x + 329 + 300 * 0.96
-	var top := r.position.y + 218
+	var cw := long * 0.96 / h.n
+	var x0 := r.position.x + mid + long / 2 * 0.96
+	var top := r.position.y + 222 + deep_
 	var high := 84.0
 	for i in h.n:
 		var q := Rect2(x0 - (i + 1) * cw, top, cw - 2, high)
@@ -359,7 +385,10 @@ func _damage_panel(w: float, y: float) -> void:
 			var dead := h.works("power") == 0 and not p.kind in ["power", "rudder", "hangar"]
 			var c := Color(0.55, 0.95, 0.65) if p.broken == 0 else (Color(1, 0.8, 0.3) if not p.wreck else Color(1, 0.35, 0.28))
 			if p.broken == 0 and dead: c = DIM
-			txt(Vector2(q.position.x, ty), MARK[p.kind], 12 if cw > 44 else 10, c, BOLD, 1, q.size.x)
+			var sz := 15
+			while sz > 12 and BOLD.get_string_size(MARK[p.kind], HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > q.size.x: sz -= 1
+			draw_string_outline(BOLD, Vector2(q.position.x + (q.size.x - BOLD.get_string_size(MARK[p.kind], HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x) / 2, ty), MARK[p.kind], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0.02, 0.04, 0.05, 0.8))
+			txt(Vector2(q.position.x, ty), MARK[p.kind], sz, c, BOLD, 1, q.size.x)
 			if p.broken > 0:
 				draw_rect(Rect2(q.position.x + 3, ty + 3, q.size.x - 6, 3), Color(0, 0, 0, 0.6))
 				draw_rect(Rect2(q.position.x + 3, ty + 3, (q.size.x - 6) * (1.0 - p.broken / 1000.0), 3), c)
@@ -376,14 +405,14 @@ func _damage_panel(w: float, y: float) -> void:
 		_hot.append([q, func() -> void:
 			b.order({"t": "care", "ship": s.id, "cell": -1 if mine else i})
 			Sfx.play("click", -4.0, 0.0), Callable(), "\n".join(tips)])
-	txt(Vector2(r.position.x + 16, r.end.y - 9), "Green dots: the crew. Click a section to send everybody there.", 13, DIM)
+	txt(Vector2(r.position.x + 16, r.end.y - 9), "Green dots: the crew. Click a section to send them there.", 16, DIM)
 	if h.wrecks() > 0:
 		var cost := b.sim.spares_cost(s)
 		var q := Rect2(r.end.x - 196, r.end.y - 30, 188, 25)
 		button("spares", q, GOLD, false, b.me.points >= cost * 1000, func() -> void:
 			b.order({"t": "spares", "ship": s.id})
 			Sfx.play("click", -4.0, 0.0), Callable(), "Flies new parts out to her, so the crew can repair what is destroyed (red).\nGoing home does the same for free, but takes her out of the fight.")
-		txt(q.position + Vector2(0, 18), "New parts: %d points" % cost, 14, Color.WHITE if b.me.points >= cost * 1000 else DIM, BOLD, 1, q.size.x)
+		txt(q.position + Vector2(0, 18), "New parts: %d points" % cost, 16, Color.WHITE if b.me.points >= cost * 1000 else DIM, BOLD, 1, q.size.x)
 
 
 func _waiting() -> bool:
@@ -396,6 +425,7 @@ func _planner(w: float, y: float) -> void:
 		return
 	var rows := maxi(1, _guns.size())
 	var r := Rect2(w - 758, y - 8 - 214 - maxi(rows * 46, b.aim.size() * 34), 748, 214 + maxi(rows * 46, b.aim.size() * 34))
+	_cover.append(r)
 	draw_rect(r, Color(0.045, 0.05, 0.06, 0.94))
 	draw_rect(r, Color(0.75, 0.38, 0.3), false, 1.5)
 	_hot.append([r, func() -> void: pass, Callable(), ""])
@@ -406,7 +436,7 @@ func _planner(w: float, y: float) -> void:
 	# Left: the targets.
 	var x := r.position.x + 16
 	var top := r.position.y + 62
-	txt(Vector2(x, top - 8), "Targets", 14, DIM)
+	txt(Vector2(x, top - 8), "Targets", 16, DIM)
 	var given: Dictionary = salvo.get("given", {})
 	for i in b.aim.size():
 		var a: Array = b.aim[i]
@@ -415,15 +445,15 @@ func _planner(w: float, y: float) -> void:
 		draw_rect(q, Color(0.2, 0.08, 0.07))
 		var n: int = given.get(t.id, 0)
 		_hot.append([q, func() -> void: b.look_at_map(b.pos(t.lx, t.ly)), func() -> void: b.aim_at(t), "%s, %s\nLeft-click: look there. Right-click: take it off the list." % [t.name, Data.label(t.type)]])
-		txt(q.position + Vector2(8, 21), t.name, 14, INK, BOLD)
+		command.fit(q.position + Vector2(8, 21), t.name, 16, INK, BOLD, 180)
 		txt(q.position + Vector2(0, 21), str(n), 17, GOLD if n else DIM, BOLD, 2, 222)
 		_step("less%d" % i, Rect2(q.end.x - 68, q.position.y + 2, 30, 26), "-", a[1] > 1, func() -> void: a[1] -= 1; _replan(), "A smaller share of the missiles")
 		_step("more%d" % i, Rect2(q.end.x - 34, q.position.y + 2, 30, 26), "+", a[1] < 9, func() -> void: a[1] += 1; _replan(), "A bigger share of the missiles")
-	txt(Vector2(x, top + b.aim.size() * 34 + 16), "Click more enemies on the map to add them." if b.aim.size() < 6 else "Six targets are the most.", 13, DIM)
+	txt(Vector2(x, top + b.aim.size() * 34 + 16), "Click more enemies to add them" if b.aim.size() < 6 else "Six targets are the most", 16, DIM)
 	# Right: who fires.
 	x = r.position.x + 336
 	var wide := r.end.x - 16 - x
-	txt(Vector2(x, top - 8), "Missiles", 14, DIM)
+	txt(Vector2(x, top - 8), "Missiles", 16, DIM)
 	for i in _guns.size():
 		var g: Dictionary = _guns[i]
 		var q := Rect2(x, top + i * 46, wide, 42)
@@ -437,10 +467,10 @@ func _planner(w: float, y: float) -> void:
 		else:
 			if g.get("sub", false): who = "Submarines"
 			Art.draw_icon(self, g.key if g.get("sub", false) else _ship_with(g.key), b.me.team, Rect2(q.position + Vector2(2, 2), Vector2(38, 38)))
-		txt(q.position + Vector2(46, 17), who + ", " + arm.name, 13, INK, BOLD)
+		txt(q.position + Vector2(46, 17), who + ", " + arm.name, 16, INK, BOLD)
 		var bar := Rect2(q.position.x + 80, q.position.y + 25, wide - 80 - 124, 10)
-		draw_rect(bar, Color(0, 0, 0, 0.6))
 		if g.n > 0:
+			draw_rect(bar, Color(0, 0, 0, 0.6))
 			draw_rect(Rect2(bar.position, Vector2(bar.size.x * n / g.n, 10)), Color(1, 0.5, 0.25))
 			for k in range(1, int(g.n / g.per)):
 				if g.n / g.per <= 40: draw_rect(Rect2(bar.position.x + bar.size.x * k * g.per / g.n, bar.position.y, 1, 10), Color(0, 0, 0, 0.5))
@@ -456,9 +486,9 @@ func _planner(w: float, y: float) -> void:
 			_step("f-" + g.key, Rect2(q.position.x + 46, q.position.y + 21, 24, 18), "-", n > 0, func() -> void: _set_fire(g.key, n - g.per, g.n), tip)
 			_step("f+" + g.key, Rect2(bar.end.x + 10, q.position.y + 21, 24, 18), "+", n < g.n, func() -> void: _set_fire(g.key, n + g.per, g.n), tip)
 		else:
-			txt(q.position + Vector2(46, 35), "too far away, bring the fleet closer" if g.far else ("not ready" if g.air else "empty or already firing"), 13, DIM)
+			txt(q.position + Vector2(46, 36), "too far away, bring the fleet closer" if g.far else ("none on strike duty and ready" if g.air else "empty or already firing"), 16, GOLD.darkened(0.15) if g.far else DIM)
 	if _guns.is_empty():
-		txt(Vector2(x, top + 24), "Nobody carries anti-ship missiles.", 14, DIM)
+		txt(Vector2(x, top + 24), "Nobody has an anti-ship missile left.", 16, DIM)
 	# Settings.
 	var by := r.end.y - 112
 	var hw := (r.size.x - 32 - 16) / 3
@@ -469,7 +499,7 @@ func _planner(w: float, y: float) -> void:
 	for i in 3:
 		var q := Rect2(r.position.x + 16 + i * (hw + 8), by, hw, 32)
 		button("set%d" % i, q, Color(0.45, 0.75, 0.95), sets[i][1], true, sets[i][2], Callable(), sets[i][3])
-		txt(q.position + Vector2(0, 21), sets[i][0], 14, Color.WHITE if sets[i][1] else DIM, BOLD, 1, hw)
+		txt(q.position + Vector2(0, 22), sets[i][0], 16, Color.WHITE if sets[i][1] else DIM, BOLD, 1, hw)
 	# Fire.
 	var go := Rect2(r.position.x + 16, r.end.y - 68, r.size.x - 32, 54)
 	var n: int = salvo.get("n", 0)
@@ -480,7 +510,8 @@ func _planner(w: float, y: float) -> void:
 		var last: int = salvo.eta / Sim.TPS
 		first += Sim.LATE / Sim.TPS
 		last += Sim.LATE / Sim.TPS
-		txt(go.position + Vector2(0, 34), ("there in %d s" % last if absi(last - first) < 4 else "there in %d s and %d s" % [first, last]) + "   R", 16, GOLD, BOLD, 2, go.size.x - 16)
+		txt(go.position + Vector2(0, 34), ("there in %d s" % last if absi(last - first) < 4 else "there in %d s and %d s" % [first, last]), 17, GOLD, BOLD, 2, go.size.x - 44)
+		command.cap(Vector2(go.end.x - 14, go.get_center().y - 9.5), "R")
 
 
 func _step(id: String, q: Rect2, s: String, can: bool, f: Callable, tip: String) -> void:
@@ -505,7 +536,7 @@ func _tick(q: Rect2, label: String, key: String, tip: String) -> void:
 		Sfx.set_level(key, 0.0 if on else 1.0)
 		Sfx.save()
 		_log_from = 0, Callable(), tip)
-	txt(q.position + Vector2(0, q.size.y / 2 + 5), label, 12, Color.WHITE if on else DIM, BOLD, 1, q.size.x)
+	txt(q.position + Vector2(0, q.size.y / 2 + 6), label, 15, Color.WHITE if on else DIM, BOLD, 1, q.size.x)
 
 
 ## Who got whom, top right. Closed it only shows the latest for a while.
@@ -514,7 +545,9 @@ func _kill_log(w: float, y: float) -> void:
 		return
 	var tab := Rect2(w - 98, 8, 90, 26)
 	button("log", tab, Color(0.45, 0.75, 0.8), log_open, true, func() -> void: log_open = not log_open, Callable(), "The kill log. Shows only kills unless you change the filters.")
-	txt(tab.position + Vector2(0, 18), "LOG   L", 13, INK, BOLD, 1, 90)
+	txt(tab.position + Vector2(14, 19), "LOG", 16, INK, BOLD)
+	command.cap(tab.position + Vector2(84, 3.5), "L")
+	_cover.append(tab)
 	var rows := b.kills.filter(func(o: Dictionary) -> bool:
 		return Sfx.level["log_" + o.kind] > 0.0 and Sfx.level["log_ours" if o.lost == b.me.team else "log_theirs"] > 0.0)
 	var top := 42.0
@@ -522,23 +555,26 @@ func _kill_log(w: float, y: float) -> void:
 	if log_open:
 		# Keeps clear of the panels that open at the bottom.
 		most = 9 if b.planning or b.picked else 18
-		_log_at = Rect2(w - 468, 4, 464, 78 + most * 22)
+		_log_at = Rect2(w - 548, 4, 544, 82 + most * 22)
+		_cover.append(_log_at)
 		draw_rect(_log_at, Color(0.025, 0.06, 0.08, 0.9))
 		draw_rect(_log_at, Color(0.35, 0.6, 0.62), false, 1.5)
 		_hot.insert(maxi(0, _hot.size() - 1), [_log_at, func() -> void: pass, Callable(), ""])
 		button("log", tab, Color(0.45, 0.75, 0.8), true, true, func() -> void: log_open = false, Callable(), "Close the log.")
-		txt(tab.position + Vector2(0, 18), "LOG   L", 13, INK, BOLD, 1, 90)
+		txt(tab.position + Vector2(14, 19), "LOG", 16, INK, BOLD)
+		command.cap(tab.position + Vector2(84, 3.5), "L")
 		txt(_log_at.position + Vector2(12, 24), "KILL LOG", 16, GREEN, BOLD)
 		var x := _log_at.position.x + 10
-		for t: Array in [["KILLS", "log_kill", 66, "Aircraft shot down and ships lost"], ["DAMAGE", "log_damage", 76, "Ships hit and aircraft wounded"], ["STOPPED", "log_stop", 80, "Anti-ship missiles that were shot down"], ["OUR LOSSES", "log_ours", 100, "What happened to us"], ["ENEMY LOSSES", "log_theirs", 112, "What happened to them"]]:
-			_tick(Rect2(x, 40, t[2], 24), t[0], t[1], t[3])
+		for t: Array in [["KILLS", "log_kill", 70, "Aircraft shot down and ships lost"], ["DAMAGE", "log_damage", 86, "Ships hit and aircraft wounded"], ["STOPPED", "log_stop", 92, "Anti-ship missiles that were shot down"], ["OUR LOSSES", "log_ours", 122, "What happened to us"], ["ENEMY LOSSES", "log_theirs", 142, "What happened to them"]]:
+			_tick(Rect2(x, 40, t[2], 26), t[0], t[1], t[3])
 			x += t[2] + 2
-		top = 72.0
+		top = 74.0
 		_log_from = clampi(_log_from, 0, maxi(0, rows.size() - most))
 		if rows.is_empty():
-			txt(Vector2(_log_at.position.x + 12, top + 22), "Nothing yet.", 14, DIM)
+			txt(Vector2(_log_at.position.x + 12, top + 22), "Nothing yet.", 16, DIM)
 	else:
 		_log_at = Rect2()
+		rows = _together(rows)
 	var last := rows.size() - 1 - (_log_from if log_open else 0)
 	for i in most:
 		if last - i < 0:
@@ -547,7 +583,7 @@ func _kill_log(w: float, y: float) -> void:
 		var a := 1.0 if log_open else clampf(9.0 - (b.now - o.t), 0.0, 1.0)
 		if a <= 0.0:
 			break
-		var q := Rect2(w - 464, top + i * 22, 456, 21)
+		var q := Rect2(w - 544, top + i * 22, 536, 21)
 		var mine: bool = o.lost == b.me.team
 		var foe: Color = Art.TEAM[1 - b.me.team].lightened(0.35)
 		var own: Color = Art.TEAM[b.me.team].lightened(0.45)
@@ -557,25 +593,42 @@ func _kill_log(w: float, y: float) -> void:
 		for k in range(3, -1, -1):
 			if parts[k][0] == "":
 				continue
-			var tw: float = parts[k][2].get_string_size(parts[k][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			var tw: float = parts[k][2].get_string_size(parts[k][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 			x -= tw
 			parts[k].append(x)
 			x -= 8
 		if not log_open:
-			draw_rect(Rect2(x, q.position.y, q.end.x - x, 21), Color(0.02, 0.05, 0.07, 0.62 * a))
+			draw_rect(Rect2(x, q.position.y, q.end.x - x, 21), Color(0.02, 0.05, 0.07, 0.7 * a))
+			_cover.append(Rect2(x, q.position.y, q.end.x - x, 21))
 		elif q.has_point(mouse):
 			draw_rect(q, Color(1, 1, 1, 0.07))
 		for p: Array in parts:
 			if p.size() > 3:
-				txt(Vector2(p[3], q.position.y + 16), p[0], 14, Color(p[1], a), p[2])
+				txt(Vector2(p[3], q.position.y + 16), p[0], 16, Color(p[1], a), p[2])
 		if log_open:
-			txt(q.position + Vector2(6, 16), "%02d:%02d" % [o.at / 1200, o.at / Sim.TPS % 60], 13, DIM)
+			txt(q.position + Vector2(6, 16), "%02d:%02d" % [o.at / 1200, o.at / Sim.TPS % 60], 16, DIM)
 			_hot.append([q, func() -> void: b.look_at_map(o.p), Callable(), "Click: look there"])
+
+
+## The same again within a few seconds is one line with a number.
+func _together(rows: Array) -> Array:
+	var out: Array = []
+	for o: Dictionary in rows.slice(maxi(0, rows.size() - 30)):
+		if b.now - o.t > 9.0: continue
+		var same := -1
+		for i in out.size():
+			var q: Dictionary = out[i]
+			if q.kind == o.kind and q.lost == o.lost and q.who == o.who and q.with == o.with and q.what == o.what: same = i
+		var c := o.duplicate()
+		if same >= 0: c.n += out.pop_at(same).n
+		out.append(c)
+	return out
 
 
 func _top(w: float) -> void:
 	var d := b.sim.defcon()
 	var r := Rect2(w / 2 - 190, 0, 380, 44)
+	_cover.append(r)
 	plate(r, Color(0.04, 0.07, 0.085, 0.9))
 	var cols := [Color(1, 0.25, 0.2), Color(1, 0.5, 0.25), Color(1, 0.8, 0.35), Color(0.5, 0.9, 0.6), Color(0.45, 0.75, 1)]
 	txt(Vector2(r.position.x + 14, 29), "DEFCON", 15, DIM, BOLD)
@@ -593,12 +646,15 @@ func _feed(y: float) -> void:
 	var n := 0
 	for i in range(b.feed.size() - 1, -1, -1):
 		var f: Array = b.feed[i]
-		var a := clampf(11.0 - (b.now - f[2]), 0.0, 1.0)
+		var a := clampf(FEED_S - (b.now - f[2]), 0.0, 1.0)
 		if a <= 0.0:
 			break
-		var p := Vector2(16, y - 18 - n * 23)
-		draw_string_outline(FONT, p, f[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 6, Color(0, 0.03, 0.05, 0.75 * a))
-		draw_string(FONT, p, f[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(f[1], a))
+		var c: Color = f[1]
+		var r := Rect2(10, y - 84 - n * 28, FONT.get_string_size(f[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 24, 26)      # Above the line where the tips are.
+		draw_rect(r, Color(0.02, 0.05, 0.07, 0.72 * a))
+		draw_rect(Rect2(r.position, Vector2(4, r.size.y)), Color(c, a).lerp(Color(1, 1, 1, a), clampf(1.0 - (b.now - f[2]) * 2.0, 0.0, 1.0)))
+		txt(r.position + Vector2(14, 19), f[0], 18, Color(c, a))
+		_cover.append(r)
 		n += 1
 
 
@@ -608,27 +664,31 @@ func _hint(w: float, y: float) -> void:
 	var me := b.me
 	if not me.alive or over >= 0.0:
 		return
-	var hurt: Sim.Ship = null
-	for o in me.ships + me.subs:
-		if o.hull.trouble() > 12 and (not hurt or o.hull.trouble() > hurt.hull.trouble()): hurt = o
+	if mouse.y > y and _hot.any(func(h: Array) -> bool: return h[3] != "" and h[0].has_point(mouse)):      # The explanation comes up in the same place.
+		return
+	var hurt: Array = b.hurt().filter(func(o: Sim.Ship) -> bool: return o.hull.trouble() > 12)
 	if hurt and not b.picked:
-		s = "%s is damaged. Click her, or press H: her crew works three times as fast while you look after her." % hurt.name
+		s = "%s is damaged. Press H to look after her: her crew then works three times as fast." % hurt[0].name
 	elif holding() and me.stat.strikes < 4 and not me.op.get("now", false) and me.op.fire - b.sim.tick > 10 * Sim.TPS:
-		s = "The strike waits until everything can arrive together. Press R if you cannot wait."
+		s = "The strike waits until everything can arrive together. Press R if you can't wait."
 	elif b.sim.torps.any(func(t: Sim.Torpedo) -> bool: return t.team != me.team and t.seen and not t.target is Sim.Sub):
-		s = "A submarine is close. Helicopters find it, and the more you have, the more of the sea they hear."
+		s = "A submarine is close. Your helicopters look for it by themselves. More of them, from REINFORCE, hear more of the sea."
 	elif b.now > 45.0 and b.now < 60.0 and me.hunt and not me.subs.is_empty() and not me.subs[0].wound:
 		s = "%s is hunting on its own. Press G if your submarines should guard the fleet." % me.subs[0].name
 	elif b.inbound > 5 and me.alive and me.planes.filter(func(p: Sim.Jet) -> bool: return p.spot >= 0).size() >= 10:
-		s = "Your deck is full, and parked jets burn when the carrier is hit. More DEFEND jets get them into the air."
+		s = "Your deck is full, and parked jets burn when the carrier is hit. Press I to get more of them into the air."
 	elif b.inbound > 0:
-		s = "Your ships defend themselves. More DEFEND jets stop missiles further out."
+		s = "Your ships defend themselves. Press I to send more jets to DEFEND: they stop missiles further out."
 	elif b.target and _plans.get(100, {"n": 0}).n >= 12 and me.stat.strikes < 2 and not _busy():
-		s = "Enemy found. Click it to plan a strike, or press R to fire everything."
+		s = "The enemy is in range. Press T to plan a strike, or R to fire everything."
 	elif b.target and _plans.get(100, {"n": 0}).n == 0 and me.stat.strikes < 2 and not _busy():
-		s = "Too far away. Right-click the sea to bring the fleet closer."
-	elif b.now > 12.0 and me.mx == me.hx and me.stance != Sim.Stance.BACK and b.now < 240.0:
-		s = "Right-click a sea zone to take it. Zones bring points for more jets and ships."
+		s = "Enemy found, but out of range. Right-click the sea towards them to bring the fleet closer."
+	elif me.points > 300000 and b._bought.is_empty() and me.repeat.is_empty() and b.sim.defcon() > 1 and b.now > 20.0:
+		s = "You have %d points. Click a picture in REINFORCE to buy it, right-click it to keep buying." % (me.points / 1000)
+	elif b.now > 5.0 and me.mx == me.hx and me.stance != Sim.Stance.BACK and b.now < 240.0:
+		s = "Right-click a circle on the small map to sail there. These sea zones bring points for jets and ships."
+	elif not b.target and b.now > 60.0 and b.now < 300.0 and me.air[0] < 40:
+		s = "Your scouts are searching the dark part of the map. Press U to send more of them."
 	elif me.points > 400000 and me.repeat.is_empty() and b.sim.defcon() > 1:
 		s = "You have points to spend. Right-click a unit to keep buying it automatically."
 	elif me.stat.strikes > 0 and me.stance != Sim.Stance.BACK and _asm_left() < 0.15 and b.now < 600.0:
@@ -637,6 +697,7 @@ func _hint(w: float, y: float) -> void:
 		return
 	var tw := FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	var r := Rect2(w / 2 - tw / 2 - 18, y - 46, tw + 36, 34)
+	_cover.append(r)
 	draw_rect(r, Color(0.03, 0.09, 0.09, 0.82))
 	draw_rect(r, Color(0.4, 1, 0.65, 0.5), false, 1.5)
 	txt(r.position + Vector2(18, 23), s, 17, Color(0.82, 1, 0.9))
@@ -655,40 +716,74 @@ func _asm_left() -> float:
 	return n / m
 
 
+## A headline on a dark strip that fades out to both sides, with a line below it that says more.
+func headline(w: float, text: String, sub: String, c: Color, a: float) -> void:
+	var tw := BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
+	var sw := FONT.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	var half := maxf(tw, sw) / 2
+	var r := Rect2(w / 2 - half - 24, 92, half * 2 + 48, 98 if sub else 66)
+	var dark := Color(0.03, 0.02, 0.02, 0.74 * a)
+	draw_rect(r, dark)
+	for k: float in [-1.0, 1.0]:
+		var x := w / 2 + k * (half + 24)
+		draw_polygon(PackedVector2Array([Vector2(x, r.position.y), Vector2(x + k * 130, r.position.y), Vector2(x + k * 130, r.end.y), Vector2(x, r.end.y)]), PackedColorArray([dark, Color(dark, 0), Color(dark, 0), dark]))
+	if a > 0.3: _cover.append(r)
+	txt(Vector2(0, 141), text, 46, Color(c, a), BOLD, 1, w)
+	txt(Vector2(0, 175), sub, 22, Color(1, 0.95, 0.88, a), FONT, 1, w)
+
+
 func _banner(w: float) -> void:
+	if over >= 0.0:
+		if over > 1.2 and over <= _watched:
+			var won := b.sim.winner == b.me.team
+			var foe: Sim.Fleet = b.sim.fleets[1 if won else 0]
+			headline(w, "VICTORY" if won else "DEFEAT", "%s is lost" % foe.carrier.name if foe.carrier else "", GREEN if won else ALARM, clampf(over - 1.2, 0.0, 1.0))
+		return
 	if b.banner_t > 0.0:
-		var a := minf(1.0, b.banner_t * 1.5)
-		var red := b.banner.begins_with("VAMP")
-		var c := Color(1, 0.25, 0.18) if red else GOLD
-		if red and fmod(b.banner_t, 0.5) < 0.12:
-			c = Color.WHITE
-		var tw := BOLD.get_string_size(b.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
-		draw_rect(Rect2(0, 92, w, 66), Color(0.03, 0.02, 0.02, 0.45 * a))
-		draw_string(BOLD, Vector2(w / 2 - tw / 2, 141), b.banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, Color(c, a))
+		headline(w, b.banner, b.banner_sub, Color.WHITE if b.banner_bad and fmod(b.banner_t, 0.5) < 0.12 else (ALARM if b.banner_bad else GOLD), minf(1.0, b.banner_t * 1.5))
+	elif b.paused and not menu:
+		headline(w, "PAUSED", "Look around and give orders. Space: go on", INK, 1.0)
 	if b.inbound > 0:
-		var s := "%d inbound    first impact in %d s" % [b.inbound, int(b.inbound_eta)]
+		var s := "%d missile%s inbound    %s" % [b.inbound, "" if b.inbound == 1 else "s", "first impact in %d s" % int(b.inbound_eta) if b.inbound_eta >= 1.0 else "impact now"]
 		var tw := BOLD.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		_cover.append(Rect2(w / 2 - tw / 2 - 16, 52, tw + 32, 32))
 		draw_rect(Rect2(w / 2 - tw / 2 - 16, 52, tw + 32, 32), Color(0.35, 0.04, 0.03, 0.85))
 		txt(Vector2(w / 2 - tw / 2, 75), s, 20, Color(1, 0.85, 0.8), BOLD)
 
 
 func _tips() -> void:
+	if over >= 0.0:
+		return
 	for i in range(_hot.size() - 1, -1, -1):
 		if _hot[i][0].has_point(mouse) and _hot[i][3]:
 			var lines: PackedStringArray = _hot[i][3].split("\n")
 			var tw := 0.0
 			for l in lines:
-				tw = maxf(tw, FONT.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x)
-			var r := Rect2(clampf(mouse.x - tw / 2, 8, size.x - tw - 32), size.y - Battle.BOTTOM - 20 - lines.size() * 21, tw + 24, lines.size() * 21 + 12)
+				tw = maxf(tw, FONT.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x)
+			var r := Rect2(clampf(mouse.x - tw / 2, 8, size.x - tw - 32), size.y - Battle.BOTTOM - 20 - lines.size() * 23, tw + 24, lines.size() * 23 + 12)
 			if _hot[i][0].position.y < 60:
-				r.position.y = 54
+				r.position.y = 92
+			elif _hot[i][0].position.y < size.y - Battle.BOTTOM:      # In a panel: above what it explains, so that the rest stays in view.
+				r.position.y = _hot[i][0].position.y - r.size.y - (24 if _hot[i][0].size.y < 28 else 8)
+			if _care_at.has_point(_hot[i][0].get_center()):      # Above the whole panel, the picture of the ship would hide it.
+				r.position = Vector2(minf(r.position.x, size.x - r.size.x - 8), _care_at.position.y - r.size.y - 8)
 			if _log_at.has_point(_hot[i][0].get_center()):      # Beside the log, not on top of it.
 				r.position = Vector2(_log_at.position.x - r.size.x - 8, clampf(mouse.y - 10, 8, _log_at.end.y))
 			draw_rect(r, Color(0.03, 0.06, 0.075, 0.97))
 			draw_rect(r, Color(0.4, 0.6, 0.65), false, 1.5)
 			for j in lines.size():
-				txt(r.position + Vector2(12, 22 + j * 21), lines[j], 15)
+				txt(r.position + Vector2(12, 23 + j * 23), lines[j], 17)
 			return
+	if _rest > 0.3 and _rest_on and not b.planning:      # A ship on the map.
+		var s := _rest_on
+		var mine := s.team == b.me.team
+		var lines := ["%s, %s" % [Data.label(s.type), Data.SHIPS[s.type].role.to_lower()], "Click: look after her" if mine else "Click: plan a strike"]
+		if mine: lines.push_front(s.name)
+		var tw := 0.0
+		for l: String in lines: tw = maxf(tw, FONT.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x)
+		var r := Rect2((mouse + Vector2(22, 18)).min(Vector2(size.x - tw - 32, size.y - Battle.BOTTOM - 24 - lines.size() * 23)), Vector2(tw + 24, lines.size() * 23 + 12))
+		draw_rect(r, Color(0.03, 0.06, 0.075, 0.9))
+		for j in lines.size(): txt(r.position + Vector2(12, 23 + j * 23), lines[j], 17, INK if j < lines.size() - 1 else GREEN)
 
 
 func _box(r: Rect2, label: String, f: Callable) -> void:
@@ -725,7 +820,7 @@ func _end(w: float, h: float) -> void:
 		if over > 5.0:
 			_hot.clear()
 			_hot.append([Rect2(0, 0, w, h), func() -> void: _watched = over - 0.001, Callable(), ""])
-			txt(Vector2(0, h - Battle.BOTTOM - 24), "Click for the result", 16, Color(1, 1, 1, 0.6 * clampf(over - 5.0, 0.0, 1.0)), FONT, 1, w)
+			txt(Vector2(0, h - Battle.BOTTOM - 24), "Click for the result", 20, Color(1, 1, 1, 0.85 * clampf(over - 5.0, 0.0, 1.0)), FONT, 1, w)
 		return
 	if not debrief:
 		b.journal.save()

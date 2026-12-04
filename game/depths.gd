@@ -153,12 +153,15 @@ func _draw() -> void:
 		var age := float(b.sim.tick - s.seen) / Deep.LOST
 		var p := b.pos(s.lx, s.ly)
 		draw_arc(p, 50 + 420 * age, 0, TAU, 48, Color(1, 0.5, 0.35, 0.65 * (1.0 - age)), 2.5 * z1)
-		b._text(self, p, "SUBMARINE?", 16, Color(1, 0.6, 0.45, 0.9 - 0.6 * age))
 
 
 ## Symbols and names on top of everything.
 func over(ci: CanvasItem) -> void:
 	var z1 := 1.0 / b.cam.zoom.x
+	for s: Sim.Sub in b.sim.subs:
+		var named: bool = boats.has(s.id) and boats[s.id].shown >= 0.5      # Still fading, with her name below.
+		if s.team != b.me.team and not named and not b.reveal and not b.sim.visible(s) and b.sim.tick - s.seen <= Deep.LOST:
+			b.label(b.pos(s.lx, s.ly), "SUBMARINE?", 17, Color(1, 0.66, 0.5, 1.0 - 0.5 * float(b.sim.tick - s.seen) / Deep.LOST))
 	for o: Boat in boats.values():
 		if o.lost >= 0.0 or o.shown < 0.5:
 			continue
@@ -170,14 +173,15 @@ func over(ci: CanvasItem) -> void:
 			var flip := 1.0 if o.s.team == b.me.team else -1.0      # Half a symbol, the other half is under water.
 			ci.draw_colored_polygon(PackedVector2Array([o.position + Vector2(-r * 1.2, 0), o.position + Vector2(r * 1.2, 0), o.position + Vector2(r * 0.6, r * flip), o.position + Vector2(-r * 0.6, r * flip)]), Color(c.lightened(0.15), 0.95))
 			ci.draw_line(o.position - Vector2(r * 1.5, 0), o.position + Vector2(r * 1.5, 0), Color.WHITE, 2 * z1)
+		var under := o.position + Vector2(0, maxf(o.l * 0.1 + 26, 28 * z1))
 		if o.s.team != b.me.team:
-			b._text(ci, o.position + Vector2(0, o.l * 0.1 + 26), Data.label(o.s.type).to_upper(), 14, Color(1, 0.62, 0.5))
+			b.label(under, Data.label(o.s.type).to_upper() + " SUBMARINE", 16, Color(1, 0.66, 0.5))
 		elif o.s.up:
-			b._text(ci, o.position + Vector2(0, o.l * 0.1 + 26), "HAD TO COME UP", 14, Color(1, 0.55, 0.35, 0.6 + 0.4 * sin(b.now * 6.0)))
+			b.label(under, "HAD TO COME UP", 16, Color(1, 0.55, 0.35, 0.6 + 0.4 * sin(b.now * 6.0)))
 		elif o.s.wound:
-			b._text(ci, o.position + Vector2(0, o.l * 0.1 + 26), "DAMAGED, GOING HOME", 14, Color(1, 0.75, 0.4))
+			b.label(under, "DAMAGED, GOING HOME", 16, Color(1, 0.75, 0.4))
 		elif b.sim.visible(o.s):
-			b._text(ci, o.position + Vector2(0, o.l * 0.1 + 26), "THEY HEAR IT", 14, Color(1, 0.6, 0.4, 0.6 + 0.4 * sin(b.now * 6.0)))
+			b.label(under, "THEY HEAR IT", 16, Color(1, 0.6, 0.4, 0.6 + 0.4 * sin(b.now * 6.0)))
 
 
 # ---------------------------------------------------------------- what happened
@@ -222,10 +226,9 @@ func event(e: Array) -> void:
 				b._last_alert = b.pos(t.target.x, t.target.y)
 				if _told.get("alarm", -99.0) < b.now - 14.0:
 					_told["alarm"] = b.now
-					b.banner = "TORPEDO IN THE WATER"
-					b.banner_t = 2.6
+					b.announce("TORPEDO IN THE WATER", "It heads for %s, from the %s    V: look there" % [t.target.name, b.bearing(b.pos(t.x, t.y))], true)
 					Sfx.play("torpedo", -7.0, 0.0)
-				_say("at%d" % t.target.id, 12.0, "Torpedo heading for %s!" % t.target.name, Color(1, 0.45, 0.35))
+				else: _say("at%d" % t.target.id, 12.0, "Torpedo heading for %s!" % t.target.name, Color(1, 0.45, 0.35))
 				b.hud.ping(b._last_alert, Color(1, 0.25, 0.2))
 		"torp_hit":
 			var s: Sim.Ship = e[1]
@@ -274,14 +277,14 @@ func event(e: Array) -> void:
 			var s: Sim.Sub = e[1]
 			b._log("damage", s.team, s.name if s.team == b.me.team else Data.label(s.type), e[2], e[3], b.pos(s.x, s.y))
 			_column(b.pos(s.x, s.y), 1.1)
-			if s.alive: b.say("%s is hit, water is coming in." % s.name if s.team == b.me.team else "Hit on their submarine!", Color(1, 0.6, 0.4) if s.team == b.me.team else Color(0.6, 1, 0.65))
+			if s.alive: b.say("%s is hit, water is coming in." % s.name if s.team == b.me.team else "Hit on an enemy submarine!", Color(1, 0.6, 0.4) if s.team == b.me.team else Color(0.6, 1, 0.65))
 		"sub_home":
 			if e[1].team == b.me.team and not e[1].up: b.say("%s is damaged and goes home for repairs." % e[1].name, Color(1, 0.75, 0.45))
 		"sub_up":
 			var s: Sim.Sub = e[1]
 			var p := b.pos(s.x, s.y)
 			if sees(s):
-				b.say("%s blows its tanks and comes up!" % (s.name if s.team == b.me.team else "Their submarine"), Color(1, 0.6, 0.4) if s.team == b.me.team else Color(0.6, 1, 0.65))
+				b.say("%s blows its tanks and comes up!" % (s.name if s.team == b.me.team else "The enemy submarine"), Color(1, 0.6, 0.4) if s.team == b.me.team else Color(0.6, 1, 0.65))
 				b.hud.ping(p, Color(1, 0.7, 0.4))
 				var o := _boat(s)
 				for i in 16:
@@ -297,7 +300,7 @@ func event(e: Array) -> void:
 			var s: Sim.Sub = e[1]
 			var p := b.pos(s.x, s.y)
 			b._log("kill", s.team, s.name, e[2], e[3], p)
-			b.say(("%s is lost." if not e[4] else "%s goes down. The crew gets out.") % s.name, Color(1, 0.45, 0.35) if s.team == b.me.team else Color(0.6, 1, 0.65))
+			b.say(Battle.start(("%s is lost." if not e[4] else "%s goes down. The crew gets out.") % b.called(s)), Color(1, 0.45, 0.35) if s.team == b.me.team else Color(0.6, 1, 0.65))
 			b.hud.ping(p, Color.WHITE)
 			var o := _boat(s)
 			o.position = p

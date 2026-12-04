@@ -246,9 +246,9 @@ def sheet(name, build, length, px, poses=((0, (0,)),), shadow=True, dirs=DIRS, p
     meta = OUT / "units.json"; j = json.loads(meta.read_text()) if meta.exists() else {}
     j[name] = {"cell": cell, "cols": cols, "dirs": dirs, "poses": [[p, len(b)] for p, b in poses], "px": px, "length": length}; meta.write_text(json.dumps(j, indent=1, sort_keys=True)); print("SHEET", name, cell * cols, cell * rows)
 
-def icon(name, build, length, sea, w=440, h=270, yaw=-35, fit=1.14):
-    """A colourful portrait for the buttons."""
+def icon(name, build, length, sea, w=440, h=270, yaw=-35, fit=1.14, low=0.0):
+    """A colourful portrait for the buttons. low: how far it stands below the middle, so that a rotor has room above it."""
     clear(); o = build()
     if sea: yaw, fit = -24, 1.0
-    s = scene(w, h, length * fit, 96, tilt=56, catcher=False); o.matrix_world = Matrix.Rotation(math.radians(yaw), 4, "Z")
+    s = scene(w, h, length * fit, 96, tilt=56, catcher=False); o.matrix_world = Matrix.Translation((0, 0, -low * length)) @ Matrix.Rotation(math.radians(yaw), 4, "Z")
     raw = TMP / f"icon_{name}.png"; s.render.filepath = str(raw); bpy.ops.render.render(write_still=True); finish(raw, ICONS / f"{name}.png", 40, 0.6)

@@ -59,7 +59,7 @@ func _draw() -> void:
 	draw_rect(q, Color(1, 1, 1, 0.35), false, 1.5)
 	if Sfx.level.names > 0.0:
 		draw_polyline(PackedVector2Array([q.position + Vector2(4, 10), q.position + Vector2(9, 15), q.position + Vector2(17, 4)]), Color(0.4, 1.0, 0.62), 3.5)
-	draw_string(Hud.FONT, Vector2(q.end.x + 12, q.position.y + 16), "or hold Alt, double-tap to keep them", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Hud.DIM)
+	draw_string(Hud.FONT, Vector2(q.end.x + 12, q.position.y + 16), "or hold Alt. Alt twice keeps them", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.DIM)
 
 
 func tick_box() -> Rect2:
