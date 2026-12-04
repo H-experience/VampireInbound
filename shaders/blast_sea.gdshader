@@ -56,7 +56,8 @@ void fragment() {
 		a = smoothstep(hole - 0.2, hole + 0.28, n + 0.12 * thick) * thick * smoothstep(0.0, 0.06, age) * smoothstep(1.0, 0.45, age) * (0.45 + 0.55 * n) + 0.14 * thick * thick * (1.0 - age);
 		c *= 0.82 + 0.25 * n;
 	} else if (kind < 3.5) {          // A piece falls in: a little crown and a ring.
-		float up = smoothstep(0.12 + 0.06 * noise(vec2(q.y * 9.0, seed * 50.0)), 0.02, abs(q.x + 0.05 * sin(seed * 90.0) * q.y)) * step(q.y, 0.05) * step(-0.95 * sin(min(1.0, age * 1.4) * 3.14), q.y);
+		float tall = 0.95 * sin(min(1.0, age * 1.4) * 3.14), hi = clamp((0.05 - q.y) / max(tall, 0.05), 0.0, 1.0);
+		float up = smoothstep(1.0, 0.0, abs(q.x + 0.1 * sin(seed * 90.0) * hi) / (0.14 + 0.2 * hi)) * smoothstep(0.1, 0.0, q.y) * smoothstep(1.0, 0.35, hi) * (0.55 + 0.45 * noise(q * vec2(9.0, 3.0) + seed * 50.0));
 		float r = length(q * vec2(1.0, 1.25));
 		a = max(up * 0.95, 0.6 * smoothstep(0.2, 0.0, abs(r - 0.1 - 0.6 * sqrt(age))) * (1.0 - age) * smoothstep(0.25, 0.7, noise(q * 5.0 + seed * 30.0)));
 	} else {                          // Scorched pieces that float for a while.

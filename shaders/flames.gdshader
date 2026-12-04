@@ -36,8 +36,8 @@ void fragment() {
 		vec4 t = mix(texture(films, ua), texture(films, ub), mixed);
 		vec2 h = k.x < 0.5 ? t.rg : t.ba;
 		float e = h.x * h.x * k.y;
-		c = ramp(e * 0.66) * (0.92 + 0.2 * e) + vec3(0.03, 0.028, 0.026) * h.y * light;
-		a = h.y * (0.8 - 0.35 * clamp(e * 1.5, 0.0, 1.0));
+		c = ramp(e * 0.76) * (0.92 + 0.2 * e) + vec3(0.03, 0.028, 0.026) * h.y * light;
+		a = max(h.y * (0.8 - 0.35 * clamp(e * 1.5, 0.0, 1.0)), c.r * 0.97);      // It covers most of what is behind it, or it turns green over foam.
 		c *= tint.a;
 		a *= tint.a;
 	} else if (k.x < 2.5) {                                              // GLOW: strength is how much it flickers, the last one a white core.
