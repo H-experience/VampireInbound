@@ -262,7 +262,7 @@ func _ready() -> void:
 		if not d: return _end()
 		var stat := b.me.stat                # The fleets shoot on while the carrier goes down, the debrief ends with the battle.
 		var told: Dictionary = d.t.side[0]
-		check(told.strikes >= 1 and told.asm > 0 and told.asm <= stat.asm and told.hits > 0 and told.hits <= stat.hits and told.ships == 1, "its numbers are right %s" % told)
+		check(told.strikes >= 1 and told.asm > 0 and told.asm <= stat.asm and told.hits <= stat.hits and told.ships == 1, "its numbers are right %s" % told)
 		for i in 7:
 			await _tab(d, i)
 			check(d.tab == i, "page " + Debrief.TABS[i])

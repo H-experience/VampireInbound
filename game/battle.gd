@@ -1050,7 +1050,7 @@ func _wanted_height(p: Sim.Jet) -> float:
 	match p.type:
 		"e2c": h = 185.0
 		"ka31": h = 78.0
-		"ka27", "sh60": h = 32.0 if p.st == Sim.P.AIR and _hunting(p) else 62.0
+		"ka27", "sh60": h = 30.0 if p.dip > sim.tick else 36.0      # Low all the time, or it goes up and down with every dip.
 		"b52h": h = 178.0
 		"tu22m3": h = 160.0
 	if p.limp > 0:
@@ -1064,14 +1064,6 @@ func _wanted_height(p: Sim.Jet) -> float:
 	if p.st == Sim.P.HOME and p.fleet.carrier and p.fleet.carrier.alive:
 		return minf(h, 16.0 + 0.17 * maxf(0.0, at(p, alpha).distance_to(at(p.fleet.carrier, alpha)) - 90.0))
 	return h
-
-
-## Down at the waves: with the sonar in the water, or close to where a submarine was heard. It stays there until the hunt is over.
-func _hunting(p: Sim.Jet) -> bool:
-	if p.dip > sim.tick:
-		return true
-	var o := Deep._contact(sim, p)
-	return o != null and Vector2(o.lx - p.x, o.ly - p.y).length() < 9.0 * Sim.U
 
 
 func _jets(delta: float) -> void:
