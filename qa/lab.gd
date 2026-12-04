@@ -7,6 +7,7 @@ const CLIPS := {   # seconds, side, zoom
 	"blasts": [33.0, "usa", 1.7], "magazine": [34.0, "usa", 1.25],
 	"night": [44.0, "usa", 0.6], "storm": [34.0, "russia", 0.6], "dusk": [18.0, "usa", 0.8],
 	"first": [60.0, "usa", 0.8],
+	"listen": [62.0, "usa", 1.2],
 	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
 	"lean": [66.0, "usa", 2.6], "lean_rus": [44.0, "russia", 2.6], "low": [40.0, "usa", 0.78], "surfaced": [56.0, "usa", 1.3],
 	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
@@ -884,6 +885,30 @@ func _magazine() -> void:
 		b.hud.over = minf(b.hud.over, 3.0)
 		b.cam.zoom = Vector2.ONE * (1.25 if t < 15.0 else 0.95)
 		look(mid.x + 0.3, mid.y - 0.9 if t < 15.0 else mid.y + 7.4)
+
+
+## For the ears: the same hits from close by and from high above, then a torpedo below the keel and a magazine. She only breaks at the end.
+func _listen() -> void:
+	var s := _victim("ticonderoga")
+	b.hud.visible = false
+	var tell := func(what: String) -> void: b._tags.append([s.x * Battle.K * Vector2.RIGHT + s.y * Battle.K * Vector2.DOWN - Vector2(0, 150.0 / b.cam.zoom.x), what, Color.WHITE, -2.0])
+	var list := [["harpoon", 5, 4.0], ["moskit", 3, 4.5], ["granit", 6, 5.5]]
+	var time := 2.0
+	for high: bool in [false, true]:
+		if high: at(time - 1.0, func() -> void: b.cam.zoom = Vector2.ONE * 0.3)
+		for l: Array in list:
+			at(time, func() -> void:
+				tell.call(Data.WEAPONS[l[0]].name)
+				b._event(["hit", s, l[1], 1, l[0]]))
+			time += l[2]
+	at(time - 1.0, func() -> void: b.cam.zoom = Vector2.ONE * 1.2)
+	at(time + 1.0, func() -> void:
+		tell.call("Torpedo")
+		b._event(["torp_hit", s, 5, 1, "type65", "", true]))
+	at(time + 9.0, func() -> void:
+		s.hull.fate = Hull.Fate.EXPLODED
+		b.sim._fate(s))
+	follow = func() -> void: look(s.x / float(Sim.U), s.y / float(Sim.U) + 1.0)
 
 
 ## Two Harpoon-sized hits on a destroyer. Looking after her saves her.

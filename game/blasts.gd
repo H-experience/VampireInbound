@@ -292,7 +292,7 @@ func magazine(p: Vector2, size: float, way := Vector2.RIGHT) -> void:
 		later(0.5 + i * randf_range(0.45, 0.75), func() -> void:
 			bang(q, randf_range(0.5, 0.9) * size)
 			spray(q, 0.9 * size, 14, 7)
-			b.sound("hit", q, -7.0))
+			b.sound("second", q, -4.0))
 	smoulder(p, 1.7 * size, 9.0, 2.5)
 
 
