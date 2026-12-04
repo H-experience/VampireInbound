@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np, png
 from blasts import FILMS
 R = Path(__file__).resolve().parent.parent; RAW = R / "build/art"; U = R / "assets/fx"; U.mkdir(exist_ok=True)
-W, G = 2048, 4          # Everything lies on a grid of four pixels, so the moves need no places of their own.
+W, G = 4096, 4          # Everything lies on a grid of four pixels, so the moves need no places of their own.
 MOST = 32               # Pixels from one frame to the next that a move can say.
 meta, cuts = {}, []
 
@@ -30,7 +30,7 @@ for n, f in FILMS.items():
         q = q.reshape(H, G, V, G, 3); wt = np.clip(q[..., 2], 0, 1).sum((1, 3)); m = (q[..., :2] * np.clip(q[..., 2:], 0, 1)).sum((1, 3)) / np.maximum(wt, 1e-4)[..., None]
         m = soften(m, wt, 2) * dt * [w / f["win"][2], -h / f["win"][3]]; m = np.round(np.clip(m / MOST * 0.5 + 0.5, 0, 1) * 255).astype(np.uint8)
         a = [0, 0, int(x1 - x0), int(y1 - y0), int(x0), int(y0)]; fr.append(a); cuts.append((a, c[y0:y1, x0:x1], m[y0 // G:-(-y1 // G), x0 // G:-(-x1 // G)]))
-    meta[n] = {"cell": [w, h], "unit": w / f["win"][2], "bend": f["bend"], "mid": [-f["win"][0] / f["win"][2] * w, h + f["win"][1] / f["win"][3] * h], "end": f["secs"], "f": fr}
+    meta[n] = {"cell": [w, h], "unit": w / f["win"][2], "bend": f["bend"], "mid": [-f["win"][0] / f["win"][2] * w, h + (f["win"][1] - f.get("high", 0) * 0.588) / f["win"][3] * h], "end": f["secs"], "f": fr}
 cuts.sort(key=lambda a: -a[0][3]); x = y = hi = 0
 for f, _, _ in cuts:
     a, b = (-(-(k + 2 * G) // G) * G for k in f[2:4])

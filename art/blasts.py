@@ -41,9 +41,9 @@ for n, way, seed in (("hit_side", (0.94, 0.1), 14), ("hit_near", (0.25, -0.9), 2
     def _(seed, way=way): return hit(rnd(seed), way, 1.0, seed)
 
 
-@film("air_a", size=(1.2, 1.2, 1.2), res=144, mid=(0, 0), cell=(128, 128), win=(-0.55, -0.2, 1.1, 1.1), frames=24, secs=1.7, bend=1.7, fine=0.5, k=(26.0, 6.0, 5.0), hot=(0.12, 0.62, 1.0), seed=5,
+@film("air_a", size=(1.2, 1.2, 1.2), res=144, mid=(0, 0), cell=(128, 128), win=(-0.55, -0.2, 1.1, 1.1), high=0.6, frames=24, secs=1.7, bend=1.7, fine=0.5, k=(26.0, 6.0, 5.0), hot=(0.12, 0.62, 1.0), seed=5,
       fire=dict(burn=7.0, rad=3.6, lift=1.2, sooty=1.6, gone=0.9, drag=1.6, swirl=10.0))
-@film("air_b", size=(1.2, 1.2, 1.2), res=144, mid=(0, 0), cell=(128, 128), win=(-0.55, -0.2, 1.1, 1.1), frames=24, secs=1.7, bend=1.7, fine=0.5, k=(26.0, 6.0, 5.0), hot=(0.12, 0.62, 1.0), seed=8,
+@film("air_b", size=(1.2, 1.2, 1.2), res=144, mid=(0, 0), cell=(128, 128), win=(-0.55, -0.2, 1.1, 1.1), high=0.6, frames=24, secs=1.7, bend=1.7, fine=0.5, k=(26.0, 6.0, 5.0), hot=(0.12, 0.62, 1.0), seed=8,
       fire=dict(burn=7.0, rad=3.6, lift=1.2, sooty=1.6, gone=0.9, drag=1.6, swirl=10.0))
 def burst(seed):
     """High in the air: a hard flash, and fingers of smoke where the pieces fly."""
