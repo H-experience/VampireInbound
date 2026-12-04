@@ -46,6 +46,8 @@ class Ship:
 	var tight := false
 	var push_x := 0
 	var push_y := 0
+	var vx := 0                 ## How others expect her to move, for Helm.look.
+	var vy := 0
 	var half := 0               ## Half its length and half its beam, as large as it is drawn.
 	var beam := 0
 	var hull: Hull

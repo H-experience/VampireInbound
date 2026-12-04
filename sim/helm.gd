@@ -29,9 +29,19 @@ static func look(sim: Sim) -> void:
 	for s in sim.ships:
 		if s.alive:
 			_goal(sim, s)
+			_pace(s, maxi(s.want, s.speed))
+	for s: Sim.Sub in sim.subs:
+		if s.up and s.alive:
+			_pace(s, s.speed)
 	for s in sim.ships:
 		if s.alive:
 			_around(sim, s)
+
+
+static func _pace(s: Sim.Ship, v: int) -> void:
+	var dir := (s.course if s.hull.works("rudder") > 0 else s.dir) & 1023
+	s.vx = IMath.COS[dir] * v / IMath.ONE
+	s.vy = IMath.SIN[dir] * v / IMath.ONE
 
 
 ## Her place in the formation, or next to it if something lies there.
@@ -109,11 +119,26 @@ static func _around(sim: Sim, s: Sim.Ship) -> void:
 		_still(s, w[0], w[1], int(w[2]) + s.half / 3 + ROOM, a, d, mid, wide)
 	var x := s.x
 	var y := s.y
+	var mine := maxi(s.want, 30)
+	var ux := IMath.COS[a] * mine / IMath.ONE
+	var uy := IMath.SIN[a] * mine / IMath.ONE
+	var c := (a + s.veer) & 1023         ## The course she is on.
+	var cx := IMath.COS[c] * mine / IMath.ONE
+	var cy := IMath.SIN[c] * mine / IMath.ONE
 	for o in sim.ships:
-		if absi(o.x - x) <= FAR and absi(o.y - y) <= FAR and o != s and o.alive:
-			_moving(s, o, SOON if _yields(o, s) and o.want >= 40 else AHEAD, a, d, mid, wide)
+		var px := o.x - x
+		var py := o.y - y
+		if absi(px) > FAR or absi(py) > FAR or o == s or not o.alive:
+			continue
+		var near := s.half + o.half + APART
+		if absi(px) <= near and absi(py) <= near:
+			_nudge(s, px, py, o.dir, o.half, o.beam)
+		elif px * (o.vx - ux) + py * (o.vy - uy) >= 0 and px * (o.vx - cx) + py * (o.vy - cy) >= 0 and (o.want >= 20 or o.speed >= 40):
+			continue                       # They move apart.
+		_moving(s, o, SOON if o.want >= 40 and _yields(o, s) else AHEAD, a, d, mid, wide)
 	for o: Sim.Sub in sim.subs:
-		if o.up and o.alive:
+		if o.up and o.alive and absi(o.x - x) <= FAR and absi(o.y - y) <= FAR:
+			_nudge(s, o.x - x, o.y - y, o.dir, o.half, o.beam)
 			_moving(s, o, AHEAD, a, d, mid, wide)
 	s.late = maxi(0, s.late + (EVERY if s.veer and s.want else -2 * EVERY))
 	if mid.is_empty():
@@ -200,19 +225,15 @@ static func _nudge(s: Sim.Ship, px: int, py: int, dir: int, half: int, beam: int
 static func _moving(s: Sim.Ship, o: Sim.Ship, ahead: int, a: int, d: int, mid: PackedInt64Array, wide: PackedInt64Array) -> void:
 	var px := o.x - s.x
 	var py := o.y - s.y
-	if absi(px) > FAR or absi(py) > FAR:
-		return
-	_nudge(s, px, py, o.dir, o.half, o.beam)
 	var r := (o.half + s.half / 2 + ROOM) * (100 - clampi((s.late - 30 * Sim.TPS) / 12, 0, 45)) / 100
 	if o.want < 20 and o.speed < 40:
 		_still(s, o.x, o.y, r, a, d, mid, wide)
 		return
-	var dir := (o.course if o.hull.works("rudder") > 0 else o.dir) & 1023
-	var v := maxi(o.want, o.speed) if not o is Sim.Sub else o.speed
-	var vx := IMath.COS[dir] * v / IMath.ONE
-	var vy := IMath.SIN[dir] * v / IMath.ONE
+	var vx := o.vx
+	var vy := o.vy
 	var mine := maxi(s.want, 30)
-	for c: int in ([a, a + s.veer] if s.veer else [a]):
+	for k in (2 if s.veer else 1):
+		var c := a + s.veer * k
 		var wx := vx - IMath.COS[c & 1023] * mine / IMath.ONE
 		var wy := vy - IMath.SIN[c & 1023] * mine / IMath.ONE
 		var closing := -(px * wx + py * wy)
