@@ -244,14 +244,14 @@ func _checks() -> void:
 		for side in 2:
 			var w := duel(100 + k)
 			var z: Sim.Sub = w.fleets[side].subs[0]
-			Deep._hurt_sub(w, z, w.fleets[1 - side], "test", "mk46", 360, 256)
+			Deep._hurt_sub(w, z, w.fleets[1 - side], "test", "mk46", 480, 256)
 			for j in 200:
 				if z.alive: Deep._care(w, z, false)
 			fate[z.type][0 if not z.alive else (1 if z.wound else 2)] += 1
 			w.dispose()
 	for id: String in fate:
 		print("        %s after one small torpedo: %d lost, %d on the way home, %d fine" % [id, fate[id][0], fate[id][1], fate[id][2]])
-	check(fate.losangeles[0] > fate.oscar[0] and fate.oscar[0] < 30 and fate.losangeles[0] > 10, "two hulls help")
+	check(fate.losangeles[0] > fate.oscar[0] and fate.oscar[0] < 20 and fate.losangeles[0] > 10, "two hulls help")
 	var dock := duel(30)
 	var y: Sim.Sub = dock.fleets[0].subs[0]
 	y.x = dock.fleets[0].hx; y.px = y.x

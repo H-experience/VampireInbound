@@ -43,8 +43,8 @@ static func second(sim: Sim, s: Sim.Sub) -> void:
 		if s.asm_n < s.asm_max and s.asm_queue.is_empty():
 			s.asm_n += 1
 	s.load += work
-	if s.load >= 3500:
-		s.load -= 3500
+	if s.load >= 5500:
+		s.load -= 5500
 		s.torps = mini(s.torps + 1, s.tubes)
 	_care(sim, s, home)
 
@@ -56,10 +56,13 @@ static func _care(sim: Sim, s: Sim.Sub, home: bool) -> void:
 	var mine := f.care == s.id
 	h.press = 100 if s.up or home else PRESS
 	h.step(sim, (Data.FOCUS if mine else 100) * (2 if home else 1), f.care_cell if mine else -1, home and sim.defcon() > 1)
+	if h.fate == Hull.Fate.ABANDONED and not s.up:      # Nobody gets out down there.
+		h.fate = Hull.Fate.AFLOAT
+		h.hopeless = 0
 	if h.fate != Hull.Fate.AFLOAT:
 		lost(sim, s)
 		return
-	if not s.up and h.flooded() > 40 and h.works("tanks") > 0:
+	if not s.up and not home and (h.flooded() > 30 or h.reason) and not h.parts.any(func(p: Hull.Part) -> bool: return p.kind == "tanks" and p.wreck):
 		s.up = true
 		s.asm_queue.clear()
 		sim.events.append(["sub_up", s])
@@ -282,7 +285,7 @@ static func _step_torp(sim: Sim, t: Sim.Torpedo) -> void:
 	if d < U / 2:
 		t.alive = false
 		if o is Sim.Sub:
-			_hurt_sub(sim, o, t.fleet, t.src, t.type, int(sim._weapon[t.type].dmg) * 6, t.dir)
+			_hurt_sub(sim, o, t.fleet, t.src, t.type, int(sim._weapon[t.type].dmg) * 8, t.dir)
 		else:
 			_hurt_ship(sim, o, t)
 
