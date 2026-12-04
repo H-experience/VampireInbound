@@ -21,7 +21,13 @@ The unit pictures are rendered from models written in Python (`art/ships.py`, `p
     blender -b --python art/make.py -- b52h slava     without names it renders everything
     python3 art/pack.py && godot --headless --import .
 
-Sounds and music are written by `tools/make_sounds.py` and `tools/make_music.py` (needs ffmpeg). The battle music is two layers that run in step, the game fades the hot one in.
+Sounds and music are written by `tools/make_sounds.py` and `tools/make_music.py` (needs ffmpeg). The battle music is two layers that run in step, the game fades the hot one in. After a change:
+
+    python3 tools/make_sounds.py hit granit && godot --headless --import .      without names it writes all of them
+    python3 tools/check_sounds.py hit_1 far_hit_1                               measures them and draws their spectra into build/tmp/sounds.png
+    python3 qa/record.py listen                                                 every kind of hit from close by and from high above
+
+Who plays: `Sfx.play()` is for the interface, `Battle.sound()` (`Sfx.at`) for whatever has a place. `KINDS` in `game/sfx.gd` says how many variations a sound has, its rank, how many play at once and how close together. Each file has the loudness written in `make_sounds.py`, so the volumes in the calls only say what matters more. Far sounds are files of their own (`far_hit_1`), because the browser has no effects on sounds; `at` mixes them in by distance, and the height of the camera is part of that. Big sounds push the smaller ones and the music down, the end of a ship a moment before it is heard. Whatever repeats itself becomes quieter (`TIRED`), so the first missile of a salvo stands out. Four times the speed means fewer sounds, slow motion lower ones. `game/ears.gd` does the rest: sea, wind, fires, groaning hulls, alarm bells, rotors, and what flies past the camera. In the browser pausing a sound starts it anew, so that only happens when something changes.
 
 Air combat in short: missiles drop, then light. Any direct hit kills a fighter; splinters from a near miss (`SHRAPNEL`) or a few cannon rounds may only damage it. A fighter can notch a radar missile (turn it to its side, dive, chaff) or break and throw flares against a heat-seeker; `shake` in `sim/data.gd` is the chance for each missile. Bombers only have chaff and flares, and sometimes limp home with an engine out, a leak, a fire or damaged controls. Guns come out when merged and out of heat-seekers.
 
@@ -90,6 +96,6 @@ Releases: `tools/release.sh` builds Windows, Linux, macOS and the browser versio
 - `sim/data.gd` every unit and weapon.
 - `sim/deep.gd` submarines, torpedoes, sonar and helicopters.
 - `sim/admiral.gd` the computer player. It only looks at what its own side has spotted.
-- `game/sfx.gd` sounds, music and the saved settings (`user://settings.cfg`).
+- `game/sfx.gd` sounds, music and the saved settings (`user://settings.cfg`). `game/ears.gd` what there is to hear besides single events.
 - `game/` everything on screen. It reads the simulation and never changes it.
 - `qa/lab.gd` stages the clips.

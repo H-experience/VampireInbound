@@ -95,7 +95,7 @@ func missile(l: Battle.Shot, was: Vector2, at: Vector2) -> void:
 	elif m.kind == 1 and t < 8 and l.from < 0.0: power = 1.4
 	var low := m.kind == 0 and l.h < 30.0 and not boost
 	var fast: bool = m.kind == 0 and m.type in FAST
-	if b.on_screen.has_point(at):
+	if b.in_sight(at):
 		# Not a matrix here, see shaders/exhaust.gdshader.
 		motors.put(motor[1] * (1.25 if boost else 1.0), Vector2(l.way, l.long), was, at, Color(look[5], power), 1.9 if fast and low else (1.5 if m.kind == 1 and l.from < 0.0 and t < 24 else 0.0), m.id * 0.37 - floorf(m.id * 0.37))
 	if (m.id + b.sim.tick) % span and l.smoke != Vector2.INF: return

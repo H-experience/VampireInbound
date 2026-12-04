@@ -82,6 +82,7 @@ var on_screen := Rect2()                  ## The part of the sea that can be see
 var rafts: Array = []                     ## [place, drift, age, size if not 1]
 var _rafts := 0                           ## How many are drawn.
 var mood: Mood                            ## Time of day and weather.
+var ears := Ears.new(self)                ## What there is to hear besides single events.
 var heat := 0.0                           ## How hot the music is.
 var _fight := 0.0
 var banner := ""
@@ -209,13 +210,15 @@ func _ready() -> void:
 		if sim.tick == 0: order({"t": "air", "scout": 30, "defend": 35})
 	else:
 		var other: String = "russia" if config.nation == "usa" else "usa"
-		sim = Sim.new([{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}], seed_)
+		var players := []
+		for i: int in config.get("size", 1): players += [{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}]
+		sim = Sim.new(players, seed_)
 		me = sim.fleets[0]
 		Art.nations([config])
-		admirals = [Admiral.new(sim, 1, config.level, seed_)]
+		for i in range(1, players.size()): admirals.append(Admiral.new(sim, i, config.level, seed_ + i - 1))
 		journal = Journal.new(sim, 0, config.level, seed_)
 		if config.get("watch", false):      # Nobody commands, and everything is in view.
-			admirals.append(Admiral.new(sim, 0, config.level, seed_ + 1))
+			admirals.append(Admiral.new(sim, 0, config.level, seed_ + players.size()))
 			reveal = true
 			journal.watched()
 		sim.order(0, {"t": "air", "scout": 30, "defend": 35})
@@ -587,6 +590,7 @@ func _process(delta: float) -> void:
 	_jets(game)
 	_fall(game)
 	_music(delta)
+	ears.step(game, delta)
 	_water()
 	if director.on: _stay = false
 	else: _follow()
@@ -701,11 +705,8 @@ func wave(p: Vector2, radius: float, life: float, power: float) -> void:
 		_waves.pop_front()
 
 
-## Quieter the further a thing is from the middle of the screen.
 func sound(key: String, p: Vector2, volume := 0.0) -> void:
-	var d := p.distance_to(cam.get_screen_center_position())
-	var r := get_viewport_rect().size.x / cam.zoom.x * 0.5
-	Sfx.play(key, volume - 14.0 * maxf(0.0, d / r - 0.4) - 6.0 * maxf(0.0, 0.8 - cam.zoom.x))
+	Sfx.at(key, p, volume)
 
 
 ## Something on board goes off. ring: hard enough to be seen on the water around it.
@@ -779,6 +780,7 @@ func note(e: Array) -> void:
 
 func _event(e: Array) -> void:
 	depths.event(e)
+	ears.event(e)
 	note(e)
 	match e[0]:
 		"asm":
@@ -787,19 +789,19 @@ func _event(e: Array) -> void:
 				_let_go(m, e[2])      # Nothing to hear until the motor lights.
 			elif _can_see(m) or sim.visible(e[2]):
 				pyro.launch(m, e[2])
-				sound("asm", pos(m.x, m.y), -5.0)
+				sound(Sfx.LAUNCH[m.type], pos(m.x, m.y), Sfx.BLARE[Sfx.LAUNCH[m.type]])
 		"sam":
 			var m: Sim.Missile = e[1]
 			if _can_see(m):
 				pyro.launch(m, e[2])
-				sound("sam", pos(m.x, m.y), -11.0)
+				sound(Sfx.LAUNCH[m.type], pos(m.x, m.y), -8.5)
 		"aam":
 			_let_go(e[1], e[2])
 		"ciws":
 			var s: Sim.Ship = e[1]
 			if sees(s):
 				pyro.fire_at(s, e[2])
-				sound("ciws", pos(s.x, s.y), -9.0)
+				sound("ciws" if s.fleet.nation == "usa" else "ak", pos(s.x, s.y), -8.0)
 		"gun":
 			if sees(e[1]):
 				var from: ShipView = ship_views.get(e[1].id)
@@ -833,7 +835,7 @@ func _event(e: Array) -> void:
 				blasts.shot(p, 0.5 * big, height(m), way)
 				if m.type in ["granit", "kh22", "bazalt"]: blasts.air(p, 0.62, height(m), way)      # As big as a fighter, and still full of fuel.
 				pyro.shatter(m)
-				sound("pop", p, -9.0)
+				sound("pop", p, -7.0)
 		"missed":      # It loses the target, shoots past and blows itself up.
 			var m: Sim.Missile = e[1]
 			if _can_see(m):
@@ -894,9 +896,6 @@ func _event(e: Array) -> void:
 				Sfx.play("buy", -8.0, 0.0)
 		"down":
 			_jet_down(e[1])
-		"launched":
-			if e[1].team == me.team:
-				sound("jet", pos(e[1].x, e[1].y), -12.0)
 		"spotted":
 			if e[1] == me.team:
 				var s: Sim.Ship = e[2]
@@ -986,7 +985,7 @@ func _ship_hit(s: Sim.Ship, cell: int, from: int, weapon: String) -> void:
 	wave(p, 360 * size, 0.6, 0.0022 + 0.0022 * size)
 	_flash = minf(0.1, _flash + 0.035 * size * clampf(cam.zoom.x, 0.2, 1.0))
 	_kick += Vector2.from_angle(randf() * TAU) * 2.5 * size
-	sound("hit", p, -2.0)
+	sound(Sfx.IMPACT.get(weapon, "hit"), p, 3.0)
 	if s.team == me.team:
 		_last_alert = p
 
@@ -1041,7 +1040,7 @@ func _ship_sunk(s: Sim.Ship, how: int) -> void:
 		_flash = maxf(_flash, 0.17)
 	else:
 		explode(p + (v.section(randi() % s.hull.n) if v else Vector2.ZERO), 1.1, true)
-	sound("sunk", p, 0.0)
+	sound("magazine" if how == Hull.Fate.EXPLODED else "sunk", p, 4.0 if how == Hull.Fate.EXPLODED else (4.0 if s.slot < 0 else -1.0))
 	Sfx.play("radio", -9.0)
 	hud.ping(p, Color(1, 1, 1))
 	if s.slot < 0 and sim.winner < 0: _carrier_lost(s)
@@ -1106,7 +1105,7 @@ func _burst(j: Sim.Jet, o: Sim.Jet) -> void:
 	var q := over_sea(o)
 	pyro.burst(p, q)
 	_tags.append([p - Vector2(0, 24), "GUNS GUNS GUNS", Color(1.0, 0.9, 0.4), 0.0])
-	sound("ciws", p, -6.0)
+	sound("m61" if j.fleet.nation == "usa" else "gsh", p, -7.0)
 
 
 ## Where an aircraft is on screen, with its height.
@@ -1135,7 +1134,7 @@ func _ignite(m: Sim.Missile) -> void:
 	if m.kind == 1 and _tags.size() < 12 and cam.zoom.x > 0.45:
 		_tags.append([p + Vector2(randf_range(-10, 10), -16), TAGS[m.type], c.lerp(Color.WHITE, 0.35), 0.0])
 	if m.kind == 0:
-		sound("asm", p, -8.0)
+		sound(Sfx.LAUNCH[m.type], p, Sfx.BLARE[Sfx.LAUNCH[m.type]] - 3.0)
 	else:
 		sound("fox2" if m.ir else ("phoenix" if m.type == "phoenix" else "fox"), p, -13.0)
 
@@ -1245,7 +1244,7 @@ func _trails() -> void:
 		elif j.wound == Sim.W_.ENGINE: pyro.exhaust.streak(j.id * 4, p - back + back.orthogonal() * 0.12, 30.0, 3.0, Color(0.2, 0.2, 0.2, 0.75))
 		elif j.wound == Sim.W_.CONTROLS: pyro.exhaust.streak(j.id * 4, p - back, 16.0, 1.6, Color(0.4, 0.4, 0.4, 0.4))
 		elif j.wound == Sim.W_.FIRE: pyro.exhaust.streak(j.id * 4, p - back * 0.6, 54.0, 5.0, Color(0.09, 0.085, 0.08, 1.2))
-		elif v[3] > 120.0 and not j.type in HELOS and cam.zoom.x > 0.3 and on_screen.has_point(p):
+		elif v[3] > 120.0 and not j.type in HELOS and cam.zoom.x > 0.3 and in_sight(p):
 			# Vapour trails, only up high.
 			var w := clampf((v[3] - 120.0) / 40.0, 0.25, 1.0)
 			for side: float in [-1.0, 1.0]:

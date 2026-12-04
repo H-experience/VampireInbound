@@ -319,7 +319,7 @@ func magazine(p: Vector2, size: float, way := Vector2.RIGHT, long := 100.0, agai
 		later(0.9 + i * randf_range(0.45, 0.75), func() -> void:
 			bang(q, randf_range(0.35, 0.7) * size)
 			spray(q, 0.9 * size, 14, 7)
-			b.sound("hit", q, -7.0))
+			b.sound("second", q, -4.0))
 	if again: return
 	var side := Vector2(-way.y, way.x * Art.TILT)
 	var pools := [p + way * randf_range(0.1, 0.8) * long + side * 70 * size, p - way * randf_range(0.1, 0.8) * long + side * 95 * size * (1.0 if randf() < 0.5 else -1.0), p + way * randf_range(-0.5, 0.5) * long - side * 80 * size]

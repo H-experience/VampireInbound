@@ -574,7 +574,7 @@ func _moments() -> void:
 			b._sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(50, 210) * f - Vector2(0, 80), 0.0, randf_range(0.6, 1.5), randf_range(0.8, 1.5)])
 		b._flash = maxf(b._flash, 0.14 if big else 0.04)
 		b._kick += Vector2.from_angle(randf() * TAU) * (9.0 if big else 4.0)
-		b.sound("sunk" if big else "hit", p, 2.0 if big else -2.0)
+		b.sound("granit" if big or hard else "second", p, 1.0 if hard else 2.0)
 		_white = 0.6 if hard else 0.25
 	if snapped and _once("snap", 0.0):
 		var n := 9 if big else 5
@@ -584,7 +584,7 @@ func _moments() -> void:
 			for k in 4:
 				b._sparks.append(["scrap", q, Vector2.from_angle(randf() * TAU) * randf_range(30, 140) * f - Vector2(0, 60), 0.0, randf_range(0.5, 1.3), randf_range(0.6, 1.2)])
 		b._kick += Vector2.from_angle(randf() * TAU) * (7.0 if big else 3.0)
-		b.sound("snap", on_map(where(cut, high, 0)), 3.0)
+		b.sound("rip", on_map(where(cut, high, 0)), 2.0 if big else -2.0)
 	for c: Array in sc.crash:
 		if snapped and _once("crash%d" % c[1], sc.snap + c[0]):
 			_slam(c[1] + 1, 1.0 if big else 0.8)
@@ -614,7 +614,7 @@ func _slam(i: int, power: float) -> void:
 	b.foam.add(mid, v.l * 1.8 * power, 3.2, Puffs.RING, Color(0.9, 0.97, 1, 0.5))
 	b.wave(mid, v.l * 1.4 * power, 1.1, 0.006 * power * _px())
 	b._kick += Vector2(0, 5.0 * f)
-	b.sound("sunk", mid, 0.0 if v.s.slot < 0 else -5.0)
+	b.sound("slam", mid, 2.0 if v.s.slot < 0 else -4.0)
 
 
 func _effects(delta: float) -> void:
@@ -638,7 +638,7 @@ func _effects(delta: float) -> void:
 		if w.y > 2.0:
 			b.explode(on_map(w), randf_range(0.35, 0.8), false)
 			b.light.add(on_map(w), 200, 0.25, Puffs.GLOW, Color(1, 0.7, 0.35, 0.8))
-			b.sound("hit", on_map(w), -7.0)
+			b.sound("second", on_map(w), -1.0)
 			for i in 3:
 				b._sparks.append(["scrap", on_map(w), Vector2.from_angle(randf() * TAU) * randf_range(40, 150) - Vector2(0, 60), 0.0, randf_range(0.5, 1.1), 1.0])
 			_white = maxf(_white, 0.12)
@@ -717,7 +717,7 @@ func _air(p: Vector2, power: float) -> void:
 	b.foam.add(p, 210 * f, 1.4, Puffs.RING, Color(0.9, 0.97, 1, 0.8))
 	b.foam.add(p, 330 * f, 2.4, Puffs.RING, Color(0.9, 0.97, 1, 0.5))
 	b.wave(p, 300 * f, 0.9, 0.004)
-	b.sound("splash", p, -3.0)
+	b.sound("blow", p, -8.0)
 
 
 func _last_breath() -> void:

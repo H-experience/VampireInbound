@@ -326,11 +326,13 @@ func on_deck(p: Sim.Jet, what: String) -> void:
 	match what:
 		"fire":
 			b.blasts.fuel(q, 0.3)
+			b.sound("fuel", q, -9.0)
 		"hurt":
 			for i in 4:
 				b._sparks.append(["scrap", q, Vector2.from_angle(randf() * TAU) * randf_range(20, 80) - Vector2(0, 30), 0.0, randf_range(0.3, 0.7), 0.6])
 		"lost":
 			b.blasts.fuel(q, 0.5)
+			b.sound("fuel", q, -5.0)
 		"boom":
 			b.blasts.bang(q, 0.5)
 			b.blasts.fuel(q, 0.85, 14.0, 0.06)
