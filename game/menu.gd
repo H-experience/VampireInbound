@@ -5,6 +5,10 @@ const WHAT := {"easy": "For your first battles. The enemy is slow and holds back
 ## Only what the battle does not show on its own buttons.
 const KEYS := [["Right-click", "sail there"], ["Click an enemy", "plan a strike"], ["W A S D", "look around"], ["Wheel", "zoom"], ["Space", "pause"], ["Tab", "speed"], ["H", "damaged ships"], ["Alt", "names"], ["F11", "full screen"]]
 
+const STAY := 9.0
+const FADE := 1.6
+
+var _views: Array[Texture2D] = []      ## See _scenes(). Made with qa/reel.gd --clean=1.
 var _side := "usa"
 var _level := "easy"
 var _hot: Array = []
@@ -19,6 +23,9 @@ func _ready() -> void:
 	Art.swap = false
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	for f in ResourceLoader.list_directory("res://assets/scenes"):
+		if f.get_extension() == "webp": _views.append(load("res://assets/scenes/" + f))
+	_views.shuffle()
 	_side = Sfx.last.side
 	_level = Sfx.last.level
 	_sliders = Sliders.new()
@@ -93,6 +100,24 @@ func _txt(p: Vector2, s: String, sz: int, c: Color, w := 0.0, bold := true) -> v
 	draw_string(f, Vector2(x, p.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
 
 
+## Pictures from battles behind it all, one fades into the next and all of them drift.
+func _scenes() -> void:
+	if _views.is_empty(): return
+	var now := int(_t / STAY)
+	var age := fmod(_t, STAY)
+	for n: int in [now - 1, now] if age < FADE and now else [now]:
+		var pic := _views[n % _views.size()]
+		var old := age + (now - n) * STAY
+		var big := pic.get_size() * maxf(size.x / pic.get_width(), size.y / pic.get_height()) * (1.07 + 0.006 * old)
+		var way := Vector2.from_angle(n * 2.4) * 0.028 * size * (old / STAY - 0.6)
+		draw_texture_rect(pic, Rect2((size - big) / 2.0 + way, big), false, Color(1, 1, 1, smoothstep(0.0, FADE, old)))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.035, 0.05, 0.32))
+	var dark := Color(0.005, 0.02, 0.03, 0.82)
+	var none := Color(dark, 0.0)
+	draw_polygon([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, 260), Vector2(0, 260)], [dark, dark, none, none])
+	draw_polygon([Vector2(0, size.y - 470), Vector2(size.x, size.y - 470), size, Vector2(0, size.y)], [none, none, dark, dark])
+
+
 ## The picture of a unit as its own node, because it needs the team colours.
 func _unit(n: String, team: int, p: Vector2, dir: float, l: float) -> void:
 	var k := "%s%d" % [n, team]
@@ -115,17 +140,7 @@ func _draw() -> void:
 	var h := size.y
 	var m := get_local_mouse_position()
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.025, 0.08, 0.115))
-	# A radar sweep behind it all.
-	var c := Vector2(w / 2, h * 0.52)
-	for i in range(1, 7):
-		draw_arc(c, i * h * 0.15, 0, TAU, 96, Color(0.2, 0.6, 0.55, 0.14), 2)
-	for i in 40:
-		var a := _t * 0.6 - i * 0.012
-		draw_line(c, c + Vector2.from_angle(a) * h * 0.9, Color(0.3, 1, 0.75, 0.10 * (1.0 - i / 40.0)), 10)
-	for i in 14:
-		var p := c + Vector2.from_angle(i * 2.399) * h * (0.18 + 0.05 * (i * 7 % 13))
-		var age := fposmod(_t * 0.6 - (p - c).angle(), TAU) / TAU
-		draw_circle(p, 5, Color(Art.TEAM[int(_side == "usa")].lightened(0.15), 0.8 * pow(1.0 - age, 2.0)))
+	_scenes()
 	_txt(Vector2(0, 130), "VAMPIRE INBOUND", 76, Color(0.93, 0.97, 0.96), w)
 	_txt(Vector2(0, 172), "You command the carrier group. Your crews do the rest.", 22, Color(0.55, 0.75, 0.75), w, false)
 	var cw := 520.0
