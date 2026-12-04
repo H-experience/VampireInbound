@@ -175,6 +175,7 @@ class Missile:
 	var type: String
 	var kind: int               ## 0 anti-ship, 1 interceptor.
 	var team: int
+	var fleet: Fleet
 	var x: int
 	var y: int
 	var px: int
@@ -254,7 +255,8 @@ var log: Array = []                ## Every order with its tick: a complete repl
 var _rng: int
 var _next_id := 1
 var _sense: Array = [PackedInt64Array(), PackedInt64Array()]  ## Per team: x, y, ship range, air range, skim range.
-var _last_vampire := [-99999, -99999]
+var _last_vampire := PackedInt64Array()      ## For every fleet.
+var _named := {}                   ## Type: how many ships of it there were.
 ## Per team, new in every tick: enemy anti-ship missiles in the air, those of them it sees, and the enemy aircraft it sees.
 ## In the same order as in missiles and planes. Whoever uses them still has to ask who is alive.
 var _inbound: Array[Array] = [[], []]
@@ -297,12 +299,14 @@ func _init(players: Array, seed_: int = 1) -> void:
 		for i in nation.escorts.size():
 			_add_ship(f, nation.escorts[i], f.hx + SLOTS[i][0] * U * f.face, f.hy + SLOTS[i][1] * U, i)
 		for i in nation.subs.size():
-			var boat := _add_sub(f, nation.subs[i], f.hx + 9 * U * f.face, f.hy + (9 if i else -9) * U)
+			var boat := _add_sub(f, nation.subs[i], f.hx + 9 * U * f.face, clampi(f.hy + (9 if i else -9) * U, 2 * U, H - 2 * U))
 			boat.asm_n = int(Data.SHIPS[boat.type].get("first", boat.asm_max))
 		for w: Array in nation.wing:
 			for i in int(w[1]):
 				_add_plane(f, w[0])
 		_assign_roles(f)
+	_last_vampire.resize(fleets.size())
+	_last_vampire.fill(-99999)
 	_rebuild_sensors()
 
 
@@ -338,7 +342,7 @@ func _run_orders() -> void:
 		var f := fleets[pair[0]]
 		var o: Dictionary = pair[1]
 		log.append([tick, pair[0], o])
-		if not f.alive or winner >= 0:
+		if winner >= 0 or not f.alive and o.t in ["air", "buy", "repeat"]:      # Without a carrier the other ships still fight on.
 			continue
 		match o.t:
 			"marker":
@@ -519,11 +523,11 @@ func _fit(s: Ship, f: Fleet, type: String, x: int, y: int, slot: int) -> void:
 		s.sams.append([m[0], m[1], m[1], roundi(m[2] * TPS), 0])
 	s.ciws = d.ciws
 	s.gun = d.get("gun", [])
-	var used := 0
-	for o in ships + subs:
-		if o.type == type:
-			used += 1
-	s.name = d.names[used % d.names.size()]
+	var n: int = _named.get(type, 0)
+	_named[type] = n + 1
+	for i in d.names.size():      # The next one that nobody at sea has.
+		s.name = d.names[(n + i) % d.names.size()]
+		if not (ships + subs).any(func(o: Ship) -> bool: return o.name == s.name and o.alive): break
 	s.sonar = roundi(d.get("sonar", 0.0) * U)
 	s.towed = d.get("towed", 0)
 	s.rocket = d.get("rocket", "")
@@ -631,7 +635,7 @@ func known(s: Ship) -> bool:
 ## What a strike would do: every shooter, when it fires, and when it all arrives.
 func plan_strike(f: Fleet, t: Ship, pct: int) -> Dictionary:
 	var out := {"n": 0, "eta": 0, "first": 0, "ships_n": 0, "ships": [], "planes": [], "escorts": [], "full": 0}
-	if not f.alive or not known(t):
+	if not known(t):
 		return out
 	var eta := 0
 	for s in f.ships + f.subs:
@@ -780,7 +784,7 @@ func _next_aim(aim: Array, given: Dictionary, s: Ship, near: Ship) -> Ship:
 func plan_salvo(f: Fleet, aim: Array, fire: Dictionary, together: bool, escort: bool) -> Dictionary:
 	var out := {"n": 0, "eta": 0, "first": 0, "ships_n": 0, "ships": [], "planes": [], "escorts": [], "given": {}}
 	aim = aim.filter(func(a: Array) -> bool: return known(a[0]) and not a[0] is Sub)
-	if not f.alive or aim.is_empty():
+	if aim.is_empty():
 		return out
 	var late := 0
 	var gap := roundi(Data.SHIPS[f.carrier.type].launch * TPS * 0.55)
@@ -967,7 +971,7 @@ func _launch_asm(from, weapon: String, t: Ship, fan: int, dir: int) -> bool:
 		if not t:
 			return false
 	var w: Dictionary = _weapon[weapon]
-	var m := _missile(weapon, from.team, from.x, from.y, dir, w)
+	var m := _missile(weapon, from.fleet, from.x, from.y, dir, w)
 	m.kind = 0
 	m.evade = w.evade
 	m.want = 2 if w.evade >= 50 else 1
@@ -999,12 +1003,13 @@ func _other_target(team: int, t: Ship) -> Ship:
 	return best
 
 
-func _missile(type: String, team: int, x: int, y: int, dir: int, w: Dictionary) -> Missile:
+func _missile(type: String, f: Fleet, x: int, y: int, dir: int, w: Dictionary) -> Missile:
 	var m := Missile.new()
 	m.id = _next_id
 	_next_id += 1
 	m.type = type
-	m.team = team
+	m.team = f.team
+	m.fleet = f
 	m.x = x; m.y = y; m.px = x; m.py = y
 	m.dir = dir
 	m.speed = w.speed
@@ -1028,7 +1033,7 @@ func _who(o) -> String:
 
 func _launch_interceptor(from, weapon: String, t) -> void:
 	var w: Dictionary = _weapon[weapon]
-	var m := _missile(weapon, from.team, from.x, from.y, from.dir, w)
+	var m := _missile(weapon, from.fleet, from.x, from.y, from.dir, w)
 	m.kind = 1
 	m.target = t
 	m.agile = w.agile
@@ -1155,9 +1160,10 @@ func _detect() -> void:
 					var dy := f.carrier.y - m.y
 					if dx * dx + dy * dy < 900 * U * U:
 						f.alert_until = tick + 12 * TPS
-			if tick - _last_vampire[1 - m.team] > 20 * TPS:
+			var at := m.target.fleet.id as int
+			if tick - _last_vampire[at] > 20 * TPS:
 				events.append(["vampire", 1 - m.team, m])
-			_last_vampire[1 - m.team] = tick
+			_last_vampire[at] = tick
 		if tick - m.seen <= VIS:
 			_threats[1 - m.team].append(m)
 
@@ -1311,7 +1317,7 @@ func _hurt_ship(t: Ship, m: Missile) -> void:
 		cell = h.n - 1 - rnd(h.n / 2)
 	elif absi(off) > 402:
 		cell = rnd(h.n / 2)
-	t.by = _by(m)
+	t.by = m.fleet
 	t.by_what = [m.src, m.type]
 	h.hit(self, cell, int(_weapon[m.type].dmg) * 1000 / int(Data.SHIPS[t.type].stand), m.skim, from)
 	events.append(["hit", t, cell, from, m.type, m.src])
@@ -1471,13 +1477,26 @@ func _fate(t: Ship) -> void:
 			# Jets in the air have nowhere to land. Those on deck go down with the ship.
 			if not p.raid and (p.st < P.AIR or p.st > P.HOME):
 				p.alive = false
-		var left := false
+		var to: Fleet = null
 		for f in fleets:
-			if f.team == t.team and f.alive:
-				left = true
-		if not left and winner < 0:
+			if f.team == t.team and f.alive and (not to or IMath.dist(f.carrier.x - t.x, f.carrier.y - t.y) < IMath.dist(to.carrier.x - t.x, to.carrier.y - t.y)):
+				to = f
+		if to:
+			_join(t.fleet, to)
+		elif winner < 0:
 			winner = 1 - t.team
 			events.append(["over", winner])
+
+
+## The carrier is gone: what is in the air goes on with the closest friend who still has a deck.
+func _join(f: Fleet, to: Fleet) -> void:
+	var up := f.planes.filter(func(p: Jet) -> bool: return p.alive)
+	f.planes = f.planes.filter(func(p: Jet) -> bool: return not p.alive)
+	for p: Jet in up:
+		p.fleet = to
+		to.planes.append(p)
+	_assign_roles(to)
+	events.append(["joined", f.id, to.id, up.size()])
 
 
 # ---------------------------------------------------------------- aircraft
@@ -1960,7 +1979,7 @@ func _step_missile(m: Missile) -> void:
 		if t.alive and absi(t.x - m.x) + absi(t.y - m.y) < 3 * U:
 			m.alive = false
 			_hurt_ship(t, m)
-			_by(m).stat.hits += 1
+			m.fleet.stat.hits += 1
 			return
 		# Nobody here: look around.
 		var best: Ship = null
@@ -1983,13 +2002,6 @@ func _step_missile(m: Missile) -> void:
 	m.dir = IMath.turn(m.dir, a & 1023, 10 + (tick - m.lit) / 2 if d > 4 * U else 400)
 	m.x += _cos[m.dir] * m.speed / IMath.ONE
 	m.y += _sin[m.dir] * m.speed / IMath.ONE
-
-
-func _by(m: Missile) -> Fleet:
-	for f in fleets:
-		if f.team == m.team:
-			return f
-	return fleets[0]
 
 
 ## Turns a fighter until the missile is exactly at its side. The closest one counts.
@@ -2111,11 +2123,11 @@ func _intercept(m: Missile, t) -> void:
 	var w: Dictionary = _weapon[m.type]
 	if t is Missile:
 		if rnd(10000) < w.pk_msl * (100 - t.evade):
-			_hit_missile(t, _by(m), m.src, m.type)
+			_hit_missile(t, m.fleet, m.src, m.type)
 		else:
 			events.append(["missed", m, t])
 		return
-	_hit_plane(t, _by(m), false, [m.src, m.type])
+	_hit_plane(t, m.fleet, false, [m.src, m.type])
 
 
 # ---------------------------------------------------------------- housekeeping
@@ -2178,20 +2190,20 @@ func _second() -> void:
 		else:
 			z.t = maxi(0, z.t - 1)
 	for f in fleets:
-		if not f.alive:      # Its other ships still burn and flood.
+		if not f.alive and winner >= 0:      # Its other ships still burn and flood.
 			for s: Ship in f.ships.duplicate():
 				_damage(s)
 			for s: Sub in f.subs:
 				Deep._care(self, s, false)
 			continue
-		var gain := int(Data.INCOME * 1000)
+		var gain := int(Data.INCOME * 1000) if f.alive else 0      # Without a carrier no more points.
 		for z: Dictionary in zones:
-			if z.owner == f.team:
+			if z.owner == f.team and f.alive:
 				gain += int(Data.ZONE_INCOME * 1000)
 		gain = gain * heat() / 100
 		f.points += gain
 		f.earned = gain
-		if not f.repeat.is_empty():
+		if not f.repeat.is_empty() and f.alive:
 			# Standing purchases take turns, so a cheap one never starves an expensive one.
 			var items: Array = f.repeat.keys()
 			var id: String = items[f.repeat_next % items.size()]
@@ -2251,6 +2263,7 @@ func dispose() -> void:
 	drops.clear()
 	for m in missiles:
 		m.target = null
+		m.fleet = null
 		m.led = null
 	for f in fleets:
 		for p in f.planes:
