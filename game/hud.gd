@@ -108,7 +108,7 @@ func _process(delta: float) -> void:
 			_press.erase(k)
 	if over >= 0.0:
 		over += delta
-	if not b.frozen_hud:
+	if not b.frozen_hud and not Battle.test:
 		mouse = get_local_mouse_position()
 	_rest = _rest + delta if b.hovered and b.hovered == _rest_on else 0.0
 	_rest_on = b.hovered
@@ -270,6 +270,7 @@ func _draw() -> void:
 	_damage_panel(w, y)
 	_planner(w, y)
 	_kill_log(w, y)
+	if not menu and over < 0.0: b.peek.frame(self)
 	covers = _cover
 	_tips()
 	command.ghost()
@@ -923,7 +924,7 @@ func _box(r: Rect2, label: String, f: Callable) -> void:
 
 func _menu(w: float, h: float) -> void:
 	draw_rect(Rect2(0, 0, w, h), Color(0, 0.02, 0.04, 0.65))
-	var r := Rect2(w / 2 - 250, h / 2 - 287, 500, 510)
+	var r := Rect2(w / 2 - 250, h / 2 - 304, 500, 544)
 	plate(r)
 	txt(r.position + Vector2(0, 50), "THE BATTLE GOES ON" if b.linked() else "PAUSED", 30, GREEN, BOLD, 1, 500)
 	_sliders.position = r.position + Vector2(40, 308)

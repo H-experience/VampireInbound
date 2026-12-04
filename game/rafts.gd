@@ -33,13 +33,13 @@ static func step(b: Battle, delta: float) -> void:
 	var all := []
 	if b.cam.zoom.x > 0.2:        # From further away nobody can tell.
 		for h: Array in hulls(b):
-			if b.on_screen.has_point(Vector2(h[0].x, h[0].y * Art.TILT)): all.append(h)
+			if b.in_sight(Vector2(h[0].x, h[0].y * Art.TILT)): all.append(h)
 	for q: Array in b.rafts:
 		q[2] += delta
 		q[1] *= exp(-0.12 * delta)
 		var p := Vector2(q[0].x, q[0].y / Art.TILT)
 		var away := Vector2.ZERO
-		for h: Array in all if b.on_screen.has_point(q[0]) else []:
+		for h: Array in all if b.in_sight(q[0]) else []:
 			var stern: Vector2 = h[0]
 			var bow: Vector2 = h[1]
 			if absf(p.x - stern.x) > 700.0 or absf(p.y - stern.y) > 700.0:
@@ -68,7 +68,7 @@ static func step(b: Battle, delta: float) -> void:
 static func draw(b: Battle, ci: CanvasItem) -> void:
 	if not _pic: _pic = _paint()
 	for q: Array in b.rafts:
-		if not b.on_screen.has_point(q[0]): continue
+		if not b.in_sight(q[0]): continue
 		var a: float = clampf((LIFE - q[2]) / 10.0, 0.0, 1.0) * minf(1.0, q[2])
 		var p: Vector2 = q[0] + Vector2(0, sin(q[2] * 2.0 + q[0].x * 0.02) * 1.5)
 		var rs: float = q[3] if q.size() > 3 else 1.0

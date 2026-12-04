@@ -24,6 +24,8 @@ func step() -> void:
 		o.draw.connect(_draw_zone.bind(_all.size()))
 		o.ring.draw.connect(_draw_ring.bind(_all.size()))
 		o.ring.show_behind_parent = true
+		o.use_parent_material = true
+		o.ring.use_parent_material = true
 		o.add_child(o.ring)
 		add_child(o)
 		_all.append(o)

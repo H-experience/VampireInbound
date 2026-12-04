@@ -8,7 +8,7 @@ extends Node2D
 const ALL := {
 	"day": {"name": "Day", "light": Color(1, 1, 1), "glint": Color(0, 0, 0), "rough": 0.0, "cloud": [1.0, Color(1, 1, 1)], "lamps": 0.0, "often": 34},
 	"dawn": {"name": "Dawn", "light": Color(1.0, 0.86, 0.8), "glint": Color(0.75, 0.4, 0.2), "rough": 0.0, "cloud": [1.1, Color(1.15, 0.88, 0.78)], "lamps": 0.25, "often": 18},
-	"dusk": {"name": "Dusk", "light": Color(0.96, 0.76, 0.79), "glint": Color(0.75, 0.25, 0.14), "rough": 0.1, "cloud": [1.1, Color(1.05, 0.66, 0.62)], "lamps": 0.6, "often": 16},
+	"dusk": {"name": "Dusk", "light": Color(0.96, 0.76, 0.79), "glint": Color(0.75, 0.25, 0.14), "rough": 0.1, "cloud": [0.8, Color(0.86, 0.6, 0.62)], "lamps": 0.6, "often": 16},
 	"night": {"name": "Night", "light": Color(0.56, 0.64, 0.86), "glint": Color(0.2, 0.27, 0.36), "rough": 0.0, "cloud": [0.7, Color(0.5, 0.58, 0.75)], "lamps": 1.0, "often": 16},
 	"storm": {"name": "Storm", "light": Color(0.74, 0.8, 0.82), "glint": Color(0, 0, 0), "rough": 1.0, "cloud": [1.9, Color(0.62, 0.68, 0.72)], "lamps": 0.5, "often": 16},
 }
@@ -39,7 +39,6 @@ func setup(battle: Battle, kind_: String) -> Mood:
 	material = plain
 	z_index = 0
 	for n: CanvasItem in [b.over, b.ground, b.zones]: n.material = plain
-	for c in b.zones.find_children("*", "CanvasItem", true, false): c.use_parent_material = true
 	add_child(_tint)
 	_tint.color = now.light
 	b.smoke.material.set_shader_parameter("light", now.light)

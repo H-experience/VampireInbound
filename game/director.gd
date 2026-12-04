@@ -95,6 +95,8 @@ func touched() -> void:
 
 
 func step(delta: float) -> void:
+	_marks = _marks.filter(func(m: Array) -> bool: return b.now - m[5] < m[4])
+	b.zones.visible = not on
 	_bar = move_toward(_bar, float(on), delta * 3.0)
 	visible = _bar > 0.0
 	if not on:
@@ -111,7 +113,6 @@ func step(delta: float) -> void:
 			return
 	_t += delta
 	_free = maxf(0.0, _free - delta)
-	_marks = _marks.filter(func(m: Array) -> bool: return b.now - m[5] < m[4])
 	_look -= delta
 	if _look <= 0.0:
 		_look = 0.2
@@ -142,7 +143,7 @@ func _move(delta: float) -> void:
 
 
 func _choose() -> void:
-	var all := _shots()
+	var all := shots()
 	if all.is_empty(): return
 	all.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.score > y.score)
 	var best: Dictionary = all[0]
@@ -161,7 +162,7 @@ func _choose() -> void:
 
 
 ## Everything one could look at, with how good it is.
-func _shots() -> Array[Dictionary]:
+func shots() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	# Missiles on their way to a ship.
 	var by := {}

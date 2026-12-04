@@ -36,6 +36,7 @@ const ALLY := Color(0.72, 0.84, 0.95)     ## Messages about the fleets of friend
 const SPEEDS := [1.0, 2.0, 4.0]
 const BOTTOM := 292.0                     ## Height of the panel.
 
+static var test := 0                      ## Not 0 in tests: the seed of every battle, and the real mouse does not count.
 static var config := {"nation": "usa", "level": "normal", "seed": 0}
 
 var sim: Sim
@@ -116,6 +117,7 @@ var air := Node2D.new()
 var over := Node2D.new()
 var cam := Camera2D.new()
 var hud: Hud
+var peek: Peek                            ## Shows the action in a small window.
 var director: Director                    ## Finds the action by itself.
 var screen: ColorRect
 
@@ -168,7 +170,7 @@ func _shot(m: Sim.Missile) -> Shot:
 
 
 func _ready() -> void:
-	var seed_: int = config.seed if config.seed else randi() % 100000 + 1
+	var seed_: int = config.seed if config.seed else test if test else randi() % 100000 + 1
 	if Net.link and Net.link.on:
 		link = Net.link
 		link.told.connect(_told_by)
@@ -261,6 +263,8 @@ func _ready() -> void:
 	top.layer = 2
 	hud = Hud.new()
 	hud.b = self
+	peek = Peek.new(self)
+	top.add_child(peek)
 	top.add_child(hud)
 	director = Director.new(self)
 	top.add_child(director)
@@ -549,6 +553,7 @@ func _process(delta: float) -> void:
 	if director.on: _stay = false
 	else: _follow()
 	director.step(delta)
+	peek.step(delta)
 	mood.step(delta)
 	_screen(delta)
 	if target and (not target.alive or not sim.known(target)):
@@ -1392,7 +1397,7 @@ func _jet_pic(p: Sim.Jet) -> String:
 func _draw_shades() -> void:
 	for p in sim.planes:
 		var v: Array = jet_looks.get(p.id, [])
-		if v and v[2] > 0.01 and on_screen.has_point(Vector2(p.x, p.y) * K):
+		if v and v[2] > 0.01 and in_sight(Vector2(p.x, p.y) * K):
 			Art.draw(shades, _jet_pic(p), _jet_at(p, v) + Vector2(0, v[3]) + Vector2(v[3], v[3] * 0.8) * 0.62, Art.true_dir(v[0]), JET[p.type] * 0.92, Color(0, 0, 0, clampf(0.46 - v[3] * 0.0014, 0.16, 0.42) * v[2]), v[1] - v[8], v[7])
 	wrecks.shades(shades)
 
@@ -1413,7 +1418,7 @@ func _draw_jets(team: int) -> void:
 		if p.team != team:
 			continue
 		var v: Array = jet_looks.get(p.id, [])
-		if v.is_empty() or v[2] <= 0.01 or not on_screen.has_point(Vector2(p.x, p.y) * K):
+		if v.is_empty() or v[2] <= 0.01 or not in_sight(Vector2(p.x, p.y) * K):
 			continue
 		var q := _jet_at(p, v)
 		var l := _jet_size(p, v) * maxf(1.0, 0.42 / cam.zoom.x)
@@ -1618,7 +1623,7 @@ func _draw_air() -> void:
 				var had: Array = theirs.get(m.target.fleet, [0, INF])
 				theirs[m.target.fleet] = [had[0] + 1, minf(had[1], eta)]
 		var p := Vector2(lerpf(m.px, m.x, alpha), lerpf(m.py, m.y, alpha)) * K
-		if not fits.has_point(p):
+		if not fits.has_point(p) and not peek.rect.has_point(p):
 			continue
 		if l.at != tick:
 			_face(l)
@@ -1828,12 +1833,12 @@ func _draw_over() -> void:
 			if s.slot < 0:
 				over.draw_line(p - Vector2(r * .6, 0), p + Vector2(r * .6, 0), Color.WHITE, 3 * z1)
 		if s.slot < 0 and ally(s) and not _named(): label(p + Vector2(0, maxf(v.l * 0.16 + 30, 30 * z1)), who(s.fleet).to_upper(), 17, Color(ALLY, 0.9))
-		if s.fleet == me and not s.hull.sound() and s != picked:
+		if s.fleet == me and not s.hull.sound() and s != picked and not director.on:
 			var blink := 0.55 + 0.45 * sin(now * 6.0)
 			label(p + Vector2(0, maxf(v.l * 0.16 + 30, 28 * z1)), "NEEDS HELP" if s.hull.trouble() > 30 else "DAMAGED", 16, Color(1, 0.55, 0.35, blink) if s.hull.trouble() > 30 else Color(1, 0.8, 0.4, 0.9))
 		if s == picked:
 			over.draw_arc(p, v.l * 0.55, 0, TAU, 48, Color(0.4, 1, 0.6, 0.8), 2.5 * z1)
-	depths.over(over)
+	if not director.on: depths.over(over)
 	if planning:
 		for a: Array in aim:
 			if a[0] != target or aim.size() > 1:
@@ -1871,7 +1876,7 @@ func _camera(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
 		float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 	if d != Vector2.ZERO: director.touched()
-	if d == Vector2.ZERO and not _drag and not director.on and get_window().has_focus():
+	if d == Vector2.ZERO and not _drag and not director.on and not test and get_window().has_focus():
 		var m := get_viewport().get_mouse_position()
 		var vp := get_viewport_rect().size
 		if Rect2(Vector2.ZERO, vp).has_point(m):
@@ -2049,6 +2054,11 @@ func buy(id: String) -> void:
 	else:
 		say(why_not(id) + ".", Color(1, 0.7, 0.5), "cant")
 		Sfx.play("deny", -6.0, 0.0)
+
+
+## Is this place drawn anywhere?
+func in_sight(p: Vector2) -> bool:
+	return on_screen.has_point(p) or peek.rect.has_point(p)
 
 
 ## Everybody on this side can see it, or everything is in view.

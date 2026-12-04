@@ -103,7 +103,7 @@ func draw(ci: CanvasItem) -> void:
 	var tc := PackedColorArray()
 	for m in all:
 		var q := m.at()
-		if not b.on_screen.has_point(q): continue
+		if not b.in_sight(q): continue
 		ci.draw_circle(m.p + Vector2(m.h, m.h * 0.8) * 0.62, 2.0 + 6.0 * m.open, Color(0, 0.04, 0.06, 0.28))
 		if m.open <= 0.0:
 			ci.draw_set_transform(q, m.t * m.spin)
