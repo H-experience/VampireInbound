@@ -221,22 +221,15 @@ func burn(p: Sim.Jet, q: Vector2) -> void:
 	if b.paused or s.team != b.me.team and shown < 0.9:
 		return
 	if p.burns > 0:
-		if randf() < 0.5:
-			b.smoke.add(q + Vector2.from_angle(randf() * TAU) * 7.0, randf_range(16, 32), randf_range(0.35, 0.6), Puffs.FIRE, Color.WHITE)
-		if randf() < 0.22:
-			b.smoke.add(q - Vector2(0, 12), randf_range(26, 46), randf_range(1.6, 3.0), Puffs.PLUME, Color(0.07, 0.065, 0.06, 0.6))
-		if randf() < 0.1:
-			b.light.add(q, 90, 0.2, Puffs.GLOW, Color(1, 0.55, 0.2, 0.5))
+		b.pyro.burn(q + Vector2(0, 2), 0.42, b.get_process_delta_time(), p.id + 500, 0.8)
+		b.pyro.shine(q, 80.0, 0.5, p.id * 0.3)
 	elif p.mend and randf() < 0.02:
 		b.smoke.add(q - Vector2(0, 6), randf_range(12, 20), 1.6, Puffs.PLUME, Color(0.3, 0.3, 0.3, 0.4))
 
 
 ## The same from one that burnt out t seconds ago.
 func smoulder(q: Vector2, t: float) -> void:
-	if randf() < 0.16 * (1.0 - t / 14.0) and not b.paused and shown > 0.5:
-		b.smoke.add(q - Vector2(0, 8), randf_range(22, 40), randf_range(1.6, 3.2), Puffs.PLUME, Color(0.07, 0.065, 0.06, 0.5))
-		if t < 7.0:
-			b.smoke.add(q, randf_range(12, 22), 0.5, Puffs.FIRE, Color.WHITE)
+	if not b.paused and shown > 0.5: b.pyro.burn(q + Vector2(0, 2), 0.36 * (1.0 - t / 9.0) if t < 8.0 else 0.04, b.get_process_delta_time() * (1.0 - t / 14.0), int(q.x) % 7 + 700, 0.75)
 
 
 ## A jet that moves on deck, pressed flat as the deck is. much: 1 on its wheels, 0 in the air.
@@ -298,8 +291,7 @@ func _draw_deck() -> void:
 				b.deck_spots[p.id] = [position + deck.position + q, dir, size]
 			elif t > 0.12 and not Data.PLANES[p.type].get("aew", false):
 				var back := -Vector2.from_angle(dir) * Vector2(1, Art.TILT)
-				deck.draw_line(q + back * size * 0.45, q + back * size * (0.75 + 0.5 * go + randf() * 0.12), Color(1, 0.62, 0.25, 0.9), 4.0)
-				deck.draw_line(q + back * size * 0.45, q + back * size * 0.65, Color(1, 0.95, 0.8), 2.5)
+				for side: float in [-1.0, 1.0]: b.pyro.burner(position + q + back * size * 0.43 + back.orthogonal() * side * size * 0.05, -back, size * (1.0 + 0.5 * go), 1.0, p.id * 0.3 + side, b.pyro.blaze)
 				if go > 0.0 and randf() < 0.5:
 					b.smoke.add(position + q + back * size * 0.5, 34, 0.9, Puffs.SMOKE, Color(0.9, 0.92, 0.93, 0.4))
 			_draw_jet(p.type, q, dir, size, 1.0 - go if p.type in b.HELOS else 1.0 - smoothstep(0.8, 1.0, go))

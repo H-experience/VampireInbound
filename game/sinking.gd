@@ -649,17 +649,17 @@ func _effects(delta: float) -> void:
 			hot = maxf(hot, 0.3)
 		if how in [How.GRAND, How.GRAND_ROLL, How.GRAND_BLAST, How.BLAST] and (i * 7 + v.s.id) % 3 == 0:
 			hot = maxf(hot, 0.4)
-		if hot < 0.06 or randf() > delta * (1.5 + 5.0 * hot):
+		if hot < 0.06:
 			continue
-		x += randf_range(-0.5, 0.5) * long / h.n
-		var w := where(x, high + 1.0, randf_range(-0.6, 0.6) * wide)
-		if w.y < 2.5:
-			continue
-		var p := on_map(w)
-		var g := minf(f, 1.15)
-		b.smoke.add(p - Vector2(0, 18 * g), randf_range(34, 72) * g, randf_range(2.0, 4.2), Puffs.PLUME, Color(0.09, 0.085, 0.08, 0.45))
-		if randf() < 0.6:
-			b.smoke.add(p, randf_range(15, 30) * g, 0.6, Puffs.FIRE, Color.WHITE)
+		for k in 2:
+			var w := where(x + (k - 0.5) * 0.45 * long / h.n, high + 1.0, sin(i * 2.4 + k * 2.0) * 0.5 * wide)
+			if w.y < 2.5:
+				# The sea puts it out, and what is left of the oil burns on.
+				if w.y > -14.0: b.pyro.slick(on_map(Vector3(w.x, 0, w.z)) + Vector2(cos(i * 5.0 + k) * 16.0, sin(i * 3.0) * 12.0), hot * (1.0 + w.y / 14.0) * 0.8, delta * 0.6, v.s.id * 31 + i + k * 400, minf(f, 1.2))
+				if w.y > -1.0 and randf() < delta * 5.0: b.pyro.puff(on_map(w), randf_range(40, 80) * f, 3.0, Color(Pyro.STEAM, 0.7), Vector2(randf_range(-12, 18), -34), 0.2, 0.4)
+				continue
+			b.pyro.burn(on_map(w), minf(1.0, hot * 1.25), delta * 0.6, v.s.id * 31 + i + k * 400, minf(f, 1.25))
+			if k == 0 and i % 2 == 0: b.pyro.shine(on_map(w), 130.0 * f, hot * 1.2, i * 0.3, w.y * v.m1 * Art.RISE)
 	# Foam and air wherever the hull goes through the surface.
 	var parts: Array = [0] if not snapped else [1, 2]
 	for i: int in parts:
@@ -912,10 +912,7 @@ func _slide(delta: float) -> void:
 		var w: Vector3 = _pose[i] * j.at
 		if j.hot > 0.0 and v.shown > 0.0 and w.y > 1.0:      # Burning.
 			j.hot -= delta
-			if randf() < delta * 22.0:
-				b.smoke.add(on_map(w), randf_range(14, 30), randf_range(0.35, 0.6), Puffs.FIRE, Color.WHITE)
-			if randf() < delta * 9.0:
-				b.smoke.add(on_map(w) - Vector2(0, 10), randf_range(26, 48), randf_range(1.5, 2.8), Puffs.PLUME, Color(0.07, 0.065, 0.06, 0.55))
+			b.pyro.burn(on_map(w), minf(0.45, j.hot * 0.2), delta, int(j.spin * 1000.0) % 977 + 900, 0.75)
 		var off: bool = absf(j.at.z) > wide * 0.93 or absf(j.at.x) > long * 0.5 or (snapped and _part(j.at.x) != i) or g.y > -1.0
 		if afloat and j.id >= 0:
 			continue

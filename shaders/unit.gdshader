@@ -6,6 +6,7 @@ uniform float hurt = 0.0;          // 0 new, 1 wreck
 uniform float heading = 0.0;
 uniform vec2 halfsize = vec2(100.0, 12.0);   // Half the length and half the beam, in pixels of the sheet.
 uniform float burnt[16];           // Per section from the bow, 0 to 1.
+uniform float hot[16];             // The light of the fires on her, per section. See game/pyro.gd.
 uniform float sections = 0.0;
 uniform vec3 float_ = vec3(0.0);   // How far it leans to starboard, how far the bow hangs down, how deep it lies. At 1 the sea reaches that edge.
 uniform float seed = 0.0;
@@ -42,6 +43,8 @@ void fragment() {
 			float b = mix(burnt[int(i)], burnt[min(int(i) + 1, int(sections) - 1)], fract(i));
 			float n = noise(at / 11.0 + seed) * 0.6 + noise(at / 4.0 - seed) * 0.4;
 			c = mix(c, vec3(0.045, 0.04, 0.037) + 0.1 * c, smoothstep(1.0 - b * 1.05, 1.25 - b * 1.05, n) * 0.92);
+			float h = mix(hot[int(i)], hot[min(int(i) + 1, int(sections) - 1)], fract(i));
+			c += (c + 0.02) * vec3(2.6, 1.0, 0.28) * h * (0.82 + 0.18 * sin(TIME * 13.0 + p.x * 5.0) * sin(TIME * 7.7));
 		}
 		// The low side turns away from the light, and the sea comes over it.
 		c *= 1.0 - 0.35 * clamp(float_.x * p.y, -0.6, 1.0);
