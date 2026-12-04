@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-04
+
 ### Added
 - WATCH (K): the panels go away and the camera finds the action by itself
 - "Watch a battle" in the main menu: two computers fight, and a new battle follows the last
@@ -14,6 +16,7 @@
 - Flames, smoke, launches, exhausts, tracers, flares and chaff are new, and fires light the water at night
 
 ### Fixed
+- Clouds are broken and thinner and no longer hide the battle
 - Friends in team battles no longer sail into each other
 - The browser version runs twice as fast in big battles
 

@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 9</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 10</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -55,25 +55,27 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 </section></div>
 <div id="groups"></div>
 <h3><label for="overall">After playing a whole battle: is it fun, is it too long, and what did you miss?</label></h3>
-<textarea id="overall" placeholder="Is it polished enough for 1 against 1 over the network now? What still bothers you?"></textarea>
+<textarea id="overall" placeholder="What would you love to see blow up better? Should the fleets start closer together, since the first 100 seconds are quiet? And a carrier can take 20 Granits and fight on for minutes. Too tough?"></textarea>
 </main><script>
 {
-const ROUND=9;
-const CLIPS=[["From your notes",[
-	["subhunt","Helicopters stay low","They fly low for the whole hunt and only sink a little when they dip the sonar. Calm enough now?"],
-	["subloss","Emergency blow","That is the real call when a boat blows its ballast tanks. At the surface the label then says SURFACED, or SURFACED, FLOODING."]]],
-["Your two decisions",[
-	["reds","You play Russia, you are red","Your ships, zones, names and the small map are red, the enemy is blue. Your ships are round symbols, theirs are diamonds. Is it always clear who is who?"],
-	["b52","B-52H instead of B-52G","Wide fan engines, no tail gun, a crew of five."]]],
-["Damage you can see",[
-	["lean","A leaning carrier","The ship leans as she takes on water, and the parked jets lean with the deck, are chained down or slip. Sinking starts from exactly that position."],
-	["lean_rus","The Kuznetsov leans","The same on the Russian side."],
-	["slide","Jets on a sinking deck","From the last round, drawn anew. Still as good as before?"],
-	["surfaced","Submarines at the surface","They steer around ships and wrecks, ships steer around them, and a boat waits for clear water before it comes up."]]],
-["Controls and screens",[
-	["controls","Larger texts in the command bar","Nothing is smaller than 14 pixels at 1600 x 900, and names stay readable with nine ships."],
-	["paused","Orders during a pause","They count at once now, and you can take them back."],
-	["debrief","A more honest debrief","The turning point counts real losses, all pages agree on the numbers, and clumsy sentences are gone."]]]];
+const ROUND=10;
+const CLIPS=[["Just watching",[
+	["watch","Watch a battle","A button in the main menu. Two computers fight, the camera finds the action, time runs faster while nothing happens and slower for big hits. In your own battle the K key does the same. Does it look at the right things?"],
+	["reel","Best moments","A button in the debrief after every battle. It plays the biggest hits again. This one is at dusk."]]],
+["Things that blow up",[
+	["blasts","Explosions","Simulated fire, smoke and water for every size of hit. What looks fake?"],
+	["magazine","Magazines","The rarest and biggest one: hatches blow, then the ship breaks."],
+	["fires","Fires and smoke","Flames, smoke in the wind, embers, light on the water."],
+	["launches","Launches and trails","Every missile leaves in its own way and has its own trail."]]],
+["Sound",[
+	["listen","Listen","Every weapon has its own sound, and far away they are dull and late. Nobody has heard them yet, I can only measure. Can you tell the missiles apart? Is the magazine the biggest? Do the groans of a sinking ship sound real? Does anything annoy you after ten minutes?"]]],
+["Time of day",[
+	["night","Night","Fires light up the sea."],
+	["dusk","Dusk","Low red sun."],
+	["storm","Storm","Rain, lightning, rough sea."]]],
+["Multiplayer",[
+	["online","A match over the network","Two players, each on their own computer. Up to 4 against 4 work now, and computers fill empty seats."],
+	["first","First battle","What new players see."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

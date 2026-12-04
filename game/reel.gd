@@ -64,6 +64,11 @@ static func moments(t: Tally) -> Array:
 		best.star = top[3]
 		if top[2].k == "sunk": best.t1 = maxi(best.t1, top[0] + (13 if top[3] in big else 10) * Sim.TPS)      # She needs some time.
 		best.text = t.say(top[2]).get_slice(". ", 0).get_slice(" (section", 0).trim_suffix(".")
+		var n := range(best.a, best.z).filter(func(i: int) -> bool: return got[i][2].k == "hit" and got[i][3] == top[3]).size()
+		if n > 1 and " is hit" in best.text: best.text = "%s takes %d hits" % [best.text.get_slice(" is hit", 0), n]
+		elif top[2].k == "sunk":
+			n = t.u[top[3]].hits.filter(func(r: Dictionary) -> bool: return r.t <= top[0]).size()
+			if n > 1 and not " because " in best.text: best.text += " after %d hits" % n
 		out.append(best)
 	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.t0 < y.t0)
 	return out

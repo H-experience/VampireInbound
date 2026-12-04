@@ -249,7 +249,7 @@ func shots() -> Array[Dictionary]:
 
 ## The next battle to watch.
 static func another(level: String) -> Dictionary:
-	return {"nation": "usa", "level": level, "seed": 0, "watch": true, "size": [1, 1, 2, 2, 3].pick_random()}      # Always the blue side, red is for Russia.
+	return {"nation": ["usa", "russia"].pick_random(), "level": level, "seed": 0, "watch": true, "size": [1, 1, 2, 2, 3].pick_random()}
 
 
 func _draw() -> void:
@@ -269,7 +269,7 @@ func _draw() -> void:
 			if s.team == i: left += int(s.alive); lost += int(not s.alive)
 		var nation: String = b.sim.fleets.filter(func(o: Sim.Fleet) -> bool: return o.team == i)[0].nation
 		var t := "%s  %s" % [Data.NATIONS[nation].name.to_upper(), "%d ship%s" % [left, "" if left == 1 else "s"] if watch or b.me.team == i else "%d sunk" % lost]
-		var c: Color = Art.TEAM[i].lightened(0.35)
+		var c: Color = Art.paint(i).lightened(0.35)
 		draw_string(Hud.BOLD, Vector2(x, up), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, c)
 		x += Hud.BOLD.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 44.0
 	var clock := "%02d:%02d" % [b.sim.tick / 1200, b.sim.tick / Sim.TPS % 60]
