@@ -45,6 +45,13 @@ func hot(tip: String) -> Vector2:
 		if h[3].contains(tip): return h[0].get_center()
 	return Vector2(-1, -1)
 
+## Scouts, defenders and strike jets.
+func roles() -> Array:
+	var n := [0, 0, 0]
+	for p in b.me.planes:
+		if p.role < 3 and not p.raid: n[p.role] += 1
+	return n
+
 func box(label: String) -> Vector2:
 	# End screen and pause menu buttons, by their order.
 	for i in b.hud._hot.size(): if b.hud._hot[i][3] == "" and i == int(label): return b.hud._hot[i][0].get_center()
@@ -92,12 +99,35 @@ func _ready() -> void:
 	await click(hot("Radars off."))
 	check(b.me.stance == Sim.Stance.HUNT, "the silent button")
 	var was: Array = b.me.air.duplicate()
-	var bar := b.hud._bar
-	var from := bar.position + Vector2(bar.size.x * (was[0] + was[1]) / 100.0, 20)
-	move(from); press(from); await wait()
-	move(from + Vector2(60, 0)); await wait()
-	press(from + Vector2(60, 0), MOUSE_BUTTON_LEFT, false); await wait()
-	check(b.me.air != was, "dragging a divider changes the air plan %s to %s" % [was, b.me.air])
+	var jets := roles()
+	await click(hot("Two more jets for SCOUT"))
+	check(roles() == [jets[0] + 2, jets[1] - 2, jets[2]], "+ makes two defenders scouts %s, then %s" % [jets, roles()])
+	await click(hot("Two jets from SCOUT"))
+	check(roles() == jets, "and - takes them back")
+	var lane := b.hud.command._lanes
+	move(lane[2].get_center()); press(lane[2].get_center()); await wait()
+	move(lane[0].get_center()); await wait()
+	press(lane[0].get_center(), MOUSE_BUTTON_LEFT, false); await wait()
+	check(roles() == [jets[0] + 2, jets[1], jets[2] - 2], "jets can be dragged from STRIKE to SCOUT %s" % [roles()])
+	move(lane[1].get_center())
+	var zoomed := b.cam.zoom.x
+	press(lane[1].get_center(), MOUSE_BUTTON_WHEEL_UP); press(lane[1].get_center(), MOUSE_BUTTON_WHEEL_UP, false); await wait()
+	check(roles() == [jets[0] + 2, jets[1] + 2, jets[2] - 4] and b.cam.zoom.x == zoomed, "the wheel over DEFEND sends two more there %s" % [roles()])
+	await click(hot("Many defenders"))
+	check(b.me.air == [10, 70, 20], "PROTECT shares them out")
+	await key(KEY_U); check(b.me.air == [45, 40, 15], "U: find them")
+	await key(KEY_O); check(b.me.air == [10, 15, 75], "O: all out")
+	await key(KEY_SPACE)
+	for i in 3: await click(hot("Two more jets for DEFEND"))
+	check(b.me.air == [10, 15, 75] and b.hud.command.plan()[1] > 30, "clicks add up while the battle is paused %s" % [b.hud.command.plan()])
+	await key(KEY_SPACE); await key(KEY_P)
+	check(b.me.air == was, "P: back to the plan of the start")
+	await click(hot("Looks at your carrier")); await key(KEY_C); await wait()
+	check(b.me.stance == Sim.Stance.BACK, "C: go home")
+	await key(KEY_Z); check(b.me.stance == Sim.Stance.HUNT, "Z: silent")
+	await click(hot(b.me.ships[1].name))
+	check(b.picked == b.me.ships[1], "a click on a ship's card looks after her")
+	b.picked = null; await wait()
 	var planes := b.me.planes.size()
 	await key(KEY_1); await wait(0.2)
 	check(b.me.points < 200000 and b.me.arrivals + b.me.planes.size() > planes, "1 buys jets")
@@ -173,7 +203,7 @@ func _ready() -> void:
 	click(b.hud._hot.filter(func(q: Array) -> bool: return q[3].begins_with("They leave on their own"))[0][0].get_center()); await wait()
 	check(b.me.hunt, "and the button lets them hunt")
 	b.sim._add_sub(b.me, "losangeles", b.me.hx, b.me.hy); await wait()
-	click(b.hud._hot.filter(func(q: Array) -> bool: return q[3].begins_with("Los Angeles class, attack"))[0][0].get_center()); await wait()
+	click(b.hud._hot.filter(func(q: Array) -> bool: return q[3].contains("Los Angeles class, attack"))[0][0].get_center()); await wait()
 	check(b.picked is Sim.Sub, "a click on one looks after it")
 	b.picked = null; await wait()
 	# Names and the kill log.

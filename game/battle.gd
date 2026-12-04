@@ -32,7 +32,7 @@ const TAGS := {"phoenix": "AIM-54", "amraam": "AIM-120", "aim7": "AIM-7", "sidew
 const MSL_PX := {"granit": 44.0, "kh22": 46.0, "moskit": 36.0, "bazalt": 43.0, "harpoon": 27.0, "sm2": 27.0, "sparrow": 20.0, "s300f": 31.0, "uragan": 25.0, "kinzhal": 17.0,
 	"phoenix": 29.0, "amraam": 24.0, "aim7": 25.0, "sidewinder": 19.0, "r27": 27.0, "r27t": 27.0, "r73": 20.0}
 const SPEEDS := [1.0, 2.0, 4.0]
-const BOTTOM := 240.0                     ## Height of the panel.
+const BOTTOM := 270.0                     ## Height of the panel.
 
 static var config := {"nation": "usa", "level": "normal", "seed": 0}
 
@@ -1573,6 +1573,7 @@ func _key(k: int) -> void:
 			else: strike(100)
 		KEY_T: plan(not planning)
 		KEY_G: hunt(not me.hunt)
+		KEY_U, KEY_I, KEY_O, KEY_P: hud.command.preset([KEY_U, KEY_I, KEY_O, KEY_P].find(k))
 		KEY_L: hud.log_open = not hud.log_open
 		KEY_F: look_at_map(pos(me.carrier.x, me.carrier.y))
 		KEY_H:

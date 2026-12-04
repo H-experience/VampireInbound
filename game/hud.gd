@@ -16,14 +16,12 @@ var over := -1.0
 var mouse := Vector2(-99, -99)
 var _hot: Array = []          ## [rect, left click, right click, tip]
 var _pings: Array = []
-var _split := -1              ## Which divider of the air plan is being dragged.
-var _bar := Rect2()
+var command: Command           ## The bar at the bottom.
 var _map := Rect2()
 var _on_map := false
 var _press := {}              ## Buttons that were just pressed, for a short flash.
 var _plans := {}
 var _plan_at := -99.0
-var _air_set: Array = []
 var _sliders := Sliders.new()
 var _ship_pic := Node2D.new()  ## The picked ship in the damage panel, with its own material so it shows fire and water.
 var _pic_of := -1
@@ -39,6 +37,8 @@ const MARK := {"radar": "RADAR", "power": "POWER", "engine": "ENG", "sam0": "SAM
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_PASS
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	command = Command.new(self)
 	var steel := ColorRect.new()
 	steel.show_behind_parent = true
 	steel.mouse_filter = MOUSE_FILTER_IGNORE
@@ -112,22 +112,17 @@ func _gui_input(e: InputEvent) -> void:
 			accept_event()
 			return
 		if not e.pressed:
-			if _split >= 0:
-				_send_air()
-			_split = -1
+			command.drop(e.position)
 			_slide = {}
 			_on_map = false
 			return
+		if not menu and over < 0.0 and command.press(e.position, e.button_index):
+			accept_event()
+			return
+		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and e.position.y > size.y - Battle.BOTTOM and not _map.has_point(e.position):
+			accept_event()      # Next to the lanes nothing happens, also not to the map.
+			return
 		if e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
-			if _bar.grow(10).has_point(e.position) and e.button_index == MOUSE_BUTTON_LEFT and not menu:
-				var x: float = (e.position.x - _bar.position.x) / _bar.size.x * 100.0
-				var air := _air()
-				_split = 0 if absf(x - air[0]) <= absf(x - air[0] - air[1]) else 1
-				if air[1] == 0:
-					_split = 0 if x < air[0] else 1
-				_drag_air(e.position)
-				accept_event()
-				return
 			if _map.has_point(e.position) and not menu:
 				var p := _from_map(e.position)
 				if e.button_index == MOUSE_BUTTON_LEFT:
@@ -147,37 +142,12 @@ func _gui_input(e: InputEvent) -> void:
 			if e.position.y > size.y - Battle.BOTTOM or menu or over > 2.0:
 				accept_event()
 	elif e is InputEventMouseMotion:
-		if _split >= 0:
-			_drag_air(e.position)
-			accept_event()
-		elif _slide:
+		if _slide:
 			_drag_fire(e.position)
 			accept_event()
 		elif _on_map:
 			b.look_at_map(_from_map(e.position))
 			accept_event()
-
-
-func _air() -> Array:
-	return _air_set if _split >= 0 and _air_set else b.me.air
-
-
-func _drag_air(p: Vector2) -> void:
-	var x := clampi(roundi((p.x - _bar.position.x) / _bar.size.x * 20.0) * 5, 0, 100)
-	var a: Array = b.me.air.duplicate() if _air_set.is_empty() else _air_set
-	if _split == 0:
-		var second: int = maxi(x, a[0] + a[1])
-		_air_set = [x, second - x, 100 - second]
-	else:
-		var first: int = mini(x, a[0])
-		_air_set = [first, x - first, 100 - x]
-
-
-func _send_air() -> void:
-	if _air_set:
-		b.order({"t": "air", "scout": _air_set[0], "defend": _air_set[1]})
-		Sfx.play("click", -4.0, 0.0)
-	_air_set = []
 
 
 func _from_map(p: Vector2) -> Vector2:
@@ -228,20 +198,8 @@ func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	var y := h - Battle.BOTTOM
-	var x := 10.0
-	_minimap(Rect2(x, y + 14, 366, 220 - 2))
-	x += 376
-	# The four panels share the remaining width.
-	var left := w - x - 10
-	var ws := [0.235, 0.225, 0.315, 0.225]
-	var panels := [_fleet, _airplan, _shop, _strike]
-	for i in 4:
-		var pw: float = left * ws[i] - 8
-		var r := Rect2(x, y + 14, pw, Battle.BOTTOM - 22)
-		draw_rect(r.grow(2), Color(0, 0, 0, 0.45))
-		plate(r, Color(0.05, 0.083, 0.1))
-		panels[i].call(r.grow(-10))
-		x += pw + 8
+	_minimap(Rect2(10, y + 42, 366, 219.6))
+	command.draw(386, y + 14, w - 396, Battle.BOTTOM - 22)
 	_top(w)
 	_feed(y)
 	_hint(w, y)
@@ -250,6 +208,7 @@ func _draw() -> void:
 	_planner(w, y)
 	_kill_log(w, y)
 	_tips()
+	command.ghost()
 	if over >= 0.0:
 		_end(w, h)
 	elif menu:
@@ -258,6 +217,16 @@ func _draw() -> void:
 
 func _minimap(r: Rect2) -> void:
 	_map = r
+	var go := [["WHOLE MAP", "M", KEY_M, "Shows the whole sea, or goes back to your carrier."], ["CARRIER", "F", KEY_F, "Looks at your carrier."], ["LAST ALARM", "V", KEY_V, "Looks at the place of the last alarm."]]
+	var x := r.position.x - 3
+	for i in 3:
+		var q := Rect2(x, r.position.y - 28, [130, 110, 128][i], 22)
+		button("go" + go[i][1], q, Color(0.45, 0.75, 0.8), false, true, func() -> void:
+			b._key(go[i][2])
+			if i == 0 and b.cam.zoom.x > 0.3: b._key(KEY_F), Callable(), go[i][3])
+		txt(q.position + Vector2(9, 16), go[i][0], 14, INK, BOLD)
+		command.cap(Vector2(q.end.x - 3, q.position.y + 1.5), go[i][1])
+		x += q.size.x + 2
 	plate(r.grow(3), Color(0.12, 0.18, 0.2))
 	draw_rect(r, Color(0.02, 0.07, 0.1))
 	var a := b.sim.sensors(b.me.team)
@@ -308,87 +277,6 @@ func _clipped_circle(r: Rect2, c: Vector2, rad: float, col: Color) -> void:
 		pts.append((c + Vector2.from_angle(i * TAU / 24) * rad).clamp(r.position, r.end))
 	if Geometry2D.triangulate_polygon(pts).size() > 0:
 		draw_colored_polygon(pts, col)
-
-
-func _fleet(r: Rect2) -> void:
-	txt(r.position + Vector2(0, 14), "FLEET", 15, GREEN, BOLD)
-	txt(r.position + Vector2(0, 14), "right-click the sea to move", 13, DIM, FONT, 2, r.size.x)
-	var names := [["Hunt silently", "Z", "Radars off. The enemy sees you at half the distance. If you are found, the radars come on by themselves."],
-		["Fight", "X", "Radars on. You see far and stop missiles early, but you are easier to find."],
-		["Fall back", "C", "The fleet sails home, where launchers reload four times as fast and ships are repaired."]]
-	var cols := [Color(0.4, 0.75, 1.0), Color(1.0, 0.55, 0.35), Color(0.95, 0.85, 0.45)]
-	var bw := (r.size.x - 8) / 3
-	for i in 3:
-		var q := Rect2(r.position.x + i * (bw + 4), r.position.y + 22, bw, 46)
-		button("st%d" % i, q, cols[i], b.me.stance == i, true, func() -> void:
-			b.order({"t": "stance", "v": i})
-			Sfx.play("click", -4.0, 0.0), Callable(), names[i][2])
-		txt(q.position + Vector2(0, 21), names[i][0], 14, Color.WHITE if b.me.stance == i else INK, BOLD, 1, bw)
-		txt(q.position + Vector2(0, 38), names[i][1], 12, DIM, FONT, 1, bw)
-	var y := r.position.y + 86
-	var subs := b.me.subs.size()
-	var rows := b.me.ships.size() + (subs + 1.2 if subs else 0.0)
-	var step := minf(19.0, (r.end.y - y + 8) / maxf(rows, 1))
-	for s in b.me.ships:
-		var line := Rect2(r.position.x, y - step + 5, r.size.x, step)
-		if s == b.picked or line.has_point(mouse):
-			draw_rect(line, Color(1, 1, 1, 0.07))
-		txt(Vector2(r.position.x, y), s.name.trim_prefix("USS "), 13, INK if s.slot >= 0 else GOLD)
-		var bx := r.position.x + r.size.x * 0.5
-		var cw := r.size.x * 0.2 / s.hull.n
-		for i in s.hull.n:      # The ship from stern to bow: grey is fine, blue is water, orange is fire, yellow is broken.
-			draw_rect(Rect2(bx + (s.hull.n - 1 - i) * cw, y - 9, cw - 1, 8), _cell_colour(s.hull, i))
-		if s.asm_max:
-			txt(Vector2(r.position.x, y), "%d/%d" % [s.asm_n, s.asm_max], 13, ROLE[2] if s.asm_n else DIM, FONT, 2, r.size.x * 0.85)
-		var sam := 0
-		for g: Array in s.sams:
-			sam += g[1]
-		txt(Vector2(r.position.x, y), str(sam), 13, Color(0.6, 0.85, 1.0) if sam > 10 else Color(1, 0.4, 0.3), FONT, 2, r.size.x)
-		_hot.append([line, func() -> void:
-			b.picked = s
-			b.look_at_map(b.pos(s.x, s.y)), Callable(), "%s, %s\nOrange: %s left. Blue: air defence missiles left.\nThe strip is the ship from stern to bow: blue is water, orange is fire, yellow is something broken.\nClick to look after her: her crew works three times as fast." % [Data.label(s.type), Data.SHIPS[s.type].role.to_lower(), Data.WEAPONS[s.asm].name if s.asm else "no anti-ship missiles"]])
-		y += step
-	if subs == 0:
-		return
-	# Submarines only get one order, for all of them.
-	y += step * 0.2
-	txt(Vector2(r.position.x, y), "SUBMARINES  G", 12, Color(0.6, 1.0, 0.9), BOLD)
-	for i in 2:
-		var q := Rect2(r.position.x + r.size.x * (0.5 + 0.25 * i), y - step + 5, r.size.x * 0.25 - 3, step - 2)
-		var on: bool = b.me.hunt == (i == 0)
-		button("sub%d" % i, q, Color(0.3, 0.85, 0.8), on, true, b.hunt.bind(i == 0), Callable(), ["They leave on their own, look for the enemy and fire torpedoes, at the carrier if they find it.\nNobody sees them until they fire or somebody hears them.", "They stay around your carrier and fire at everything that comes close, also at submarines."][i])
-		txt(q.position + Vector2(0, q.size.y * 0.5 + 4), ["HUNT", "GUARD"][i], 12, Color.WHITE if on else DIM, BOLD, 1, q.size.x)
-	y += step
-	for s: Sim.Sub in b.me.subs:
-		var line := Rect2(r.position.x, y - step + 5, r.size.x, step)
-		if s == b.picked or line.has_point(mouse):
-			draw_rect(line, Color(1, 1, 1, 0.07))
-		txt(Vector2(r.position.x, y), s.name.trim_prefix("USS "), 13, Color(0.75, 1.0, 0.95))
-		var what := "damaged" if s.wound else ("heard!" if b.sim.visible(s) else ("getting away" if b.sim.tick < s.away_until else ("reloading" if s.torps == 0 else "hidden")))
-		what = "surfaced!" if s.up else what
-		txt(Vector2(r.position.x + r.size.x * 0.3, y), what, 12, Color(1, 0.6, 0.4) if s.wound or b.sim.visible(s) else DIM)
-		var cw := r.size.x * 0.17 / s.hull.n
-		for i in s.hull.n:
-			draw_rect(Rect2(r.position.x + r.size.x * 0.53 + (s.hull.n - 1 - i) * cw, y - 9, cw - 1, 8), _cell_colour(s.hull, i))
-		txt(Vector2(r.position.x, y), "%d/%d" % [s.asm_n, s.asm_max], 13, ROLE[2] if s.asm_n else DIM, FONT, 2, r.size.x * 0.85)
-		txt(Vector2(r.position.x, y), str(s.torps), 13, Color(0.5, 1.0, 0.9) if s.torps else DIM, FONT, 2, r.size.x)
-		_hot.append([line, func() -> void:
-			b.picked = s
-			b.planning = false
-			b.look_at_map(b.pos(s.x, s.y)), Callable(), "%s, %s\nOrange: %s left, they are part of your strikes. Green: torpedoes ready to fire.\nFiring missiles shows everybody where it is.\nClick to look after it: the crew works three times as fast." % [Data.label(s.type), Data.SHIPS[s.type].role.to_lower(), Data.WEAPONS[s.asm].name]])
-		y += step
-
-
-func _cell_colour(h: Hull, i: int) -> Color:
-	var c := Color(0.36, 0.5, 0.5)
-	for p in h.parts:
-		if p.cell == i and p.broken > 0:
-			c = Color(0.95, 0.8, 0.3) if not p.wreck else Color(0.75, 0.3, 0.25)
-	if h.water[i] > 6000:
-		c = c.lerp(Color(0.2, 0.55, 1.0), clampf(h.water[i] / 50000.0, 0.45, 1.0))
-	if h.fire[i] > 0:
-		c = Color(1, 0.45 + 0.2 * sin(b.now * 9.0 + i), 0.12)
-	return c
 
 
 ## The ship the admiral looks after, cut open: water, fire, what is broken and where the crew is.
@@ -465,7 +353,7 @@ func _damage_panel(w: float, y: float) -> void:
 			if p.broken > 0:
 				draw_rect(Rect2(q.position.x + 3, ty + 3, q.size.x - 6, 3), Color(0, 0, 0, 0.6))
 				draw_rect(Rect2(q.position.x + 3, ty + 3, (q.size.x - 6) * (1.0 - p.broken / 1000.0), 3), c)
-			tips.append(p.name + (" works" if p.broken == 0 and not dead else (" has no electricity" if p.broken == 0 else (" needs new parts: fall back, or buy them" if p.wreck else " is broken, %d%% repaired" % (100 - p.broken / 10)))))
+			tips.append(p.name + (" works" if p.broken == 0 and not dead else (" has no electricity" if p.broken == 0 else (" needs new parts: go home, or buy them" if p.wreck else " is broken, %d%% repaired" % (100 - p.broken / 10)))))
 			ty += 21
 		if h.hole[i] > 0: tips.append("The hull is open")
 		if h.fire[i] > 0: tips.append("On fire")
@@ -484,7 +372,7 @@ func _damage_panel(w: float, y: float) -> void:
 		var q := Rect2(r.end.x - 196, r.end.y - 30, 188, 25)
 		button("spares", q, GOLD, false, b.me.points >= cost * 1000, func() -> void:
 			b.order({"t": "spares", "ship": s.id})
-			Sfx.play("click", -4.0, 0.0), Callable(), "Flies new parts out to her, so the crew can repair what is destroyed (red).\nFalling back does the same for free, but takes her out of the fight.")
+			Sfx.play("click", -4.0, 0.0), Callable(), "Flies new parts out to her, so the crew can repair what is destroyed (red).\nGoing home does the same for free, but takes her out of the fight.")
 		txt(q.position + Vector2(0, 18), "New parts: %d points" % cost, 14, Color.WHITE if b.me.points >= cost * 1000 else DIM, BOLD, 1, q.size.x)
 
 
@@ -537,8 +425,8 @@ func _planner(w: float, y: float) -> void:
 			Art.draw_icon(self, g.key, b.me.team, Rect2(q.position + Vector2(2, 2), Vector2(38, 38)))
 			who = Data.PLANES[g.key].name.split(" ")[0]
 		else:
-			if g.sub: who = "Submarines"
-			Art.draw_icon(self, g.key if g.sub else _ship_with(g.key), b.me.team, Rect2(q.position + Vector2(2, 2), Vector2(38, 38)))
+			if g.get("sub", false): who = "Submarines"
+			Art.draw_icon(self, g.key if g.get("sub", false) else _ship_with(g.key), b.me.team, Rect2(q.position + Vector2(2, 2), Vector2(38, 38)))
 		txt(q.position + Vector2(46, 17), who + ", " + arm.name, 13, INK, BOLD)
 		var bar := Rect2(q.position.x + 80, q.position.y + 25, wide - 80 - 124, 10)
 		draw_rect(bar, Color(0, 0, 0, 0.6))
@@ -549,7 +437,7 @@ func _planner(w: float, y: float) -> void:
 			draw_rect(Rect2(bar.position.x + bar.size.x * n / g.n - 3, bar.position.y - 4, 6, 18), Color.WHITE)
 			txt(q.position + Vector2(0, 27), "%d / %d" % [n, g.n], 16, GOLD if n else DIM, BOLD, 2, wide - 8)
 			var tip := "%d of %d missiles. Drag, or click - and +." % [n, g.n]
-			if g.sub: tip += "\nFiring shows the enemy where they are."
+			if g.get("sub", false): tip += "\nFiring shows the enemy where they are."
 			if g.air: tip += "\nEach aircraft carries %d." % g.per
 			if g.far: tip += "\n%d more are too far away." % g.far
 			_hot.append([bar.grow_individual(6, 7, 6, 7), func() -> void:
@@ -596,133 +484,9 @@ func _ship_with(weapon: String) -> String:
 	return b.me.carrier.type
 
 
-func _airplan(r: Rect2) -> void:
-	txt(r.position + Vector2(0, 14), "AIR PLAN", 15, GREEN, BOLD)
-	txt(r.position + Vector2(0, 14), "drag the dividers", 13, DIM, FONT, 2, r.size.x)
-	_bar = Rect2(r.position + Vector2(0, 26), Vector2(r.size.x, 40))
-	var a := _air()
-	var x := _bar.position.x
-	var names := ["SCOUT", "DEFEND", "STRIKE"]
-	for i in 3:
-		var w: float = _bar.size.x * a[i] / 100.0
-		plate(Rect2(x, _bar.position.y, w, 40), ROLE[i].darkened(0.5), 0.2)
-		if w > 54:
-			txt(Vector2(x, _bar.position.y + 25), names[i], 14, ROLE[i].lightened(0.4), BOLD, 1, w)
-		x += w
-	x = _bar.position.x
-	for i in 2:
-		x += _bar.size.x * a[i] / 100.0
-		draw_rect(Rect2(x - 4, _bar.position.y - 5, 8, 50), Color(0.9, 0.95, 0.96) if _split == i else Color(0.65, 0.75, 0.78))
-		draw_line(Vector2(x, _bar.position.y + 10), Vector2(x, _bar.position.y + 30), Color(0.1, 0.15, 0.18), 2)
-	_hot.append([_bar, func() -> void: pass, Callable(), "Scouts look for the enemy. Defenders circle ahead of the fleet and shoot down jets and missiles.\nStrike jets wait armed on deck until you press STRIKE."])
-	# Who is where.
-	var hurt := false
-	var n := {}
-	for p in b.me.planes:
-		var k := 2 if p.st == Sim.P.AIR or p.st == Sim.P.HOME else (0 if p.st == Sim.P.READY or p.st == Sim.P.QUEUED or p.st == Sim.P.CAT else 1)
-		if not n.has(p.type):
-			n[p.type] = [0, 0, 0, 0]
-		if p.mend or p.burns > 0:
-			k = 3
-			hurt = true
-		n[p.type][k] += 1
-	var cw := r.size.x * 0.16
-	var y := r.position.y + 92
-	var show: Array = [0, 1, 3, 2] if hurt else [0, 1, 2]
-	if hurt:
-		cw = r.size.x * 0.14
-	for i in show.size():
-		txt(Vector2(r.end.x - cw * (show.size() - i), y - 4), ["ready", "rearm", "flying", "repair"][show[i]], 12, DIM, FONT, 1, cw)
-	y += 20
-	var step := minf(25.0, (r.end.y - y + 24) / maxf(1, n.size()))
-	for t: String in n:
-		Art.draw_icon(self, t, b.me.team, Rect2(r.position.x - 4, y - 19, 38, 27))
-		txt(Vector2(r.position.x + 36, y), Data.PLANES[t].name.get_slice(" ", 0), 14)
-		for i in show.size():
-			txt(Vector2(r.end.x - cw * (show.size() - i), y), str(n[t][show[i]]), 15, [GREEN, GOLD, Color(0.6, 0.85, 1), Color(1, 0.5, 0.35)][show[i]] if n[t][show[i]] else DIM.darkened(0.3), BOLD, 1, cw)
-		y += step
-
-
-func _shop(r: Rect2) -> void:
-	txt(r.position + Vector2(0, 14), "REINFORCE", 15, GREEN, BOLD)
-	txt(r.position + Vector2(0, 16), "%d points   +%.0f/s" % [b.me.points / 1000, b.me.earned / 1000.0], 17, GOLD, BOLD, 2, r.size.x)
-	var shop: Array = Data.NATIONS[b.me.nation].shop
-	var cols := ceili(shop.size() / 2.0)
-	var bw := (r.size.x - 4 * (cols - 1)) / cols
-	var bh := (r.size.y - 52) / 2
-	for i in shop.size():
-		var it: Dictionary = shop[i]
-		var id: String = it.id
-		var ship := Data.SHIPS.has(id)
-		var why := b.sim.cant_buy(b.me, id)
-		var rep: bool = b.me.repeat.has(id)
-		var q := Rect2(r.position.x + i % cols * (bw + 4), r.position.y + 26 + i / cols * (bh + 4), bw, bh)
-		var d: Dictionary = Data.SHIPS[id] if ship else Data.PLANES[id]
-		button("buy" + id, q, GOLD if rep else Color(0.35, 0.65, 0.75), rep, why == "", b.buy.bind(id), func() -> void:
-			b.order({"t": "repeat", "item": id, "on": not rep})
-			Sfx.play("click", -4.0, 0.0), "%s%s. %s.\n%s%s\nRight-click: keep buying it automatically." % ["%d x " % it.n if it.n > 1 else "", d.name, d.role, Arsenal.load_text(id), "\nFlies in from a land base and waits behind your carrier until you send it on a strike. Then it goes home." if d.get("raid", false) else ("\nHunts on its own or guards the fleet, see FLEET. Its missiles are part of your strikes." if d.get("sub", false) else ("\nLooks for submarines around the fleet on its own and attacks them." if d.get("asw", false) else ""))])
-		# Units are shown in colour, like production icons.
-		var pic := Rect2(q.position + Vector2(4, 4), Vector2(bw - 8, q.size.y - 26))
-		draw_rect(pic, Color(0.06, 0.2, 0.28) if ship else Color(0.16, 0.33, 0.45))
-		draw_rect(Rect2(pic.position, Vector2(pic.size.x, pic.size.y * 0.4)), Color(1, 1, 1, 0.06))
-		Art.draw_icon(self, id, b.me.team, pic.grow_individual(-12, 0, -4, 0))
-		if why != "":
-			draw_rect(pic, Color(0.02, 0.04, 0.05, 0.55))
-			if why == "Not enough points":
-				var t := clampf(b.me.points / 1000.0 / it.cost, 0, 1)
-				draw_rect(Rect2(pic.position.x, pic.end.y - 5, pic.size.x * t, 5), GOLD)
-		txt(q.position + Vector2(8, 18), str(i + 1), 13, INK)
-		txt(q.position + Vector2(0, 18), "AUTO" if rep else ("x%d" % it.n if it.n > 1 else ""), 13, GOLD, BOLD, 2, bw - 8)
-		txt(Vector2(q.position.x + 6, q.end.y - 7), d.name.replace(" class", "").replace("Arleigh ", "").replace("Los Angeles", "Los-Angeles").replace("Oscar II", "Oscar-II").get_slice(" ", 0).replace("-II", " II").replace("Los-", "Los "), 13 if bw > 110 else 11, INK)
-		txt(Vector2(q.position.x, q.end.y - 7), str(it.cost), 14, GOLD if b.me.points >= it.cost * 1000 else DIM, BOLD, 2, bw - 6)
-	var z := 0
-	for k: Dictionary in b.sim.zones:
-		z += int(k.owner == b.me.team)
-	txt(Vector2(r.position.x, r.end.y - 4), "%d of %d sea zones held. Each one brings more points." % [z, b.sim.zones.size()], 13, DIM)
-
-
 ## A strike was ordered and something of it has not been fired yet.
 func holding() -> bool:
 	return not b.me.op.is_empty() and _waiting()
-
-
-## What the strike is doing right now and how long it still takes.
-func _progress(r: Rect2) -> void:
-	var op: Dictionary = b.me.op
-	var o := b.sim.strike_state(b.me)
-	var t := b.sim.tick
-	var wait: int = maxi(0, op.fire - t) / Sim.TPS
-	var hit: int = maxi(0, op.hit - t) / Sim.TPS
-	var what := "FIRING  %d of %d" % [o.fired, o.fired + o.left]
-	var why := "Everybody fires so that it all arrives together."
-	if o.fired == 0 and o.deck > 0:
-		what = "TAKING OFF  %d of %d jets" % [op.jets - o.deck, op.jets]
-		why = "The ships hold %d missiles until the jets are in place." % o.tubes if o.tubes else "First missiles in %d s." % wait
-	elif o.fired == 0:
-		what = "FORMING UP  %d aircraft" % o.up if o.up else "SHIPS READY"
-		why = "First missiles in %d s, the slowest go first." % wait if wait else "Closing in until the target is in reach."
-	elif o.tubes == 0 and o.up + o.deck > 0:
-		why = "%d aircraft still have to get in reach." % (o.up + o.deck)
-	txt(r.position + Vector2(0, 16), what, 15, Color.WHITE, BOLD)
-	txt(r.position + Vector2(0, 16), "hits in %d s" % hit if hit else "any moment", 15, GOLD, BOLD, 2, r.size.x)
-	var bar := Rect2(r.position.x, r.position.y + 25, r.size.x, 16)
-	var all := float(maxi(1, op.hit - op.from))
-	var k := clampf((t - op.from) / all, 0.0, 1.0)
-	var f := clampf((op.fire - op.from) / all, 0.0, 1.0)
-	draw_rect(bar, Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * minf(k, f), 16)), Color(0.3, 0.6, 0.8))
-	if k > f:
-		draw_rect(Rect2(bar.position.x + bar.size.x * f, bar.position.y, bar.size.x * (k - f), 16), Color(1, 0.5, 0.2))
-	draw_rect(Rect2(bar.position.x + bar.size.x * f - 1, bar.position.y - 3, 3, 22), Color.WHITE)
-	txt(Vector2(bar.position.x, bar.end.y + 14), "get ready" if f > 0.25 else "", 12, DIM, FONT, 1, bar.size.x * f)
-	txt(Vector2(bar.position.x + bar.size.x * f, bar.end.y + 14), "missiles fly", 12, DIM, FONT, 1, bar.size.x * (1.0 - f))
-	txt(Vector2(r.position.x, bar.end.y + 34), why, 13, INK)
-	var q := Rect2(r.position.x, r.end.y - 46, r.size.x, 46)
-	var going: bool = op.get("now", false)
-	button("now", q, Color(1.0, 0.3, 0.18), not going, not going, func() -> void: b.order({"t": "now"}), Callable(), "Stop waiting for each other. Ships and aircraft in reach fire at once, the rest fires as soon as it gets there.\nThe enemy has an easier time with several small waves.")
-	txt(q.position + Vector2(16, 31), "FIRING AS THEY COME" if going else "FIRE NOW", 16 if going else 20, DIM if going else Color.WHITE, BOLD)
-	if not going:
-		txt(q.position + Vector2(0, 30), "R", 16, GOLD, BOLD, 2, q.size.x - 14)
 
 
 func _tick(q: Rect2, label: String, key: String, tip: String) -> void:
@@ -799,54 +563,6 @@ func _kill_log(w: float, y: float) -> void:
 			_hot.append([q, func() -> void: b.look_at_map(o.p), Callable(), "Click: look there"])
 
 
-func _strike(r: Rect2) -> void:
-	txt(r.position + Vector2(0, 14), "STRIKE", 15, Color(1, 0.5, 0.35), BOLD)
-	var t := b.target
-	if not t:
-		txt(r.position + Vector2(0, 60), "No enemy found yet", 18, INK, BOLD, 1, r.size.x)
-		txt(r.position + Vector2(0, 84), "Your scouts are searching.", 14, DIM, FONT, 1, r.size.x)
-		txt(r.position + Vector2(0, 104), "More scouts find them faster.", 14, DIM, FONT, 1, r.size.x)
-	else:
-		var waits := _waiting()
-		var q := Rect2(r.end.x - 130, r.position.y - 4, 130, 24)
-		if waits:
-			button("recall", q, GOLD, false, true, func() -> void: b.order({"t": "recall"}), Callable(), "Calls off everything that has not been fired yet. Jets in the air come home, bombers go back to waiting.")
-			txt(q.position + Vector2(0, 17), "CALL OFF", 14, GOLD, BOLD, 1, q.size.x)
-		else:
-			button("plan", q, Color(1, 0.5, 0.35), b.planning, true, func() -> void: b.plan(not b.planning), Callable(), "Choose the targets, who fires how many missiles, and when they arrive.\nA click on an enemy opens this too.")
-			txt(q.position + Vector2(0, 17), "PLAN IT   T", 14, INK, BOLD, 1, q.size.x)
-		txt(r.position + Vector2(0, 38), t.name, 17, Color(1, 0.75, 0.65), BOLD)
-		var age := (b.sim.tick - t.seen) / Sim.TPS
-		txt(r.position + Vector2(0, 38), "in sight" if b.sim.visible(t) else "seen %d s ago" % age, 14, GREEN if b.sim.visible(t) else GOLD, FONT, 2, r.size.x)
-	if t and b.ship_views.has(t.id) and (b.sim.visible(t) or b.reveal):
-		var seen: String = b.ship_views[t.id].looks()
-		if seen: txt(r.position + Vector2(0, 55), "Looks: " + seen, 13, Color(1, 0.7, 0.4))
-	if holding():
-		_progress(Rect2(r.position + Vector2(0, 60), r.size - Vector2(0, 60)))
-		return
-	var op: Dictionary = b.me.op
-	if t and op and b.sim.tick < op.hit and b.me.alive:
-		draw_rect(Rect2(r.position + Vector2(0, 43), Vector2(r.size.x, 17)), Color(0.05, 0.083, 0.1))
-		txt(r.position + Vector2(0, 55), "Missiles on their way, hits in %d s" % ((op.hit - b.sim.tick) / Sim.TPS), 13, GOLD, BOLD)
-	var y := r.position.y + 62
-	var bh := (r.size.y - 62 - 8) / 3
-	var keys := ["R", "E", "Q"]
-	var pcts := [100, 50, 25]
-	for i in 3:
-		var p: Dictionary = _plans.get(pcts[i], {"n": 0, "eta": 0})
-		if not t:
-			break
-		var q := Rect2(r.position.x, y + i * (bh + 4), r.size.x, bh)
-		var can: bool = p.n > 0
-		var heat := 1.0 if i == 0 else (0.75 if i == 1 else 0.55)
-		button("go%d" % i, q, Color(1.0, 0.3, 0.18) * Color(heat, heat, heat), can and i == 0, can, b.strike.bind(pcts[i]), Callable(),
-			"Fires %s of everything that reaches the target. Ships fire at once. Jets form up and follow as one big wave.\nFiring gives your position away, and empty launchers take time to refill." % ["all", "half", "a quarter"][i])
-		txt(q.position + Vector2(10, bh * 0.5 + 7), "%d%%" % pcts[i], 19, Color.WHITE if can else DIM, BOLD)
-		txt(q.position + Vector2(66, bh * 0.5 + 6), "%d missile%s" % [p.n, "" if p.n == 1 else "s"] if can else ("strike under way" if _busy() else "nothing ready in range"), 15, INK if can else DIM, BOLD if can else FONT)
-		if can:
-			txt(q.position + Vector2(0, bh * 0.5 + 6), "%s   %s" % ["%d s" % ((p.eta + Sim.LATE) / Sim.TPS) if absi(p.eta - p.first) < 80 else "%d + %d s" % [(p.first + Sim.LATE) / Sim.TPS, (p.eta + Sim.LATE) / Sim.TPS], keys[i]], 14, GOLD, FONT, 2, r.size.x - 10)
-
-
 func _top(w: float) -> void:
 	var d := b.sim.defcon()
 	var r := Rect2(w / 2 - 190, 0, 380, 44)
@@ -906,7 +622,7 @@ func _hint(w: float, y: float) -> void:
 	elif me.points > 400000 and me.repeat.is_empty() and b.sim.defcon() > 1:
 		s = "You have points to spend. Right-click a unit to keep buying it automatically."
 	elif me.stat.strikes > 0 and me.stance != Sim.Stance.BACK and _asm_left() < 0.15 and b.now < 600.0:
-		s = "Launchers almost empty. FALL BACK reloads them four times as fast."
+		s = "Launchers almost empty. GO HOME reloads them four times as fast."
 	if s == "" or b.planning or b.picked:      # The panels need the room.
 		return
 	var tw := FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
