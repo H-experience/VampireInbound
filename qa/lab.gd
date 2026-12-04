@@ -534,14 +534,10 @@ func _controls() -> void:
 		at(time, func() -> void: goal[0] = hot.call(tip)[0].get_center())
 		at(time + 1.7, func() -> void: hot.call(tip)[2 if right else 1].call())
 	press.call(1.0, "Radars on. You see")
-	at(4.0, func() -> void: goal[0] = b.hud._bar.position + b.hud._bar.size * Vector2(0.65, 0.5))
-	at(5.3, func() -> void: b.hud._split = 1)
-	at(5.4, func() -> void: goal[0] = b.hud._bar.position + b.hud._bar.size * Vector2(0.4, 0.5))
-	for i in 12:
-		at(5.5 + i * 0.1, func() -> void: b.hud._drag_air(dot.position))
-	at(6.8, func() -> void:
-		b.hud._send_air()
-		b.hud._split = -1)
+	at(4.0, func() -> void: goal[0] = b.hud.command._lanes[2].get_center())
+	at(5.3, func() -> void: b.hud.command._drag = 2)
+	at(5.4, func() -> void: goal[0] = b.hud.command._lanes[1].get_center())
+	at(6.8, func() -> void: b.hud.command.drop(dot.position))
 	press.call(8.0, "Arleigh Burke class. Destroyer")
 	press.call(10.5, "Strike fighter", true)
 	at(13.0, func() -> void: goal[0] = Vector2(1150, 330))

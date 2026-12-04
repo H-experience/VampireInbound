@@ -25,7 +25,7 @@ Air combat in short: missiles drop, then light. Any direct hit kills a fighter; 
 
 Anti-ship missiles: one hit stops any of them. `evade` is how many percent of the hits it slips away from.
 
-Damage: there are no hit points. `sim/hull.gd` models a ship as sections from the bow that flood and burn, with systems in them that break. The crew works by itself and three times as fast on the ship the admiral looks after. What is destroyed needs new parts: buy them or fall back. The crew leaves when nothing speaks for staying (`_decide`). How much a ship takes is `stand`, how fast its crew works is `hands` in `sim/data.gd`.
+Damage: there are no hit points. `sim/hull.gd` models a ship as sections from the bow that flood and burn, with systems in them that break. The crew works by itself and three times as fast on the ship the admiral looks after. What is destroyed needs new parts: buy them or go home. The crew leaves when nothing speaks for staying (`_decide`). How much a ship takes is `stand`, how fast its crew works is `hands` in `sim/data.gd`.
 
 Jets on deck: every parked jet has a place (`Data.PARK`, `_deck` in `sim/sim.gd`). Nobody aims at them, but a hit on the carrier burns or damages what stands near it (`_deck_blast`), and armed jets blow up and take their neighbours with them.
 
@@ -43,6 +43,8 @@ Aircraft pictures come in poses (nose up or down, rolled); `poses()` in `art/pla
 `game/wrecks.gd` decides how an aircraft comes apart (a wing, the back, or everything) and lets the pieces fall. `game/pilots.gd` gets the crew out: seats that fire up or down, doors where there are no seats, and how well that goes.
 
 The kill log is `_log` in `game/battle.gd` and `_kill_log` in `game/hud.gd`. Nameplates are `_names` in `game/battle.gd`. Both only tell what the player can know.
+
+The bar at the bottom is `game/command.gd`. FLEET: what the fleet does (Z silent, X radar, C go home), a card for each ship with its damage and missiles, and the submarines (G). AIR: a lane for each job with the real aircraft in it, their colour says whether they fly, are ready, rearm or are repaired. Plus and minus, dragging jets between lanes or the wheel move two at a time, and U, I, O and P are ready-made plans (`PLANS`). It all ends in the order `air` with percentages; `shifted` finds those that really move two jets. Radar aircraft and helicopters work on their own.
 
 - `sim/` the battle in whole numbers, without graphics. Everything, also the AI, acts through `Sim.order()`, so a seed and the order log replay exactly. That is the base for multiplayer.
 - `sim/data.gd` every unit and weapon.
