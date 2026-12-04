@@ -37,6 +37,7 @@ const SPEEDS := [1.0, 2.0, 4.0]
 const BOTTOM := 292.0                     ## Height of the panel.
 
 static var test := 0                      ## Not 0 in tests: the seed of every battle, and the real mouse does not count.
+var reel: Reel                            ## Shows a moment of a battle that is over.
 static var config := {"nation": "usa", "level": "normal", "seed": 0}
 
 var sim: Sim
@@ -171,7 +172,15 @@ func _shot(m: Sim.Missile) -> Shot:
 
 func _ready() -> void:
 	var seed_: int = config.seed if config.seed else test if test else randi() % 100000 + 1
-	if Net.link and Net.link.on:
+	if reel:
+		sim = past[0]
+		journal = past[1]
+		past = []
+		me = sim.fleets[journal.head.get("you", sim.fleets.find_custom(func(f: Sim.Fleet) -> bool: return f.team == int(journal.head.side)))]
+		names = reel.j.head.get("names", [])
+		reveal = true
+		Art.nations(journal.head.players)
+	elif Net.link and Net.link.on:
 		link = Net.link
 		link.told.connect(_told_by)
 		if past:
@@ -271,6 +280,7 @@ func _ready() -> void:
 	add_child(top)
 	mood = Mood.new().setup(self, config.get("mood", "day" if config.get("first", false) else Mood.pick(seed_)) if not link else Mood.pick(link.seed_))
 	light.add_sibling(mood)
+	journal.head.mood = mood.kind
 	if not link and config.get("first", false): hud.guide = Guide.new(self)
 	if director.watch: director.turn(true)
 	Sfx.battle(0.0)
@@ -453,6 +463,7 @@ func _step() -> void:
 	for a: Admiral in admirals:
 		a.step()
 	if linked() and link.hosting: link.turn(sim)
+	if reel: reel.feed()
 	sim.step()
 	if link and sim.winner < 0: link.stepped(sim)
 	_heard()

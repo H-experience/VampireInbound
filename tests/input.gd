@@ -58,11 +58,11 @@ func box(label: String) -> Vector2:
 	return Vector2(-1, -1)
 
 func _tab(d: Debrief, i: int) -> void:
-	await click(d._hot[2 + i][0].get_center())
+	await click(d._hot[d.buttons.size() + i][0].get_center())
 
 ## A button of the filters of the log, by its place.
 func _on(d: Debrief, label: String) -> Vector2:
-	return d._hot[9 + ["Both", "Us", "Them", "Everything", "Highlights"].find(label)][0].get_center()
+	return d._hot[7 + d.buttons.size() + ["Both", "Us", "Them", "Everything", "Highlights"].find(label)][0].get_center()
 
 ## The first steps of a new player, in a wrong order.
 func _steps() -> void:
@@ -331,6 +331,17 @@ func _ready() -> void:
 		press(Vector2(d._lists["log"][3].get_center()), MOUSE_BUTTON_LEFT, false)
 		await key(KEY_LEFT); check(d.tab == 5, "the arrow keys turn the pages")
 		await key(KEY_R); check(d.tab == 5 and not b.hud.menu, "the battle does not hear the keys")
+		# The best moments.
+		d.buttons += [["Best moments", func() -> void: Reel.start(get_tree(), d.t)]] if d.buttons.size() == 2 else []
+		d.queue_redraw(); await wait()
+		var old := scene()
+		await click(d._hot[2][0].get_center())
+		for i in 300:
+			await wait(0.1)
+			if Reel.on and Reel.on.battle and Reel.on._dark < 0.1: break
+		check(Reel.on != null and Reel.on.battle != null and Reel.on.battle.director.on and not old.is_inside_tree(), "the best moments are shown")
+		await key(KEY_ESCAPE); await wait(0.3)
+		check(Reel.on == null and scene() == old and d.is_visible_in_tree(), "Escape goes back to the debrief")
 		await click(d._hot[1][0].get_center()); await wait(0.5)
 		check(scene() is Battle and scene() != b and scene().sim.tick < 100, "Fight again")
 		b = scene() as Battle

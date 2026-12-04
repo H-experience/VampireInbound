@@ -961,7 +961,7 @@ func _end(w: float, h: float) -> void:
 	if not debrief:
 		b.journal.save()
 		debrief = Debrief.open(b.journal, get_parent())
-		debrief.buttons = [["Main menu", b.leave], ["Back to the lobby" if b.link else "Fight again", b.again]]
+		debrief.buttons = [["Main menu", b.leave], ["Back to the lobby" if b.link else "Fight again", b.again]] + Reel.button(debrief)
 		debrief.esc = b.leave
 		# Once it covers everything, the battle behind it can stop.
 		create_tween().tween_callback(func() -> void:

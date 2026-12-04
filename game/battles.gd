@@ -51,7 +51,7 @@ func show_(file: String) -> void:
 		_open.queue_free()
 		_open = null
 		Art.swap = false
-	_open.buttons = [["Back", _open.esc]]
+	_open.buttons = [["Back", _open.esc]] + Reel.button(_open)
 
 
 func _t(p: Vector2, s: String, sz: int, c := Hud.INK, f: Font = Hud.FONT) -> void:

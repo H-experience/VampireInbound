@@ -50,7 +50,7 @@ func _init(sim_: Sim = null, side := 0, level := "", seed_ := 0) -> void:
 	if not sim:
 		return
 	var players: Array = sim.fleets.map(func(f: Sim.Fleet) -> Dictionary: return {"team": f.team, "nation": f.nation})
-	head = {"k": "battle", "v": VERSION, "date": Time.get_datetime_string_from_system(false, true), "side": side, "level": level, "seed": seed_, "players": players, "tick": 0, "winner": -1, "end": ""}
+	head = {"k": "battle", "v": VERSION, "date": Time.get_datetime_string_from_system(false, true), "side": side, "level": level, "seed": seed_, "players": players, "game": Reel.version(), "tick": 0, "winner": -1, "end": ""}
 	for s: Sim.Ship in sim.ships + sim.subs:
 		_unit(s)
 	for p in sim.planes:
@@ -563,12 +563,12 @@ func finish(end := "left") -> void:
 	sim = null
 
 
-## Writes the file once and throws away the oldest ones. JSON lines: the head, every unit, the samples, the strikes, every row.
 ## Two computers fought, so it does not belong to the battles of the player.
 func watched() -> void:
 	_saved = true
 
 
+## Writes the file once and throws away the oldest ones. JSON lines: the head, every unit, the samples, the strikes, every row.
 func save() -> void:
 	if _saved or not head.end or (head.end == "left" and head.tick < SHORT) or not keep or (folder == HOME and not Sfx.keep):
 		return

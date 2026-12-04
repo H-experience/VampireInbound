@@ -12,6 +12,7 @@ const BAR := 76.0
 var b: Battle
 var on := false
 var watch := false             ## Nobody commands.
+var star := 0                  ## The number of a ship that something will happen to, see Reel.
 var _marks: Array = []         ## What happened: [kind, what it happened to (Ship, Jet) or null, place, weight, seconds it counts, when]
 var _now: Dictionary = {}      ## The shot: {key, p, zoom, score, text, at}
 var _free := 0.0
@@ -72,7 +73,7 @@ func event(e: Array) -> void:
 
 ## The moment itself, a little longer. Not too often, and never with others.
 func _slow(secs: float) -> void:
-	if on and not b.link and b.now - _slowed > 14.0 and b.speed == 0:
+	if on and not b.link and b.now - _slowed > (5.0 if b.reel else 14.0) and b.speed == 0:
 		_slowed = b.now
 		b._slow = maxf(b._slow, secs)
 
@@ -107,7 +108,7 @@ func step(delta: float) -> void:
 		if not watch and _over > 0.5:      # The end and the result as always.
 			turn(false)
 			return
-		if watch and _over > 26.0:
+		if watch and not b.reel and _over > 26.0:
 			Battle.config = another(Battle.config.level)
 			b.again()
 			return
@@ -118,7 +119,7 @@ func step(delta: float) -> void:
 		_look = 0.2
 		_choose()
 	if not _now.is_empty() and _free <= 0.0: _move(delta)
-	if watch and not b.paused and not b.link: _pace(delta)
+	if watch and not b.paused and not b.link and not b.reel: _pace(delta)
 	queue_redraw()
 
 
@@ -214,7 +215,10 @@ func shots() -> Array[Dictionary]:
 				p = p.lerp(to, clampf((o[1] - 1.5) / 6.0, 0.0, 0.62))      # First the missiles, then what they hit.
 				zoom = clampf(size.y * 0.62 / maxf(60.0, p.distance_to(v.position) + 200.0), 0.5, 1.35)
 			text = "%s: %d missile%s, %s" % [s.name, o[0], "" if o[0] == 1 else "s", "impact in %d s" % o[1] if o[1] >= 1.0 else "impact"]
+		if s.id == star: score = score * 2.0 + 60.0
 		out.append({"key": "ship%d" % s.id, "p": p, "zoom": zoom, "score": score, "text": text})
+	for s: Sim.Sub in b.sim.subs if star else []:
+		if s.id == star: out.append({"key": "ship%d" % s.id, "p": b.pos(s.x, s.y), "zoom": 1.5, "score": 150.0, "text": s.name})
 	# Dogfights: where most of it happens close together.
 	var air := _marks.filter(func(m: Array) -> bool: return m[1] == null)
 	var best := {}
@@ -271,7 +275,7 @@ func _draw() -> void:
 	elif b._slow > 0.0: clock += "   slow motion"
 	elif b.speed: clock += "   %dx" % Battle.SPEEDS[b.speed]
 	draw_string(Hud.BOLD, Vector2(0, up), clock, HORIZONTAL_ALIGNMENT_CENTER, size.x, 22, Color.WHITE)
-	var keys := "Drag: look yourself    Space: pause    Esc: menu" if watch else "Drag: look yourself    K: back to command"
+	var keys := "Space: pause    Right: next    Esc: back" if b.reel else "Drag: look yourself    Space: pause    Esc: menu" if watch else "Drag: look yourself    K: back to command"
 	draw_string(f, Vector2(0, up), keys, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 34.0, 18, dim)
 	var text: String = _now.get("text", "")
 	if b.sim.winner >= 0:
