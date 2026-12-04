@@ -31,8 +31,9 @@ const LOOK := {
 const TAGS := {"phoenix": "AIM-54", "amraam": "AIM-120", "aim7": "AIM-7", "sidewinder": "AIM-9", "r27": "R-27ER", "r27t": "R-27ET", "r73": "R-73"}
 const MSL_PX := {"granit": 44.0, "kh22": 46.0, "moskit": 36.0, "bazalt": 43.0, "harpoon": 27.0, "sm2": 27.0, "sparrow": 20.0, "s300f": 31.0, "uragan": 25.0, "kinzhal": 17.0,
 	"phoenix": 29.0, "amraam": 24.0, "aim7": 25.0, "sidewinder": 19.0, "r27": 27.0, "r27t": 27.0, "r73": 20.0}
+const AIM := Color(1.0, 0.62, 0.2)        ## Rings around targets: neither blue nor red, those are the two navies.
 const SPEEDS := [1.0, 2.0, 4.0]
-const BOTTOM := 270.0                     ## Height of the panel.
+const BOTTOM := 292.0                     ## Height of the panel.
 
 static var config := {"nation": "usa", "level": "normal", "seed": 0}
 
@@ -683,7 +684,7 @@ func _event(e: Array) -> void:
 				Sfx.play("buy", -8.0, 0.0)
 		"zone":
 			var mine: bool = e[2] == me.team
-			say("Sea zone %s." % ("secured, more points coming in" if mine else "lost to the enemy"), Color(0.6, 0.85, 1.0) if mine else Color(1, 0.6, 0.5))
+			say("Sea zone %s." % ("secured, more points coming in" if mine else "lost to the enemy"), Color(0.6, 1.0, 0.7) if mine else Color(1, 0.7, 0.45))
 			hud.ping(pos(e[1].x, e[1].y), Art.paint(e[2]))
 		"defcon":
 			announce("DEFCON %d" % e[1], "No more new ships, repairs or air defence missiles" if e[1] == 1 else "Points, launchers and jets are now %d%% faster than at the start" % (sim.heat() - 100), false, 7.0 if e[1] == 1 else 4.5)
@@ -1435,9 +1436,10 @@ func _draw_ground() -> void:
 		if s.team != me.team and sim.known(s) and not sim.visible(s) and not reveal:
 			var p := pos(s.lx, s.ly)
 			var fade := 1.0 - float(sim.tick - s.seen) / Sim.CONTACT
+			var c := Art.paint(s.team).lightened(0.35)
 			ground.draw_set_transform(p, 0.0)
-			ground.draw_arc(Vector2.ZERO, 60 + 190 * (1.0 - fade), 0, TAU, 40, Color(1, 0.5, 0.35, 0.18 + 0.3 * fade), 2.0 * z1)
-			Shapes._outline(ground, Data.SHIPS[s.type].size * PX * BIG, Shapes.hull(s.type), Color(1, 0.5, 0.35, 0.25 + 0.5 * fade), 2.0 * z1)
+			ground.draw_arc(Vector2.ZERO, 60 + 190 * (1.0 - fade), 0, TAU, 40, Color(c, 0.22 + 0.3 * fade), 2.0 * z1)
+			Shapes._outline(ground, Data.SHIPS[s.type].size * PX * BIG, Shapes.hull(s.type), Color(c, 0.3 + 0.5 * fade), 2.0 * z1)
 			ground.draw_set_transform(Vector2.ZERO)
 
 
@@ -1560,21 +1562,21 @@ func _draw_over() -> void:
 				var o: Sim.Ship = a[0]
 				var q := at(o, alpha) if sim.visible(o) or reveal else pos(o.lx, o.ly)
 				var l: float = Data.SHIPS[o.type].size * PX * BIG * 0.62
-				over.draw_arc(q, l, 0, TAU, 40, Color(1, 0.4, 0.3, 0.9), 2.5 * z1)
+				over.draw_arc(q, l, 0, TAU, 40, Color(AIM, 0.9), 2.5 * z1)
 				label(q + Vector2(0, l + 24 * maxf(1.0, z1)), "%d missiles" % hud.salvo.get("given", {}).get(o.id, 0), 18, Color(1, 0.8, 0.45))
 	if target:
 		var p := at(target, alpha) if sim.visible(target) or reveal else pos(target.lx, target.ly)
 		var r: float = Data.SHIPS[target.type].size * PX * BIG * 0.58 + 6 * sin(now * 4.0)
 		for i in 4:
-			over.draw_arc(p, r, i * PI / 2 + now * 0.4, i * PI / 2 + 0.9 + now * 0.4, 12, Color(1, 0.3, 0.2, 0.95), 4.0 * z1)
-		label(p - Vector2(0, r + 18 * maxf(1.0, z1)), target.name, 18, Color(1, 0.62, 0.5))
+			over.draw_arc(p, r, i * PI / 2 + now * 0.4, i * PI / 2 + 0.9 + now * 0.4, 12, Color(AIM, 0.95), 4.0 * z1)
+		label(p - Vector2(0, r + 18 * maxf(1.0, z1)), target.name, 18, Art.paint(target.team).lightened(0.55))
 	if hovered:
 		var o: Node2D = depths.boats.get(hovered.id) if hovered is Sim.Sub else ship_views.get(hovered.id)
 		var mine := hovered.team == me.team
 		var q := o.position if mine or sim.visible(hovered) or reveal else pos(hovered.lx, hovered.ly)
 		var r: float = maxf(Data.SHIPS[hovered.type].size * PX * BIG * 0.55, 18 * z1)
 		if hovered != picked: over.draw_arc(q, r, 0, TAU, 48, Color(1, 1, 1, 0.55), 2.0 * z1)
-		if not mine and hovered != target: label(q - Vector2(0, r + 18 * maxf(1.0, z1)), hovered.name, 18, Color(1, 0.62, 0.5))
+		if not mine and hovered != target: label(q - Vector2(0, r + 18 * maxf(1.0, z1)), hovered.name, 18, Art.paint(hovered.team).lightened(0.55))
 	for i in range(_tags.size() - 1, -1, -1):      # The latest first: where there is no room the older ones have to go.
 		var n: Array = _tags[i]
 		if n[3] >= 0.0: label(n[0] - Vector2(0, 26 * n[3]), n[1], 15, Color(n[2], minf(1.0, (1.5 - n[3]) * 2.0)), false)

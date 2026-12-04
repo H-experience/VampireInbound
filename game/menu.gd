@@ -68,7 +68,7 @@ func battles() -> void:
 func _start() -> void:
 	last = {"side": _side, "level": _level}
 	Battle.config = {"nation": _side, "level": _level, "seed": 0}
-	get_tree().change_scene_to_file("res://game/battle.tscn")
+	Loading.open(get_tree())
 
 
 func _txt(p: Vector2, s: String, sz: int, c: Color, w := 0.0, bold := true) -> void:
@@ -109,7 +109,7 @@ func _draw() -> void:
 	for i in 14:
 		var p := c + Vector2.from_angle(i * 2.399) * h * (0.18 + 0.05 * (i * 7 % 13))
 		var age := fposmod(_t * 0.6 - (p - c).angle(), TAU) / TAU
-		draw_circle(p, 5, Color(1, 0.4, 0.3, 0.8 * pow(1.0 - age, 2.0)))
+		draw_circle(p, 5, Color(Art.TEAM[int(_side == "usa")].lightened(0.15), 0.8 * pow(1.0 - age, 2.0)))
 	_txt(Vector2(0, 130), "VAMPIRE INBOUND", 76, Color(0.93, 0.97, 0.96), w)
 	_txt(Vector2(0, 172), "You command the carrier group. Your crews do the rest.", 22, Color(0.55, 0.75, 0.75), w, false)
 	var cw := 520.0
