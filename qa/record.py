@@ -3,11 +3,18 @@ import re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import aside
+
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "build/qa"; OUT.mkdir(parents=True, exist_ok=True)
 (ROOT / "build/.gdignore").touch()
 names = re.findall(r'"(\w+)": \[[\d.]+, "(?:usa|russia)"', (ROOT / "qa/lab.gd").read_text())
 STILL = ("paused", "menu", "arsenal", "settings", "debrief")
+
+# Films that the lab does not play.
+FILMS = {"reel": ["res://qa/reel.tscn", "--", "--seed=501", "--mood=dusk", "--first=2", "--only=3"],
+         "watch": ["res://qa/shot.tscn", "--", "--watch=1", "--size=3", "--seed=8", "--mood=day", "--at=330", f"--out={ROOT}/build/tmp/film"]}
 
 def frozen(raw):
     """The desktop sometimes stops drawing a covered window, and the recording stands still."""
@@ -17,9 +24,9 @@ def frozen(raw):
 def record(name):
     raw = OUT / f"{name}.avi"
     for _ in range(3):
-        run = subprocess.run(["godot", "--path", ROOT, "--disable-vsync", "--resolution", "1600x900", "--write-movie", raw, "--fixed-fps", "60",
-                              "res://qa/lab.tscn", "--", f"--clip={name}"], capture_output=True, text=True, timeout=500)
-        stuck = name not in STILL and frozen(raw)
+        run = aside.run(["--path", ROOT, "--disable-vsync", "--resolution", "1600x900", "--write-movie", raw, "--fixed-fps", "60",
+                              *FILMS.get(name, ["res://qa/lab.tscn", "--", f"--clip={name}"])], capture_output=True, text=True, timeout=500)
+        stuck = name not in STILL and name not in FILMS and frozen(raw)
         if not stuck: break
     errors = [l for l in (run.stdout + run.stderr).splitlines() if "SCRIPT ERROR" in l]
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-vf", "scale=1280:720:flags=lanczos", "-c:v", "libx264", "-crf", "25",
