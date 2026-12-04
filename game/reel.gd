@@ -63,7 +63,7 @@ static func moments(t: Tally) -> Array:
 			if got[i][1] > top[1]: top = got[i]
 		best.star = top[3]
 		if top[2].k == "sunk": best.t1 = maxi(best.t1, top[0] + (13 if top[3] in big else 10) * Sim.TPS)      # She needs some time.
-		best.text = t.say(top[2]).get_slice(". ", 0).trim_suffix(".")
+		best.text = t.say(top[2]).get_slice(". ", 0).get_slice(" (section", 0).trim_suffix(".")
 		out.append(best)
 	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.t0 < y.t0)
 	return out
