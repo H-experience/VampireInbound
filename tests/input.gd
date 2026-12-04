@@ -69,7 +69,7 @@ func scene() -> Node:
 
 func _ready() -> void:
 	Sfx.keep = false
-	Journal.folder = "user://test_battles"
+	Journal.folder = "user://test_battles_%d" % OS.get_process_id()
 	for f: String in Journal.files(): DirAccess.remove_absolute(f)
 	Sfx.level.names = 0.0
 	# Step aside, so the game can change scenes as usual.

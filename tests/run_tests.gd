@@ -365,7 +365,7 @@ func _journal() -> void:
 	check(sums[0] == stat[0].asm + stat[1].asm and sums[1] == sums[0] and sums[2] == 0, "every anti-ship missile belongs to one strike (%d)" % sums[0])
 	check(j.rows.all(func(q: Dictionary) -> bool: return y.say(q).length() > 8 and not y.say(q).contains("%") or q.k in ["water", "order"]), "every event can be said in words (%d)" % j.rows.size())
 	# The file. Never in the folder of the player.
-	Journal.folder = "user://test_battles"
+	Journal.folder = "user://test_battles_%d" % OS.get_process_id()
 	for f: String in Journal.files(): DirAccess.remove_absolute(f)
 	j.save()
 	var back := Journal.read(j.path)
