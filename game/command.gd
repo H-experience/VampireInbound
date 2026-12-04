@@ -18,9 +18,10 @@ const PLANS := [["FIND", [45, 40, 15], "U", "Many scouts. For when you don't kno
 	["PROTECT", [10, 70, 20], "I", "Many defenders. For when missiles and jets are coming."],
 	["ALL OUT", [10, 15, 75], "O", "Nearly everybody loads for the strike. The fleet has little cover meanwhile."],
 	["MIXED", [30, 35, 35], "P", "Some of everything, as at the start."]]
+const LOW := Hud.LOW
 const PAIR := 2                ## Jets that change jobs with one click.
 enum S { FLYING, READY, REARM, REPAIR }
-const STATE := ["flying", "ready", "rearming", "repair"]
+const STATE := ["flying", "ready", "loading", "repair"]
 const STATE_C := [Color(0.45, 0.8, 1.0), Color(0.4, 1.0, 0.55), Color(1.0, 0.8, 0.3), Color(1.0, 0.42, 0.32)]
 const GROUND := [Color(0.12, 0.42, 0.66), Color(0.2, 0.29, 0.27), Color(0.27, 0.22, 0.1), Color(0.36, 0.1, 0.07)]
 
@@ -43,7 +44,7 @@ func _init(hud: Hud) -> void:
 func draw(x: float, y: float, w: float, high: float) -> void:
 	_idea = _next
 	_next = []
-	var ws := [0.303, 0.287, 0.234, 0.176]
+	var ws := [0.303, 0.285, 0.238, 0.174]
 	var panels := [_fleet, _air, _shop, _strike]
 	for i in 4:
 		var pw: float = (w - 24) * ws[i]
@@ -64,7 +65,7 @@ static func pic(ci: CanvasItem, n: String, team: int, r: Rect2, tint := Color.WH
 
 
 static func crop(n: String, team: int) -> Rect2:
-	var k := "%s_%d" % [n, team]
+	var k := "%s_%d" % [n, Art.side(team)]
 	if not _crop.has(k):
 		var i := Art.icon(n, team).get_image()
 		if i.is_compressed(): i.decompress()
@@ -84,9 +85,9 @@ func wide(s: String, sz: int, f: Font = Hud.FONT) -> float:
 	return known[s]
 
 
-## Text that gets a little smaller if it has to, then thinner and narrower.
+## Text that gets a little smaller if it has to, then thinner and narrower, but never smaller than LOW.
 func fit(p: Vector2, s: String, sz: int, c: Color, f: Font, w: float, align := 0) -> void:
-	var low := maxi(14, sz - 2)
+	var low := maxi(LOW, sz - 2)
 	while sz > low and wide(s, sz, f) > w:
 		sz -= 1
 	if wide(s, sz, f) > w:
@@ -104,10 +105,10 @@ func para(p: Vector2, s: String, sz: int, c: Color, w: float, align := HORIZONTA
 
 ## The key that does the same, drawn as a key. p is its top right corner.
 func cap(p: Vector2, k: String, c := Hud.INK) -> void:
-	var r := Rect2(p - Vector2(19, 0), Vector2(19, 19))
+	var r := Rect2(p - Vector2(20, 0), Vector2(20, 20))
 	h.draw_rect(r, Color(0.02, 0.04, 0.05, 0.75))
 	h.draw_rect(r.grow(-0.5), Color(c, 0.55), false, 1.0)
-	h.txt(r.position + Vector2(0, 15), k, 15, c, Hud.BOLD, 1, 19)
+	h.txt(r.position + Vector2(0, 16), k, LOW, c, Hud.BOLD, 1, 20)
 
 
 func click() -> void:
@@ -137,29 +138,31 @@ func _doing() -> Array:
 
 
 func _fleet(r: Rect2) -> void:
-	h.txt(r.position + Vector2(0, 15), "FLEET", 16, Hud.GREEN, Hud.BOLD)
+	h.txt(r.position + Vector2(0, 15), "FLEET", LOW, Hud.GREEN, Hud.BOLD)
 	var doing := _doing()
-	h.txt(r.position + Vector2(0, 15), doing[0], 16, doing[1], Hud.FONT, 2, r.size.x)
+	h.txt(r.position + Vector2(0, 15), doing[0], LOW, doing[1], Hud.FONT, 2, r.size.x)
 	var names := [["SILENT", "hard to find", "Z", Color(0.4, 0.75, 1.0), "Radars off. The enemy sees you at half the distance. If you are found, the radars come on by themselves."],
 		["RADAR", "see far", "X", Color(1.0, 0.55, 0.35), "Radars on. You see far and stop missiles early, but you are easier to find."],
 		["GO HOME", "reload, repair", "C", Color(0.95, 0.85, 0.45), "The fleet sails home, where launchers reload four times as fast and ships are repaired.\nNothing is repaired at DEFCON 1."]]
-	var bw := (r.size.x - 8) / 3
+	var x := r.position.x
 	for i in 3:
+		var bw: float = (r.size.x - 8) * [0.333, 0.307, 0.36][i]
 		var n: Array = names[i]
 		var on: bool = b.me.stance == i
 		var tone: Color = n[3]
-		var q := Rect2(r.position.x + i * (bw + 4), r.position.y + 23, bw, 56)
+		var q := Rect2(x, r.position.y + 23, bw, 50)
+		x += bw + 4
 		h.button("st%d" % i, q, tone, on, true, func() -> void:
 			b.order({"t": "stance", "v": i})
 			click(), Callable(), n[4])
 		var c := tone if on else tone.lerp(Color(0.5, 0.58, 0.6), 0.35)
-		if i == 2: _anchor(q.position + Vector2(24, 28), c)
-		else: _dish(q.position + Vector2(22, 30), c, i == 1)
-		fit(q.position + Vector2(45, 24), n[0], 16, Color.WHITE if on else Hud.INK, Hud.BOLD, bw - 68)
-		fit(q.position + Vector2(45, 45), n[1], 16, c.lightened(0.35), Hud.FONT, bw - 48)
+		if i == 2: _anchor(q.position + Vector2(23, 25), c)
+		else: _dish(q.position + Vector2(19, 27), c, i == 1)
+		fit(q.position + Vector2(43, 21), n[0], LOW, Color.WHITE if on else Hud.INK, Hud.BOLD, bw - 66)
+		fit(q.position + Vector2(43, 42), n[1], LOW, c.lightened(0.35), Hud.FONT, bw - 46)
 		cap(Vector2(q.end.x - 2, q.position.y + 2), n[2])
-	_ships(Rect2(r.position.x, r.position.y + 84, r.size.x, r.size.y - 84 - 50))
-	_subs(Rect2(r.position.x, r.end.y - 46, r.size.x, 46))
+	_ships(Rect2(r.position.x, r.position.y + 78, r.size.x, r.size.y - 78 - 64))
+	_subs(Rect2(r.position.x, r.end.y - 59, r.size.x, 59))
 
 
 func _dish(p: Vector2, c: Color, on: bool) -> void:
@@ -173,7 +176,7 @@ func _dish(p: Vector2, c: Color, on: bool) -> void:
 	if on:
 		for i in 3:
 			var a := 0.35 + 0.65 * maxf(0.0, sin(b.now * 4.0 - i * 1.1))
-			h.draw_arc(p + Vector2(4, -7), 7.0 + i * 5.0, -PI / 2 + 0.1, -0.1, 10, Color(c.lightened(0.3), a), 2.0)
+			h.draw_arc(p + Vector2(4, -7), 6.0 + i * 4.5, -PI / 2 + 0.1, -0.1, 10, Color(c.lightened(0.3), a), 2.0)
 	else:
 		h.draw_line(p + Vector2(-14, -15), p + Vector2(14, 15), Color(0.03, 0.05, 0.06), 7.0)
 		h.draw_line(p + Vector2(-14, -15), p + Vector2(14, 15), Color(1, 0.4, 0.35), 3.0)
@@ -188,23 +191,24 @@ func _anchor(p: Vector2, c: Color) -> void:
 		h.draw_colored_polygon(PackedVector2Array([p + Vector2(k * 19, 8), p + Vector2(k * 15, -1), p + Vector2(k * 8, 6)]), c)
 
 
+## The name of a ship as her crew says it.
 static func short(s: String) -> String:
-	for t: String in ["USS ", "Admiral ", "Marshal ", "Theodore ", "Abraham "]:
+	for t: String in ["USS ", "Admiral ", "Marshal ", "Theodore ", "Abraham ", "Arleigh ", "Pyotr "]:
 		s = s.trim_prefix(t)
 	return s
 
 
-## Cards in one row, or in two if there are many.
+## Up to four cards stand side by side. More of them lie in rows of three, so that every name can be read.
 func _ships(r: Rect2) -> void:
 	var n := b.me.ships.size()
 	if n == 0:
 		return
-	var rows := 1 if n <= 5 else 2
-	var cols := maxi(4, ceili(n / float(rows)))
+	var rows := 1 if n <= 4 else ceili(n / 3.0)
+	var cols := 4 if n <= 4 else 3
 	var cw := (r.size.x - 4 * (cols - 1)) / cols
 	var ch := (r.size.y - 4 * (rows - 1)) / rows
 	for i in n:
-		_ship(b.me.ships[i], Rect2(r.position + Vector2(i % cols * (cw + 4), i / cols * (ch + 4)), Vector2(cw, ch)), rows == 2)
+		_ship(b.me.ships[i], Rect2(r.position + Vector2(i % cols * (cw + 4), i / cols * (ch + 4)), Vector2(cw, ch)), rows > 1)
 
 
 func _ship(s: Sim.Ship, q: Rect2, small: bool) -> void:
@@ -218,21 +222,24 @@ func _ship(s: Sim.Ship, q: Rect2, small: bool) -> void:
 	if s.sams: tip += "\n%d of %d air defence missiles left." % [sam, sam_max]
 	tip += "\nThe strip is the ship from stern to bow: blue is water, orange is fire, yellow is something broken.\nClick to look after her: her crew works three times as fast."
 	_card(s, q, tip)
-	var low := q.end.y - 2
+	var gold := Hud.GOLD if s.slot < 0 else Color.WHITE
 	if small:
-		_hulk(s, Rect2(q.position + Vector2(3, 2), Vector2(q.size.x - 6, q.size.y - 28)))
-		_strip(s.hull, Rect2(q.position.x + 4, low - 22, q.size.x - 8, 5))
-		var at := Vector2(q.position.x + 3, low)
-		var digits := (wide(str(s.asm_n), 15, Hud.BOLD) if s.asm else 0.0) + wide(str(sam), 15, Hud.BOLD)
-		var iw := minf(20.0, (q.size.x - 11 - digits) / 2)
-		if s.asm: at.x += _ammo(at, s.asm, s.asm_n, s.asm_max, iw) + 4
-		if s.sams: _ammo(at, s.sams[0][0], sam, sam_max, iw)
+		var pw := clampf(q.size.x * 0.36, 46, 90)
+		var y := q.get_center().y
+		_hulk(s, Rect2(q.position.x + 3, y - 15, pw, 20))
+		_strip(s.hull, Rect2(q.position.x + 3, y + 7, pw, 6))
+		var x := q.position.x + pw + 7
+		var room := q.end.x - x - 2
+		fit(Vector2(x, y - 2), short(s.name), LOW, gold, Hud.FONT, room)
+		var digits := (wide(str(s.asm_n), LOW, Hud.BOLD) if s.asm else 0.0) + wide(str(sam), LOW, Hud.BOLD)
+		var iw := minf(24.0, (room - 8 - digits) / 2)
+		if s.asm: x += _ammo(Vector2(x, y + 17), s.asm, s.asm_n, s.asm_max, iw) + 6
+		if s.sams: _ammo(Vector2(x, y + 17), s.sams[0][0], sam, sam_max, iw)
 		return
-	var title := short(s.name)
-	if wide(title, 14, Hud.BOLD) > q.size.x - 8: title = title.get_slice(" ", title.count(" "))
-	fit(q.position + Vector2(5, 17), title, 15, Hud.GOLD if s.slot < 0 else Color.WHITE, Hud.BOLD if q.size.x > 95 or s.slot < 0 else Hud.FONT, q.size.x - 7)
+	var low := q.end.y - 2
+	fit(q.position + Vector2(5, 17), short(s.name), LOW, gold, Hud.BOLD, q.size.x - 8)
 	var lines := 2 if s.asm and s.sams else 1
-	_hulk(s, Rect2(q.position + Vector2(5, 21), Vector2(q.size.x - 10, q.size.y - 33 - 18 * lines)))
+	_hulk(s, Rect2(q.position + Vector2(5, 20), Vector2(q.size.x - 10, q.size.y - 32 - 18 * lines)))
 	_strip(s.hull, Rect2(q.position.x + 5, low - 18 * lines - 8, q.size.x - 10, 6))
 	if s.sams:
 		_shots(Rect2(q.position.x + 5, low - 18, q.size.x - 10, 18), s.sams[0][0], sam, sam_max, BLUE)
@@ -299,17 +306,17 @@ func cell_colour(hull: Hull, i: int) -> Color:
 ## A missile and how many are left. p is the bottom left corner. Returns how wide it is.
 func _ammo(p: Vector2, weapon: String, n: int, most: int, w := 24.0) -> float:
 	pic(h, weapon, b.me.team, Rect2(p.x, p.y - 17, w, 16), Color.WHITE if n else Color(1, 1, 1, 0.35))
-	h.txt(p + Vector2(w + 1, -3), str(n), 15, _left(n, most), Hud.BOLD)
-	return w + 1 + wide(str(n), 15, Hud.BOLD)
+	h.txt(p + Vector2(w + 1, -3), str(n), LOW, _left(n, most), Hud.BOLD)
+	return w + 1 + wide(str(n), LOW, Hud.BOLD)
 
 
 ## The same with a bar.
 func _shots(r: Rect2, weapon: String, n: int, most: int, c: Color) -> void:
 	pic(h, weapon, b.me.team, Rect2(r.position, Vector2(26, r.size.y - 1)), Color.WHITE if n else Color(1, 1, 1, 0.35))
-	var bar := Rect2(r.position.x + 30, r.get_center().y - 3, r.size.x - 30 - 33, 6)
+	var bar := Rect2(r.position.x + 30, r.get_center().y - 3, r.size.x - 30 - 36, 6)
 	h.draw_rect(bar, Color(0, 0, 0, 0.6))
 	h.draw_rect(Rect2(bar.position, Vector2(bar.size.x * n / maxf(1, most), bar.size.y)), c if n * 4 > most else RED)
-	h.txt(r.position + Vector2(0, 14), str(n), 15, _left(n, most), Hud.BOLD, 2, r.size.x)
+	h.txt(r.position + Vector2(0, 15), str(n), LOW, _left(n, most), Hud.BOLD, 2, r.size.x)
 
 
 func _left(n: int, most: int) -> Color:
@@ -321,25 +328,25 @@ func _left(n: int, most: int) -> Color:
 func _subs(r: Rect2) -> void:
 	var n := b.me.subs.size()
 	h.draw_line(r.position - Vector2(0, 2), Vector2(r.end.x, r.position.y - 2), Color(SEA, 0.35), 1.0)
-	h.txt(r.position + Vector2(0, 18), "SUBMARINES" if n == 0 else "SUBS", 15, SEA.lightened(0.3), Hud.BOLD)
+	h.txt(r.position + Vector2(0, 18), "SUBMARINES" if n == 0 else "SUBS", LOW, SEA.lightened(0.3), Hud.BOLD)
 	if n == 0:
-		h.txt(r.position + Vector2(0, 39), "None. You can buy them in REINFORCE.", 16, Hud.DIM.lightened(0.15))
+		h.txt(r.position + Vector2(0, 42), "None. You can buy them in REINFORCE.", LOW, Hud.DIM.lightened(0.15))
 		return
-	cap(r.position + Vector2(19, 24), "G", SEA.lightened(0.3))
-	var x := r.position.x + 46
+	cap(r.position + Vector2(20, 26), "G", SEA.lightened(0.3))
+	var x := r.position.x + 49
 	for i in 2:
-		var q := Rect2(x, r.position.y + 2, 64, r.size.y - 2)
+		var q := Rect2(x, r.position.y + 2 + i * 29, 96, 28)
 		var on: bool = b.me.hunt == (i == 0)
 		h.button("sub%d" % i, q, SEA, on, true, b.hunt.bind(i == 0), Callable(), ["They leave on their own, look for the enemy and fire torpedoes, at the carrier if they find it.\nNobody sees them until they fire or somebody hears them.", "They stay around your carrier and fire at everything that comes close, also at submarines."][i])
 		var c := Color.WHITE if on else SEA.darkened(0.15)
-		var p := q.position + Vector2(32, 14)
+		var p := q.position + Vector2(15, 14)
 		if i == 0:         # What you see through a periscope, or a shield.
-			h.draw_arc(p, 8, 0, TAU, 20, c, 2.0)
-			for a in 4: h.draw_line(p + Vector2.from_angle(a * PI / 2) * 4, p + Vector2.from_angle(a * PI / 2) * 12, c, 2.0)
+			h.draw_arc(p, 7, 0, TAU, 20, c, 2.0)
+			for a in 4: h.draw_line(p + Vector2.from_angle(a * PI / 2) * 3, p + Vector2.from_angle(a * PI / 2) * 11, c, 2.0)
 		else:
 			h.draw_colored_polygon(PackedVector2Array([p + Vector2(-9, -8), p + Vector2(0, -11), p + Vector2(9, -8), p + Vector2(8, 3), p + Vector2(0, 11), p + Vector2(-8, 3)]), c)
-		h.txt(q.position + Vector2(0, 39), ["HUNT", "GUARD"][i], 15, Color.WHITE if on else Hud.INK, Hud.BOLD, 1, 64)
-		x += 67
+		h.txt(q.position + Vector2(29, 20), ["HUNT", "GUARD"][i], LOW, Color.WHITE if on else Hud.INK, Hud.BOLD)
+	x += 98
 	var cw := (r.end.x - x - 2 - 4 * (n - 1)) / n
 	for i in n:
 		_sub(b.me.subs[i] as Sim.Sub, Rect2(x + 2 + i * (cw + 4), r.position.y + 2, cw, r.size.y - 2))
@@ -356,16 +363,19 @@ func _sub(s: Sim.Sub, q: Rect2) -> void:
 	_card(s, q, "%s, %s\n%s, %s\n%d of %d %s left, they are part of your strikes. Firing them shows everybody where it is.\n%d of %d torpedoes ready to fire.\nClick to look after it: the crew works three times as fast." % [s.name, what, Data.label(s.type), Data.SHIPS[s.type].role.to_lower(), s.asm_n, s.asm_max, Data.WEAPONS[s.asm].name, s.torps, s.tubes])
 	var loud := heard or s.up or s.wound
 	if loud and s != b.picked: h.draw_rect(q.grow(-1), Color(1, 0.5, 0.3), false, 2.0)
-	var pw := minf(q.size.x - 6, 92.0)
-	h.draw_rect(Rect2(q.position + Vector2(2, 2), Vector2(pw + 2, 17)), Color(0.14, 0.36, 0.42))
-	_hulk(s, Rect2(q.position.x + 3, q.position.y + 2, pw, 17))
-	_strip(s.hull, Rect2(q.position.x + 4, q.position.y + 20, pw - 2, 5))
-	if q.size.x > 150:
-		fit(Vector2(q.position.x + pw + 10, q.position.y + 18), short(s.name), 15, Color.WHITE, Hud.BOLD, q.size.x - pw - 12)
-		h.txt(Vector2(q.position.x + pw + 10, q.end.y - 6), what, 15, Color(1, 0.6, 0.4) if loud else SEA.lightened(0.3))
-	var at := Vector2(q.position.x + 3, q.end.y - 1)
-	var iw := 16.0 if pw < 80 else 24.0
-	at.x += _ammo(at, s.asm, s.asm_n, s.asm_max, iw) + 4
+	var iw := 22.0 if q.size.x > 90 else 17.0
+	if q.size.x > 190:
+		var pw := minf(q.size.x - 130, 130.0)
+		h.draw_rect(Rect2(q.position + Vector2(3, 3), Vector2(pw, 25)), Color(0.14, 0.36, 0.42))
+		_hulk(s, Rect2(q.position + Vector2(5, 4), Vector2(pw - 4, 23)))
+		_strip(s.hull, Rect2(q.position.x + 4, q.position.y + 30, pw - 2, 6))
+		fit(Vector2(q.position.x + pw + 11, q.position.y + 21), short(s.name), LOW, Color.WHITE, Hud.BOLD, q.size.x - pw - 14)
+		h.txt(Vector2(q.position.x + pw + 11, q.position.y + 45), what, LOW, Color(1, 0.6, 0.4) if loud else SEA.lightened(0.3))
+	else:              # No room for a picture, they all look the same anyway.
+		fit(q.position + Vector2(4, 17), short(s.name), LOW, Color.WHITE, Hud.FONT, q.size.x - 7)
+		_strip(s.hull, Rect2(q.position.x + 4, q.position.y + 24, q.size.x - 8, 7))
+	var at := Vector2(q.position.x + 4, q.end.y - 1)
+	at.x += _ammo(at, s.asm, s.asm_n, s.asm_max, iw) + 5
 	_ammo(at, s.torp, s.torps, s.tubes, iw)
 
 
@@ -400,14 +410,17 @@ func shifted(from: int, to: int) -> Array:
 	var best := []
 	var off := 9999.0
 	for m in range(1, int(air[from]) + 1):
-		var a := air.duplicate()
-		a[from] -= m
-		a[to] += m
-		var c := split(a, n)
-		var e: float = (absi(c[to] - now[to] - k) + absi(c[from] - now[from] + k)) * 100.0 + absf(m - 100.0 * k / n)
-		if e < off:
-			off = e
-			best = a
+		for d: int in [0, 1, -1, 2, -2]:      # Sometimes the third job has to give a little, so that rounding is right for all.
+			var a := air.duplicate()
+			a[from] -= m
+			a[to] += m + d
+			a[3 - from - to] -= d
+			if a[to] < 0 or a[3 - from - to] < 0: continue
+			var c := split(a, n)
+			var e: float = (absi(c[to] - now[to] - k) + absi(c[from] - now[from] + k)) * 100.0 + absf(m - 100.0 * k / n) + absi(d) * 3.0
+			if e < off:
+				off = e
+				best = a
 	return best if best and k > 0 else air
 
 
@@ -481,7 +494,7 @@ func _turn() -> float:
 
 
 func _air(r: Rect2) -> void:
-	h.txt(r.position + Vector2(0, 15), "AIR", 16, Hud.GREEN, Hud.BOLD)
+	h.txt(r.position + Vector2(0, 15), "AIR", LOW, Hud.GREEN, Hud.BOLD)
 	# Who does what: for every job [what they are doing, type]: jets.
 	var lanes: Array[Dictionary] = [{}, {}, {}, {}, {}]
 	var count := [0, 0, 0, 0]
@@ -499,24 +512,26 @@ func _air(r: Rect2) -> void:
 		if k == S.REPAIR and count[k] == 0: continue
 		var tone: Color = STATE_C[k]
 		var s := "%d %s" % [count[k], STATE[k]]
-		x -= wide(s, 15)
-		h.txt(Vector2(x, r.position.y + 15), s, 15, tone.lightened(0.3) if count[k] else Hud.DIM)
-		x -= 15
+		x -= wide(s, LOW)
+		h.txt(Vector2(x, r.position.y + 15), s, LOW, tone.lightened(0.3) if count[k] else Hud.DIM)
+		x -= 14
 		h.draw_rect(Rect2(x, r.position.y + 4, 11, 11), tone if count[k] else tone.darkened(0.5))
-		x -= 10
+		x -= 9
 	var now := plan()
 	var n := _pool()
 	x = r.position.x
+	var names := 0.0
+	for t: Array in PLANS: names += wide(t[0], LOW, Hud.BOLD)
 	for i in 4:
 		var t: Array = PLANS[i]
-		var bw: float = (r.size.x - 12) * [0.215, 0.28, 0.265, 0.24][i]
+		var bw: float = wide(t[0], LOW, Hud.BOLD) + (r.size.x - 12 - names) / 4
 		var q := Rect2(x, r.position.y + 23, bw, 28)
 		x += bw + 4
 		var on: bool = now == t[1]
 		var c := split(t[1], n)
 		h.button("plan%d" % i, q, Color(0.45, 0.8, 0.85), on, b.me.alive, preset.bind(i), Callable(), "%s\nGives you %d scouts, %d defenders and %d strike jets." % [t[3], c[0], c[1], c[2]])
-		h.txt(q.position + Vector2(8, 20), t[0], 15, Color.WHITE if on else Hud.INK, Hud.BOLD)
-		cap(q.position + Vector2(bw - 4, 4.5), t[2])
+		h.txt(q.position + Vector2((bw - 22 - wide(t[0], LOW, Hud.BOLD)) / 2, 20), t[0], LOW, Color.WHITE if on else Hud.INK, Hud.BOLD)
+		cap(q.position + Vector2(bw - 4, 4), t[2])
 		if q.has_point(h.mouse): _next = t[1]
 	var lh := (r.size.y - 55 - 35 - 8) / 3
 	for i in 3:
@@ -530,8 +545,8 @@ func _air(r: Rect2) -> void:
 		h.draw_rect(q, Color(0.08, 0.13, 0.15))
 		h._hot.append([q, func() -> void: pass, Callable(), ["Radar aircraft fly on their own and see very far.\nOne is up at a time, two if at least a fifth of your jets are scouts.", "Helicopters look for submarines around the fleet on their own, and attack them."][i]])
 		var label: String = ["RADAR", "SUB HUNT"][i]
-		var lw := wide(label, 15, Hud.BOLD) + 12
-		h.txt(q.position + Vector2(6, 21), label, 15, tone, Hud.BOLD)
+		var lw := wide(label, LOW, Hud.BOLD) + 12
+		h.txt(q.position + Vector2(6, 21), label, LOW, tone, Hud.BOLD)
 		_jets(Rect2(x + lw, q.position.y + 1, w - lw - 2, 29), lanes[3 + i], 1)
 		x += w + 4
 
@@ -544,10 +559,10 @@ func _lane(i: int, r: Rect2, jets: Dictionary, n: int, raid: int) -> void:
 	h.draw_rect(r, c.darkened(0.78))
 	h.draw_rect(Rect2(r.position, Vector2(5, r.size.y)), c)
 	if over and _drag < 0: h.draw_rect(_lanes[i], Color(1, 1, 1, 0.05))
-	h.txt(r.position + Vector2(12, r.size.y / 2 - 3), LANES[i], 16, c.lightened(0.3), Hud.BOLD)
-	h.txt(r.position + Vector2(12, r.size.y / 2 + 15), JOBS[i], 16, Hud.INK)
+	h.txt(r.position + Vector2(11, r.size.y / 2 - 3), LANES[i], LOW, c.lightened(0.3), Hud.BOLD)
+	h.txt(r.position + Vector2(11, r.size.y / 2 + 16), JOBS[i], LOW, Hud.INK)
 	h._hot.append([_lanes[i], func() -> void: pass, Callable(), DUTY[i] + "\nDrag jets to another job, or turn the wheel, to change two at a time."])
-	_jets(Rect2(r.position.x + 126, r.position.y + 2, r.size.x - 126 - 101, r.size.y - 4), jets, 2)
+	_jets(Rect2(r.position.x + 132, r.position.y + 2, r.size.x - 132 - 101, r.size.y - 4), jets, 2)
 	if _drag >= 0 and _drag != i:
 		h.draw_rect(_lanes[i].grow(-1), Color(c.lightened(0.4), 1.0 if over else 0.4), false, 2.5 if over else 1.5)
 		if over: _next = shifted(_drag, i)
@@ -567,7 +582,7 @@ func _lane(i: int, r: Rect2, jets: Dictionary, n: int, raid: int) -> void:
 		if can and q.has_point(h.mouse): _next = shifted(o, i) if more else shifted(i, o)
 	var d: int = split(_idea, n)[i] - now[i] if _idea else 0
 	h.txt(Vector2(x + 30, r.get_center().y + (7 if d == 0 else 0)), str(now[i] + raid), 20, Color.WHITE, Hud.BOLD, 1, 34)
-	if d: h.txt(Vector2(x + 30, r.end.y - 5), "%+d" % d, 16, Hud.GREEN if d > 0 else RED, Hud.BOLD, 1, 34)
+	if d: h.txt(Vector2(x + 30, r.end.y - 5), "%+d" % d, LOW, Hud.GREEN if d > 0 else RED, Hud.BOLD, 1, 34)
 
 
 ## Aircraft as small pictures. Their ground says what they are doing. Those that don't fit become one with a number.
@@ -577,7 +592,7 @@ func _jets(r: Rect2, groups: Dictionary, most: int) -> void:
 	var cells := 0
 	for k: Array in keys: cells += groups[k].size()
 	if cells == 0:
-		h.txt(Vector2(r.position.x + 8, r.get_center().y + 5), "none", 15, Hud.DIM)
+		h.txt(Vector2(r.position.x + 8, r.get_center().y + 5), "none", LOW, Hud.DIM)
 		return
 	var rows := most if cells * 28 > r.size.x else 1
 	var size := Vector2(clampf(r.size.x / cells, 28, 46) if most == 2 and rows == 1 else 30.0, minf(r.size.y / rows, 34))
@@ -620,15 +635,15 @@ func _jet(q: Rect2, p: Sim.Jet, k: int, n: int, w: float) -> void:
 			part = clampf(1.0 - (p.timer - b.sim.tick) / (_turn() * (3.0 if k == S.REPAIR else 1.0)), 0.08, 1.0)
 		h.draw_rect(Rect2(q.position.x, q.end.y - 3, q.size.x, 3), Color(0, 0, 0, 0.6))
 		h.draw_rect(Rect2(q.position.x, q.end.y - 3, q.size.x * part, 3), STATE_C[k])
-	if n > 1: h.txt(Vector2(q.position.x + w, q.get_center().y + 5), str(n), 16, Color.WHITE, Hud.BOLD, 1, q.size.x - w)
+	if n > 1: h.txt(Vector2(q.position.x + w, q.get_center().y + 5), str(n), LOW, Color.WHITE, Hud.BOLD, 1, q.size.x - w)
 
 
 # ---------------------------------------------------------------- reinforce
 
 func _shop(r: Rect2) -> void:
-	h.txt(r.position + Vector2(0, 15), "REINFORCE", 16, Hud.GREEN, Hud.BOLD)
-	h.txt(r.position + Vector2(0, 16), "%d" % (b.me.points / 1000), 19, Hud.GOLD, Hud.BOLD, 2, r.size.x - 46)
-	h.txt(r.position + Vector2(0, 15), "+%.0f/s" % (b.me.earned / 1000.0), 15, Hud.GOLD, Hud.FONT, 2, r.size.x)
+	h.txt(r.position + Vector2(0, 15), "REINFORCE", LOW, Hud.GREEN, Hud.BOLD)
+	h.txt(r.position + Vector2(0, 16), "%d" % (b.me.points / 1000), 19, Hud.GOLD, Hud.BOLD, 2, r.size.x - 58)
+	h.txt(r.position + Vector2(0, 15), "+%.0f/s" % (b.me.earned / 1000.0), LOW, Hud.GOLD, Hud.FONT, 2, r.size.x)
 	var shop: Array = Data.NATIONS[b.me.nation].shop
 	var cols := ceili(shop.size() / 2.0)
 	var bw := (r.size.x - 4 * (cols - 1)) / cols
@@ -649,7 +664,7 @@ func _shop(r: Rect2) -> void:
 			b.order({"t": "repeat", "item": id, "on": not rep})
 			click(), "%s%s. %s.\n%s%s%s\nRight-click: keep buying it automatically." % ["%d x " % it.n if it.n > 1 else "", d.name, d.role, Arsenal.load_text(id), more, "\n%s." % b.why_not(id) if why else ""])
 		# Units are shown in colour, like production icons.
-		var box := Rect2(q.position + Vector2(3, 3), Vector2(bw - 6, bh - 39))
+		var box := Rect2(q.position + Vector2(3, 3), Vector2(bw - 6, bh - 41))
 		h.draw_rect(box, Color(0.14, 0.36, 0.42) if d.get("sub", false) else (Color(0.08, 0.25, 0.35) if ship else Color(0.16, 0.36, 0.5)))
 		h.draw_rect(Rect2(box.position, Vector2(box.size.x, box.size.y * 0.4)), Color(1, 1, 1, 0.06))
 		pic(h, id, b.me.team, Rect2(box.position + Vector2(3, 12), box.size - Vector2(6, 14)))
@@ -658,13 +673,13 @@ func _shop(r: Rect2) -> void:
 			if why == "Not enough points":
 				h.draw_rect(Rect2(box.position.x, box.end.y - 4, box.size.x * clampf(b.me.points / 1000.0 / it.cost, 0, 1), 4), Hud.GOLD)
 		cap(q.position + Vector2(22, 3), str(i + 1))
-		h.txt(q.position + Vector2(0, 18), "AUTO" if rep else ("x%d" % it.n if it.n > 1 else ""), 15, Hud.GOLD, Hud.BOLD, 2, bw - 6)
-		fit(Vector2(q.position.x + 0.5, q.end.y - 21), brief(d.name), 15, Hud.INK if why == "" else Hud.DIM.lightened(0.2), Hud.FONT, bw - 1, 1)
-		h.txt(Vector2(q.position.x, q.end.y - 5), str(it.cost), 16, Hud.GOLD if b.me.points >= it.cost * 1000 else Hud.DIM, Hud.BOLD, 1, bw)
+		h.txt(q.position + Vector2(0, 18), "AUTO" if rep else ("x%d" % it.n if it.n > 1 else ""), LOW, Hud.GOLD, Hud.BOLD, 2, bw - 6)
+		fit(Vector2(q.position.x + 1, q.end.y - 22), brief(d.name), LOW, Hud.INK if why == "" else Hud.DIM.lightened(0.2), Hud.FONT, bw - 2, 1)
+		h.txt(Vector2(q.position.x, q.end.y - 5), str(it.cost), LOW, Hud.GOLD if b.me.points >= it.cost * 1000 else Hud.DIM, Hud.BOLD, 1, bw)
 	var z := 0
 	for k: Dictionary in b.sim.zones:
 		z += int(k.owner == b.me.team)
-	h.txt(Vector2(r.position.x, r.end.y - 4), "%d of %d sea zones held, each brings points" % [z, b.sim.zones.size()], 16, Hud.DIM.lightened(0.15))
+	h.txt(Vector2(r.position.x, r.end.y - 4), "Sea zones: %d of %d, each brings points" % [z, b.sim.zones.size()], LOW, Hud.DIM.lightened(0.15))
 
 
 ## The name of a class or an aircraft as everybody says it.
@@ -676,7 +691,7 @@ static func brief(s: String) -> String:
 # ---------------------------------------------------------------- strike
 
 func _strike(r: Rect2) -> void:
-	h.txt(r.position + Vector2(0, 15), "STRIKE", 16, Color(1, 0.5, 0.35), Hud.BOLD)
+	h.txt(r.position + Vector2(0, 15), "STRIKE", LOW, Color(1, 0.5, 0.35), Hud.BOLD)
 	var t := b.target
 	if h.over >= 0.0:
 		h.txt(r.position + Vector2(0, 130), "The battle is over", 18, Hud.INK, Hud.BOLD, 1, r.size.x)
@@ -686,31 +701,32 @@ func _strike(r: Rect2) -> void:
 		h.draw_arc(Vector2(r.get_center().x, r.position.y + 72), 13, 0, TAU, 30, Color(Hud.DIM, 0.6), 1.5)
 		h.draw_line(Vector2(r.get_center().x, r.position.y + 72), Vector2(r.get_center().x, r.position.y + 72) + Vector2.from_angle(b.now * 1.5) * 26, Hud.GREEN, 2.0)
 		h.txt(r.position + Vector2(0, 130), "No enemy found yet", 18, Hud.INK, Hud.BOLD, 1, r.size.x)
-		para(r.position + Vector2(0, 154), "Your scouts are searching.\nMore scouts find them faster.", 16, Hud.DIM.lightened(0.15), r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		para(r.position + Vector2(0, 154), "Your scouts are searching.\nMore scouts find them faster.", LOW, Hud.DIM.lightened(0.15), r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	var q := Rect2(r.end.x - 108, r.position.y - 3, 108, 25)
 	if h._waiting():
 		h.button("recall", q, Hud.GOLD, false, true, func() -> void: b.order({"t": "recall"}), Callable(), "Calls off everything that has not been fired yet. Jets in the air come home, bombers go back to waiting.")
-		h.txt(q.position + Vector2(0, 18), "CALL OFF", 15, Hud.GOLD, Hud.BOLD, 1, q.size.x)
+		h.txt(q.position + Vector2(0, 18), "CALL OFF", LOW, Hud.GOLD, Hud.BOLD, 1, q.size.x)
 	else:
 		h.button("plan", q, Color(1, 0.5, 0.35), b.planning, true, func() -> void: b.plan(not b.planning), Callable(), "Choose the targets, who fires how many missiles, and when they arrive.\nA click on an enemy opens this too.")
-		h.txt(q.position + Vector2(9, 18), "PLAN IT", 15, Hud.INK, Hud.BOLD)
-		cap(Vector2(q.end.x - 4, q.position.y + 3), "T")
+		h.txt(q.position + Vector2(9, 18), "PLAN IT", LOW, Hud.INK, Hud.BOLD)
+		cap(Vector2(q.end.x - 4, q.position.y + 2.5), "T")
 	# Whom.
 	var seen := b.sim.visible(t)
 	var card := Rect2(r.position + Vector2(0, 27), Vector2(r.size.x, 48))
-	h.draw_rect(card, Color(0.2, 0.08, 0.07))
+	var foe := Art.paint(t.team)
+	h.draw_rect(card, foe.darkened(0.8))
 	h._hot.append([card, func() -> void: b.look_at_map(b.pos(t.lx, t.ly)), Callable(), "%s, %s\nClick: look there." % [t.name, Data.label(t.type)]])
 	pic(h, t.type, t.team, Rect2(card.position + Vector2(4, 3), Vector2(82, 42)), Color.WHITE if seen else Color(0.65, 0.65, 0.65))
-	fit(card.position + Vector2(92, 20), short(t.name), 16, Color(1, 0.8, 0.7), Hud.BOLD, card.size.x - 94)
+	fit(card.position + Vector2(92, 20), short(t.name), LOW, foe.lightened(0.7), Hud.BOLD, card.size.x - 94)
 	var op: Dictionary = b.me.op
 	var looks: String = b.ship_views[t.id].looks() if b.ship_views.has(t.id) and (seen or b.reveal) else ""
-	if op and not h.holding() and b.sim.tick < op.hit and b.me.alive:
-		h.txt(card.position + Vector2(92, 40), "hits in %d s" % ((op.hit - b.sim.tick) / Sim.TPS), 15, Hud.GOLD, Hud.BOLD)
+	if op and b.me.alive and (b.sim.tick < op.hit or h.holding()):
+		h.txt(card.position + Vector2(92, 41), "hits in %d s" % ((op.hit - b.sim.tick) / Sim.TPS) if op.hit - b.sim.tick >= Sim.TPS else "hits any moment", LOW, Hud.GOLD, Hud.BOLD)
 	elif looks:
-		fit(card.position + Vector2(92, 40), looks, 15, Color(1, 0.7, 0.4), Hud.FONT, card.size.x - 94)
+		fit(card.position + Vector2(92, 41), looks, LOW, Color(1, 0.7, 0.4), Hud.FONT, card.size.x - 94)
 	else:
-		h.txt(card.position + Vector2(92, 40), "in sight" if seen else "seen %d s ago" % ((b.sim.tick - t.seen) / Sim.TPS), 15, Hud.GREEN if seen else Hud.GOLD)
+		h.txt(card.position + Vector2(92, 41), "in sight" if seen else "seen %d s ago" % ((b.sim.tick - t.seen) / Sim.TPS), LOW, Hud.GREEN if seen else Hud.GOLD)
 	if h.holding():
 		_progress(Rect2(r.position + Vector2(0, 82), r.size - Vector2(0, 82)))
 		return
@@ -725,15 +741,15 @@ func _strike(r: Rect2) -> void:
 			_when(p) + "Fires %s of everything that reaches the target. Ships fire at once. Jets form up and follow as one big wave.\nFiring gives your position away, and empty launchers take time to refill." % ["all", "half", "a quarter"][i])
 		var y := bh * 0.5 + 6
 		h.txt(q.position + Vector2(9, y + 1), "%d%%" % pct, 19, Color.WHITE if can else Hud.DIM, Hud.BOLD)
-		cap(Vector2(q.end.x - 6, q.get_center().y - 9.5), ["R", "E", "Q"][i], Hud.INK if can else Hud.DIM)
+		cap(Vector2(q.end.x - 6, q.get_center().y - 10), ["R", "E", "Q"][i], Hud.INK if can else Hud.DIM)
 		if can:
-			pic(h, _weapon(p), b.me.team, Rect2(q.position + Vector2(68, bh / 2 - 10), Vector2(32, 20)))
-			h.txt(q.position + Vector2(104, y), str(p.n), 18, Color.WHITE, Hud.BOLD)
+			pic(h, _weapon(p), b.me.team, Rect2(q.position + Vector2(66, bh / 2 - 10), Vector2(30, 20)))
+			h.txt(q.position + Vector2(99, y), str(p.n), 18, Color.WHITE, Hud.BOLD)
 			var first: int = (p.first + Sim.LATE) / Sim.TPS
 			var last: int = (p.eta + Sim.LATE) / Sim.TPS
-			h.txt(q.position + Vector2(0, y), "%d s" % last if absi(last - first) < 4 else "%d + %d s" % [first, last], 15, Hud.GOLD, Hud.FONT, 2, r.size.x - 32)
+			fit(q.position + Vector2(138, y), "%d s" % last if absi(last - first) < 4 else "%d + %d s" % [first, last], LOW, Hud.GOLD, Hud.FONT, r.size.x - 138 - 32, 2)
 		else:
-			h.txt(q.position + Vector2(68, y), "strike under way" if h._busy() else "nothing in range", 16, Hud.DIM.lightened(0.1))
+			h.txt(q.position + Vector2(68, y), "strike under way" if h._busy() else "nothing in range", LOW, Hud.DIM.lightened(0.1))
 
 
 ## What the numbers on the button mean.
@@ -762,7 +778,6 @@ func _progress(r: Rect2) -> void:
 	var o := b.sim.strike_state(b.me)
 	var t := b.sim.tick
 	var wait: int = maxi(0, op.fire - t) / Sim.TPS
-	var hit: int = maxi(0, op.hit - t) / Sim.TPS
 	var what := "FIRING  %d of %d" % [o.fired, o.fired + o.left]
 	var why := "Everybody fires so that it all arrives together."
 	if o.fired == 0 and o.deck > 0:
@@ -773,8 +788,7 @@ func _progress(r: Rect2) -> void:
 		why = "First missiles in %d s, the slowest go first." % wait if wait else "Closing in until the target is in reach."
 	elif o.tubes == 0 and o.up + o.deck > 0:
 		why = "%d aircraft still have to get in reach." % (o.up + o.deck)
-	h.txt(r.position + Vector2(0, 14), what, 15, Color.WHITE, Hud.BOLD)
-	h.txt(r.position + Vector2(0, 14), "hits in %d s" % hit if hit else "any moment", 15, Hud.GOLD, Hud.BOLD, 2, r.size.x)
+	h.txt(r.position + Vector2(0, 14), what, LOW, Color.WHITE, Hud.BOLD)
 	var bar := Rect2(r.position.x, r.position.y + 23, r.size.x, 14)
 	var all := float(maxi(1, op.hit - op.from))
 	var k := clampf((t - op.from) / all, 0.0, 1.0)
@@ -784,9 +798,9 @@ func _progress(r: Rect2) -> void:
 	if k > f:
 		h.draw_rect(Rect2(bar.position.x + bar.size.x * f, bar.position.y, bar.size.x * (k - f), 14), Color(1, 0.5, 0.2))
 	h.draw_rect(Rect2(bar.position.x + bar.size.x * f - 1, bar.position.y - 3, 3, 20), Color.WHITE)
-	para(Vector2(r.position.x, bar.end.y + 19), why, 15, Hud.INK, r.size.x)
+	para(Vector2(r.position.x, bar.end.y + 19), why, LOW, Hud.INK, r.size.x)
 	var q := Rect2(r.position.x, r.end.y - 46, r.size.x, 46)
 	var going: bool = op.get("now", false)
 	h.button("now", q, Color(1.0, 0.3, 0.18), not going, not going, func() -> void: b.order({"t": "now"}), Callable(), "Stop waiting for each other. Ships and aircraft in reach fire at once, the rest fires as soon as it gets there.\nThe enemy has an easier time with several small waves.")
-	h.txt(q.position + Vector2(14, 30), "FIRING AS THEY COME" if going else "FIRE NOW", 16 if going else 20, Hud.DIM if going else Color.WHITE, Hud.BOLD)
-	if not going: cap(Vector2(q.end.x - 8, q.get_center().y - 9.5), "R")
+	h.txt(q.position + Vector2(14, 30), "FIRING AS THEY COME" if going else "FIRE NOW", LOW if going else 20, Hud.DIM if going else Color.WHITE, Hud.BOLD)
+	if not going and not b.planning: cap(Vector2(q.end.x - 8, q.get_center().y - 10), "R")

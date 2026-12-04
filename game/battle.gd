@@ -6,7 +6,7 @@ const PX := 96.0                          ## Pixels for one map unit.
 const BIG := 1.3                          ## Ships are drawn larger than they are.
 const K := PX / Sim.U
 const SIZE := Vector2(Sim.W, Sim.H) * K
-const JET := {"f14b": 58.0, "fa18c": 50.0, "e2c": 58.0, "su33": 58.0, "ka31": 44.0, "ka27": 44.0, "sh60": 60.0, "tu22m3": 92.0, "b52g": 116.0}
+const JET := {"f14b": 58.0, "fa18c": 50.0, "e2c": 58.0, "su33": 58.0, "ka31": 44.0, "ka27": 44.0, "sh60": 60.0, "tu22m3": 92.0, "b52h": 116.0}
 const HELOS := ["ka31", "ka27", "sh60"]
 ## How every missile looks: smoke colour, width, seconds it hangs, seconds the motor burns, how high it climbs, flame.
 const LOOK := {
@@ -31,8 +31,9 @@ const LOOK := {
 const TAGS := {"phoenix": "AIM-54", "amraam": "AIM-120", "aim7": "AIM-7", "sidewinder": "AIM-9", "r27": "R-27ER", "r27t": "R-27ET", "r73": "R-73"}
 const MSL_PX := {"granit": 44.0, "kh22": 46.0, "moskit": 36.0, "bazalt": 43.0, "harpoon": 27.0, "sm2": 27.0, "sparrow": 20.0, "s300f": 31.0, "uragan": 25.0, "kinzhal": 17.0,
 	"phoenix": 29.0, "amraam": 24.0, "aim7": 25.0, "sidewinder": 19.0, "r27": 27.0, "r27t": 27.0, "r73": 20.0}
+const AIM := Color(1.0, 0.62, 0.2)        ## Rings around targets: neither blue nor red, those are the two navies.
 const SPEEDS := [1.0, 2.0, 4.0]
-const BOTTOM := 270.0                     ## Height of the panel.
+const BOTTOM := 292.0                     ## Height of the panel.
 
 static var config := {"nation": "usa", "level": "normal", "seed": 0}
 
@@ -156,6 +157,7 @@ func _ready() -> void:
 	var other: String = "russia" if config.nation == "usa" else "usa"
 	sim = Sim.new([{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}], seed_)
 	me = sim.fleets[0]
+	Art.nations([config])
 	admirals = [Admiral.new(sim, 1, config.level, seed_)]
 	journal = Journal.new(sim, 0, config.level, seed_)
 	sim.order(0, {"t": "air", "scout": 30, "defend": 35})
@@ -242,6 +244,9 @@ func at(o, a: float) -> Vector2:
 
 func order(o: Dictionary) -> void:
 	sim.order(me.id, o)
+	if paused and hud.over < 0.0:      # You can plan in peace and see at once what you ordered.
+		sim.order_now()
+		_heard()
 
 
 ## A message at the left. One with the same key replaces the older one, the same text again is counted.
@@ -299,6 +304,13 @@ func _add_ship(s: Sim.Ship) -> void:
 
 # ---------------------------------------------------------------- every frame
 
+func _heard() -> void:
+	journal.take()
+	for e: Array in sim.events:
+		_event(e)
+	sim.events.clear()
+
+
 func _process(delta: float) -> void:
 	_camera(delta)
 	var game := 0.0
@@ -316,10 +328,7 @@ func _process(delta: float) -> void:
 		for a: Admiral in admirals:
 			a.step()
 		sim.step()
-		journal.take()
-		for e: Array in sim.events:
-			_event(e)
-		sim.events.clear()
+		_heard()
 		_trails()
 		if steps >= 12:
 			_acc = 0.0
@@ -504,7 +513,7 @@ func _event(e: Array) -> void:
 		"sunk":
 			_log("kill", e[1].team, e[1].name, e[3] if e.size() > 3 else "", e[4] if e.size() > 4 else "", pos(e[1].x, e[1].y))
 		"hangar":
-			_log("kill", e[1].team, Data.PLANES[e[2].type].name.get_slice(" ", 0), "Hangar fire", "", pos(e[1].x, e[1].y))
+			if e[1].team == me.team or reveal or sim.visible(e[1]): _log("kill", e[1].team, Data.PLANES[e[2].type].name.get_slice(" ", 0), "Hangar fire", "", pos(e[1].x, e[1].y))
 		"deck":
 			var sees: bool = e[1].team == me.team or reveal or sim.visible(e[1])
 			if sees and e[3] != "fire":
@@ -675,8 +684,8 @@ func _event(e: Array) -> void:
 				Sfx.play("buy", -8.0, 0.0)
 		"zone":
 			var mine: bool = e[2] == me.team
-			say("Sea zone %s." % ("secured, more points coming in" if mine else "lost to the enemy"), Color(0.6, 0.85, 1.0) if mine else Color(1, 0.6, 0.5))
-			hud.ping(pos(e[1].x, e[1].y), Art.TEAM[e[2]])
+			say("Sea zone %s." % ("secured, more points coming in" if mine else "lost to the enemy"), Color(0.6, 1.0, 0.7) if mine else Color(1, 0.7, 0.45))
+			hud.ping(pos(e[1].x, e[1].y), Art.paint(e[2]))
 		"defcon":
 			announce("DEFCON %d" % e[1], "No more new ships, repairs or air defence missiles" if e[1] == 1 else "Points, launchers and jets are now %d%% faster than at the start" % (sim.heat() - 100), false, 7.0 if e[1] == 1 else 4.5)
 			Sfx.play("defcon", -5.0, 0.0)
@@ -1022,16 +1031,17 @@ func _trails() -> void:
 			var f := h.fire[i] / 1000.0
 			if f > 0.0 and randf() < 0.1 + f * 0.55:
 				var o := p + v.section(i, randf_range(-0.03, 0.03))
-				smoke.add(o + Vector2(randf_range(0, 10), randf_range(-24, -4)), randf_range(40, 80) * (0.6 + f), randf_range(2.2, 5.0), Puffs.SMOKE, Color(0.1, 0.1, 0.1, 0.35 + 0.35 * f))
+				smoke.add(o + Vector2(randf_range(0, 10), randf_range(-24, -4)), randf_range(40, 80) * (0.6 + f), randf_range(2.2, 5.0), Puffs.PLUME, Color(0.1, 0.1, 0.1, 0.35 + 0.35 * f))
 				if f > 0.12:
 					smoke.add(o, randf_range(18, 36) * (0.6 + f), 0.6, Puffs.FIRE, Color.WHITE)
 					if randf() < 0.5: light.add(o, 60 + 50 * f, 0.4, Puffs.GLOW, Color(1, 0.45, 0.15, 0.3))
 			elif h.burnt[i] > 250 and randf() < 0.04:           # Still smouldering.
-				smoke.add(p + v.section(i), randf_range(34, 60), 3.0, Puffs.SMOKE, Color(0.2, 0.2, 0.2, 0.3))
+				smoke.add(p + v.section(i), randf_range(34, 60), 3.0, Puffs.PLUME, Color(0.2, 0.2, 0.2, 0.3))
 			# What the pumps throw overboard.
 			if h.water[i] > 2500 and (_fx_tick + i * 7) % 5 == 0 and h.works("power") > 0:
 				var side := -1.0 if h.side[i] > 0 else 1.0
 				foam.add(p + v.spot((0.46 - 0.92 * (i + 0.5) / h.n) * v.l / v.m1, side * 0.075 * v.l / v.m1), 20, 1.1, Puffs.SMOKE, Color(0.92, 0.98, 1.0, 0.7))
+		v.wash()
 		if h.flooded() > 20 and _fx_tick % 12 == s.id % 12:     # Oil.
 			foam.add(p + Vector2(randf_range(-30, 30), randf_range(-12, 12)), randf_range(70, 120), 9.0, Puffs.SMOKE, Color(0.02, 0.03, 0.04, 0.3))
 
@@ -1042,8 +1052,8 @@ func _wanted_height(p: Sim.Jet) -> float:
 	match p.type:
 		"e2c": h = 185.0
 		"ka31": h = 78.0
-		"ka27", "sh60": h = 30.0 if p.dip > sim.tick and p.st == Sim.P.AIR else 62.0
-		"b52g": h = 178.0
+		"ka27", "sh60": h = 30.0 if p.dip > sim.tick else 36.0      # Low all the time, or it goes up and down with every dip.
+		"b52h": h = 178.0
 		"tu22m3": h = 160.0
 	if p.limp > 0:
 		return clampf(float(p.limp - sim.tick) / Sim.TPS * 6.0, 26.0, 90.0)
@@ -1076,7 +1086,10 @@ func _jets(delta: float) -> void:
 		v[6] += delta
 		var want := _wanted_height(p)
 		var was: float = v[3]
-		v[3] = move_toward(v[3], want, delta * minf(24.0 + 30.0 * minf(1.0, v[6]) if want > was else 105.0, 8.0 + absf(want - was) * 3.0))
+		var rate := minf(24.0 + 30.0 * minf(1.0, v[6]) if want > was else 105.0, 8.0 + absf(want - was) * 3.0)
+		if p.asw and p.st == Sim.P.AIR and p.limp == 0:      # A helicopter changes its height calmly.
+			rate = minf(rate, 3.0 + absf(want - was) * 0.8)
+		v[3] = move_toward(v[3], want, delta * rate)
 		if not paused and delta > 0.0:
 			_attitude(p, v, rot, (v[3] - was) / delta, delta)
 			v[0] = lerp_angle(v[0], rot, 0.3 if v[6] > 1.0 else 0.06)
@@ -1364,7 +1377,7 @@ func _draw_air() -> void:
 		air.draw_set_transform(q, l.turn, size)
 		air.draw_texture_rect_region(sheet, PIC, l.pic)
 		if z < 0.42 and m.kind == 0:    # From far away only the colour counts.
-			_tri(q + d * long * 0.5, d, long * 0.7, 1.6 / z, Art.TEAM[m.team])
+			_tri(q + d * long * 0.5, d, long * 0.7, 1.6 / z, Art.paint(m.team))
 		if m.led and m.led.alive and z > 0.5 and (m.led.team == me.team or reveal):
 			# The shooter has to keep its radar on the target.
 			air.draw_set_transform(Vector2.ZERO)
@@ -1424,9 +1437,10 @@ func _draw_ground() -> void:
 		if s.team != me.team and sim.known(s) and not sim.visible(s) and not reveal:
 			var p := pos(s.lx, s.ly)
 			var fade := 1.0 - float(sim.tick - s.seen) / Sim.CONTACT
+			var c := Art.paint(s.team).lightened(0.35)
 			ground.draw_set_transform(p, 0.0)
-			ground.draw_arc(Vector2.ZERO, 60 + 190 * (1.0 - fade), 0, TAU, 40, Color(1, 0.5, 0.35, 0.18 + 0.3 * fade), 2.0 * z1)
-			Shapes._outline(ground, Data.SHIPS[s.type].size * PX * BIG, Shapes.hull(s.type), Color(1, 0.5, 0.35, 0.25 + 0.5 * fade), 2.0 * z1)
+			ground.draw_arc(Vector2.ZERO, 60 + 190 * (1.0 - fade), 0, TAU, 40, Color(c, 0.22 + 0.3 * fade), 2.0 * z1)
+			Shapes._outline(ground, Data.SHIPS[s.type].size * PX * BIG, Shapes.hull(s.type), Color(c, 0.3 + 0.5 * fade), 2.0 * z1)
 			ground.draw_set_transform(Vector2.ZERO)
 
 
@@ -1442,6 +1456,7 @@ func _text(ci: CanvasItem, p: Vector2, text: String, size: float, c: Color) -> v
 
 ## The same, but not under the panels and the headline and not through other writing. Looks for room further down if it may, otherwise it is left out.
 func label(p: Vector2, text: String, size: float, c: Color, moves := true) -> void:
+	size = maxf(size, Hud.LOW)
 	var px := size * maxf(1.0, cam.zoom.x)
 	var q := get_canvas_transform() * p
 	var w := Hud.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x * px / 24.0
@@ -1505,7 +1520,7 @@ func _names() -> void:
 		var box := Rect2(q.x - w / 2, q.y - s[4], w, s[4] * 1.2)
 		if hud.covers.any(func(o: Rect2) -> bool: return o.intersects(box)): continue
 		_taken.append(box)
-		var c: Color = Art.TEAM[s[3]].lightened(0.5)
+		var c: Color = Art.paint(s[3]).lightened(0.5)
 		over.draw_string_outline(Hud.BOLD, q - Vector2(w / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(s[4]), 4, Color(0, 0.04, 0.07, 0.85))
 		over.draw_string(Hud.BOLD, q - Vector2(w / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(s[4]), c)
 	over.draw_set_transform(Vector2.ZERO)
@@ -1530,7 +1545,7 @@ func _draw_over() -> void:
 		if cam.zoom.x < 0.42:
 			# Seen from far away every ship becomes a symbol.
 			var r := (15.0 if s.slot < 0 else 10.0) * z1
-			var c: Color = Art.TEAM[s.team]
+			var c: Color = Art.paint(s.team)
 			if mine:
 				over.draw_circle(p, r, Color(c, 0.85))
 			else:
@@ -1549,21 +1564,21 @@ func _draw_over() -> void:
 				var o: Sim.Ship = a[0]
 				var q := at(o, alpha) if sim.visible(o) or reveal else pos(o.lx, o.ly)
 				var l: float = Data.SHIPS[o.type].size * PX * BIG * 0.62
-				over.draw_arc(q, l, 0, TAU, 40, Color(1, 0.4, 0.3, 0.9), 2.5 * z1)
+				over.draw_arc(q, l, 0, TAU, 40, Color(AIM, 0.9), 2.5 * z1)
 				label(q + Vector2(0, l + 24 * maxf(1.0, z1)), "%d missiles" % hud.salvo.get("given", {}).get(o.id, 0), 18, Color(1, 0.8, 0.45))
 	if target:
 		var p := at(target, alpha) if sim.visible(target) or reveal else pos(target.lx, target.ly)
 		var r: float = Data.SHIPS[target.type].size * PX * BIG * 0.58 + 6 * sin(now * 4.0)
 		for i in 4:
-			over.draw_arc(p, r, i * PI / 2 + now * 0.4, i * PI / 2 + 0.9 + now * 0.4, 12, Color(1, 0.3, 0.2, 0.95), 4.0 * z1)
-		label(p - Vector2(0, r + 18 * maxf(1.0, z1)), target.name, 18, Color(1, 0.62, 0.5))
+			over.draw_arc(p, r, i * PI / 2 + now * 0.4, i * PI / 2 + 0.9 + now * 0.4, 12, Color(AIM, 0.95), 4.0 * z1)
+		label(p - Vector2(0, r + 18 * maxf(1.0, z1)), target.name, 18, Art.paint(target.team).lightened(0.55))
 	if hovered:
 		var o: Node2D = depths.boats.get(hovered.id) if hovered is Sim.Sub else ship_views.get(hovered.id)
 		var mine := hovered.team == me.team
 		var q := o.position if mine or sim.visible(hovered) or reveal else pos(hovered.lx, hovered.ly)
 		var r: float = maxf(Data.SHIPS[hovered.type].size * PX * BIG * 0.55, 18 * z1)
 		if hovered != picked: over.draw_arc(q, r, 0, TAU, 48, Color(1, 1, 1, 0.55), 2.0 * z1)
-		if not mine and hovered != target: label(q - Vector2(0, r + 18 * maxf(1.0, z1)), hovered.name, 18, Color(1, 0.62, 0.5))
+		if not mine and hovered != target: label(q - Vector2(0, r + 18 * maxf(1.0, z1)), hovered.name, 18, Art.paint(hovered.team).lightened(0.55))
 	for i in range(_tags.size() - 1, -1, -1):      # The latest first: where there is no room the older ones have to go.
 		var n: Array = _tags[i]
 		if n[3] >= 0.0: label(n[0] - Vector2(0, 26 * n[3]), n[1], 15, Color(n[2], minf(1.0, (1.5 - n[3]) * 2.0)), false)
@@ -1740,7 +1755,8 @@ func buy(id: String) -> void:
 
 func _key(k: int) -> void:
 	match k:
-		KEY_SPACE: paused = not paused
+		KEY_SPACE:
+			if hud.over < 0.0: paused = not paused
 		KEY_TAB: speed = (speed + 1) % SPEEDS.size()
 		KEY_Z: order({"t": "stance", "v": 0})
 		KEY_X: order({"t": "stance", "v": 1})
@@ -1748,8 +1764,8 @@ func _key(k: int) -> void:
 		KEY_Q: strike(25)
 		KEY_E: strike(50)
 		KEY_R:
-			if hud.holding(): order({"t": "now"})
-			elif planning: fire_plan()
+			if planning: fire_plan()
+			elif hud.holding(): order({"t": "now"})
 			else: strike(100)
 		KEY_T: plan(not planning)
 		KEY_G: hunt(not me.hunt)
@@ -1769,7 +1785,8 @@ func _key(k: int) -> void:
 		KEY_M: cam.zoom = Vector2.ONE * (0.2 if cam.zoom.x > 0.3 else 0.8); look_at_map(SIZE / 2 if cam.zoom.x < 0.3 else get_global_mouse_position())
 		KEY_F11: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		KEY_ESCAPE:
-			if planning and not hud.menu: planning = false
+			if hud.over >= 0.0: hud.result()
+			elif planning and not hud.menu: planning = false
 			else: hud.menu = not hud.menu; paused = hud.menu
 		_:
 			if k >= KEY_1 and k < KEY_1 + Data.NATIONS[me.nation].shop.size():

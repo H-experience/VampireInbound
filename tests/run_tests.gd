@@ -178,14 +178,14 @@ func _checks() -> void:
 		check(n.strike_state(us).fired == us.stat.asm, "the count of fired missiles is right (%d)" % us.stat.asm)
 	check(late[1] > 0 and late[1] < 160 and (late[0] == 0 or late[0] > late[1]), "FIRE NOW does not wait (%.1f s, else %.1f s)" % [late[1] / 20.0, late[0] / 20.0])
 	var high := duel(7)
-	check(high.reach_of(high._add_plane(high.fleets[0], "b52g")) > high._weapon.harpoon.range, "a B-52 fires from further away than a ship")
+	check(high.reach_of(high._add_plane(high.fleets[0], "b52h")) > high._weapon.harpoon.range, "a B-52 fires from further away than a ship")
 
 	print("Aircraft")
 	var air := duel(9)
 	var left := [0, 0, 0]
 	for k in 200:
 		for c3 in 3:
-			var p: Sim.Jet = air._add_plane(air.fleets[0], ["f14b", "f14b", "b52g"][c3])
+			var p: Sim.Jet = air._add_plane(air.fleets[0], ["f14b", "f14b", "b52h"][c3])
 			p.st = Sim.P.AIR
 			air._hit_plane(p, air.fleets[1], c3 == 1)
 			if p.alive: left[c3] += 1
@@ -373,6 +373,15 @@ func _journal() -> void:
 	if back:
 		check(back.rows == j.rows and back.head == j.head and back.samples == j.samples, "without losing anything")
 		check(str(back.replay().fingerprint()) == back.head.print, "and the battle can be played again from it")
+	var whole := FileAccess.get_file_as_string(j.path)
+	var cut := FileAccess.open(Journal.folder + "/cut.jsonl", FileAccess.WRITE)
+	cut.store_string(whole.get_slice("\n", 0) + "\n")
+	cut.close()
+	check(Journal.read(Journal.folder + "/cut.jsonl") == null, "a file that was cut off is left alone")
+	DirAccess.remove_absolute(Journal.folder + "/cut.jsonl")
+	check(not Array(DirAccess.get_files_at(Journal.folder)).any(func(f: String) -> bool: return f.ends_with(".part")), "and nothing half written stays")
+	check(Tally.some(1, "kh22") == "1 Kh-22" and Tally.some(2, "kh22") == "2 Kh-22s", "weapons have a plural")
+	check(not j.rows.any(func(q: Dictionary) -> bool: return y.say(q).contains("nobody") or y.say(q).contains("  ")), "no sentence has a hole")
 	for k in Journal.KEEP + 3:
 		var c := Journal.new(duel(k), 0, "easy", k)
 		c.sim.tick = 5000

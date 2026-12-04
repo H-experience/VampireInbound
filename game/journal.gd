@@ -34,6 +34,7 @@ var _hulls := {}                 ## id: what was known of the damage.
 var _busy := {}                  ## Ship or Jet: the strike it is part of.
 var _hurt := {}                  ## id: [[who, its name, weapon, strike], ...] for everything that hit it.
 var _count := {}
+var _counted := -1
 var _orders := 0
 var _top := 0                    ## The newest torpedo.
 var _falling: Array = []         ## Torpedoes on their way by rocket: [row of the rocket, x, y]
@@ -73,7 +74,8 @@ func take() -> void:
 	for o: Variant in _busy.keys():
 		if not o.alive or (not o.on_strike if o is Sim.Jet else o.asm_queue.is_empty()):
 			_busy.erase(o)
-	if sim.tick % Sim.TPS == 0:
+	if sim.tick % Sim.TPS == 0 and sim.tick > _counted:      # Orders during a pause come in the same tick again.
+		_counted = sim.tick
 		_second()
 	if sim.winner >= 0:
 		finish("won" if sim.winner == int(head.side) else "lost")
@@ -210,6 +212,8 @@ func _event(e: Array) -> void:
 			_ends(e[1], "stop", e[3], _burst_row.by)
 		"asroc":
 			var r := _place("fire", e[1].team, e[1], {"id": -rows.size() - 1, "by": _unit(e[1]), "at": 0, "w": e[2], "fate": "", "end": -1, "st": 0})
+			for d: Array in sim.drops:
+				if d[2] == e[3] and d[3] == e[4]: r.at = _unit(d[4])
 			_shots[r.id] = r
 			_falling.append([r, e[3], e[4]])
 		"torps", "drop":
@@ -564,10 +568,10 @@ func save() -> void:
 	_saved = true
 	DirAccess.make_dir_recursive_absolute(folder)
 	var file := "%s/%s_%s_%s_%d.jsonl" % [folder, str(head.date).replace(":", "").replace(" ", "_"), head.players[int(head.side)].nation, head.level, head.seed]
-	var f := FileAccess.open(file, FileAccess.WRITE)
+	var half := file + ".part"               # If the game ends while it writes, no half battle stays in the list.
+	var f := FileAccess.open(half, FileAccess.WRITE)
 	if not f:
 		return
-	path = file
 	f.store_line(JSON.stringify(head, "", false))
 	for u: Dictionary in units.values():
 		f.store_line(JSON.stringify({"unit": u}, "", false))
@@ -576,6 +580,10 @@ func save() -> void:
 	for r: Dictionary in rows:
 		f.store_line(JSON.stringify(r, "", false))
 	f.close()
+	if f.get_error() != OK or DirAccess.rename_absolute(half, file) != OK:
+		DirAccess.remove_absolute(half)
+		return
+	path = file
 	var all := files()
 	for i in range(KEEP, all.size()):
 		DirAccess.remove_absolute(all[i])
@@ -598,7 +606,7 @@ static func peek(file: String) -> Dictionary:
 	return d if d is Dictionary and d.get("k") == "battle" and d.get("v") == VERSION else {}
 
 
-## A battle from a file, or null.
+## A battle from a file, or null if it is none or if the file ends too early.
 static func read(file: String) -> Journal:
 	var first := peek(file)
 	if first.is_empty():
@@ -621,11 +629,11 @@ static func read(file: String) -> Journal:
 			j.strikes = d.strikes
 		elif d.has("k"):
 			j.rows.append(d)
-	return j
+	return j if j.units and j.samples else null
 
 
 static func _parse(line: String) -> Variant:
-	return _whole(JSON.parse_string(line)) if line.begins_with("{") else null
+	return _whole(JSON.parse_string(line.replace("b52g", "b52h"))) if line.begins_with("{") else null      # Battles from before round 9 know the B-52G.
 
 
 ## JSON only knows numbers with a point. Everything here is whole.

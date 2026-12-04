@@ -51,7 +51,7 @@ func _say(o: Dictionary) -> void:
 
 func _shop() -> void:
 	if _plan.is_empty():
-		_plan = {"usa": ["fa18c", "burke", "b52g", "f14b", "fa18c", "b52g", "losangeles", "ticonderoga"], "russia": ["tu22m3", "su33", "oscar", "sovremenny", "tu22m3", "slava", "su33", "tu22m3", "kirov"]}[f.nation].duplicate()
+		_plan = {"usa": ["fa18c", "burke", "b52h", "f14b", "fa18c", "b52h", "losangeles", "ticonderoga"], "russia": ["tu22m3", "su33", "oscar", "sovremenny", "tu22m3", "slava", "su33", "tu22m3", "kirov"]}[f.nation].duplicate()
 		if _rng.randf() < 0.5:
 			_plan.reverse()
 	var aew: String = "e2c" if f.nation == "usa" else "ka31"

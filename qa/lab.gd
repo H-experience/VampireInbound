@@ -3,6 +3,8 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
+	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
+	"lean": [66.0, "usa", 2.6], "lean_rus": [44.0, "russia", 2.6], "low": [40.0, "usa", 0.78], "surfaced": [56.0, "usa", 1.3],
 	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
 	"passing": [62.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
@@ -28,6 +30,7 @@ func _ready() -> void:
 			clip = a.trim_prefix("--clip=")
 	seed(hash(clip))
 	Sfx.keep = false
+	for k: String in Sfx.VOLUME: Sfx.set_level(k, Sfx.VOLUME[k])      # Not what the player has set.
 	for k: String in Sfx.level:
 		if k == "names" or k.begins_with("log_"): Sfx.level[k] = 1.0 if k in ["log_kill", "log_ours", "log_theirs"] else 0.0
 	left = CLIPS[clip][0]
@@ -38,7 +41,7 @@ func _ready() -> void:
 			_settings(m)
 		if clip == "arsenal":
 			m.arsenal.call_deferred()
-			var show := ["f14b", "phoenix", "amraam", "sidewinder", "b52g", "kuznetsov", "slava", "bazalt", "r73", "su33"]
+			var show := ["f14b", "phoenix", "amraam", "sidewinder", "b52h", "kuznetsov", "slava", "bazalt", "r73", "su33"]
 			for i in show.size():
 				at(i * 1.6, func() -> void:
 					var a: Arsenal = m.get_child(-1)
@@ -138,6 +141,17 @@ func place(fleet: int, x: int, y: int) -> void:
 	for p in f.planes:
 		if not p.raid:
 			p.x = f.mx; p.y = f.my; p.px = p.x; p.py = p.y
+
+
+## Lets water into a ship on one side, and nobody pumps: the crew of the lab decides how far she leans. Sections from a to z, percent.
+func flood(s: Sim.Ship, a: int, z: int, side: int, full: int) -> void:
+	for i in s.hull.n:
+		if i >= a and i <= z and (absi(s.hull.list) < 230 and s.hull.flooded() < 80 or full < 30):
+			s.hull.water[i] = move_toward(s.hull.water[i], Hull.FULL * full / 100, 2500)
+			s.hull.side[i] = side * 100
+		s.hull.hole[i] = 0
+	s.hull.ballast = 0
+	s.hull._lean()
 
 
 ## Moves a submarine, heading that way.
@@ -377,7 +391,7 @@ func _b52() -> void:
 	b.order({"t": "air", "scout": 20, "defend": 80})
 	b.sim.fleets[1].stance = 1
 	for i in 6:
-		var p := b.sim._add_plane(b.me, "b52g")
+		var p := b.sim._add_plane(b.me, "b52h")
 		p.x = (12 + i % 2 * 2) * Sim.U; p.y = (25 + i * 2) * Sim.U; p.px = p.x; p.py = p.y; p.gx = p.x + Sim.U * 4; p.gy = p.y
 	know(0)
 	look(20, 30)
@@ -477,7 +491,7 @@ func _missiles() -> void:
 		var d: Dictionary = Data.WEAPONS[s[1]]
 		var r := Rect2(40, card.size.y - 300, 700, 260)
 		card.draw_rect(r, Color(0.02, 0.07, 0.1, 0.88))
-		card.draw_rect(r, Art.TEAM[0 if s[2] == 0 else 1], false, 3.0)
+		card.draw_rect(r, Art.paint(0 if s[2] == 0 else 1), false, 3.0)
 		Art.draw_icon(card, s[1], s[2], Rect2(r.position + Vector2(10, 10), Vector2(330, 240)))
 		card.draw_string(Hud.BOLD, r.position + Vector2(350, 80), d.name, HORIZONTAL_ALIGNMENT_LEFT, 340, 34, Color.WHITE)
 		card.draw_string(Hud.FONT, r.position + Vector2(350, 122), "from the " + Data.label(s[0]), HORIZONTAL_ALIGNMENT_LEFT, 340, 22, Color(0.75, 0.85, 0.9))
@@ -566,17 +580,22 @@ func _flares() -> void:
 
 
 ## Uses the panel the way a player would, with a drawn pointer.
-func _controls() -> void:
+var _goal := [Vector2(900, 500)]
+var _dot: Node2D
+
+
+## A mouse pointer that goes to a button, by its explanation, and presses it: press.call(when, explanation, right button)
+func _hand() -> Callable:
 	place(0, 25, 30)
 	place(1, 58, 30)
 	b.sim.fleets[1].stance = 1
 	b.me.points = 700000
 	look(33, 30)
-	var p := Sprite2D.new()
 	var dot := pointer()
+	_dot = dot
 	b.hud.add_child(dot)
 	dot.position = Vector2(900, 500)
-	var goal := [Vector2(900, 500)]
+	var goal := _goal
 	follow = func() -> void:
 		dot.position = dot.position.lerp(goal[0], 0.07)
 		b.hud.mouse = dot.position
@@ -587,6 +606,34 @@ func _controls() -> void:
 	var press := func(time: float, tip: String, right := false) -> void:
 		at(time, func() -> void: goal[0] = hot.call(tip)[0].get_center())
 		at(time + 1.7, func() -> void: hot.call(tip)[2 if right else 1].call())
+	return press
+
+
+## A battle as Russia: own ships red, the enemy blue. Near, then the whole map.
+func _reds() -> void:
+	_battle()
+	at(22.0, func() -> void: b.cam.zoom = Vector2.ONE * 0.3)
+	at(33.0, func() -> void: b.cam.zoom = Vector2.ONE * 0.2)
+
+
+## Orders while the battle stands still.
+func _paused() -> void:
+	var press := _hand()
+	at(0.8, func() -> void: b.paused = true)
+	press.call(2.0, "Radars on. You see")
+	press.call(4.6, "Many defenders")
+	press.call(7.2, "Two more jets for STRIKE")
+	press.call(9.8, "Strike fighter")
+	press.call(12.4, "Strike fighter", true)
+	press.call(15.0, "Radars off. The enemy")
+	at(18.5, func() -> void: b.paused = false)
+	cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+
+
+func _controls() -> void:
+	var press := _hand()
+	var goal := _goal
+	var dot := _dot
 	press.call(1.0, "Radars on. You see")
 	at(4.0, func() -> void: goal[0] = b.hud.command._lanes[2].get_center())
 	at(5.3, func() -> void: b.hud.command._drag = 2)
@@ -784,7 +831,7 @@ func _slide() -> void:
 func _wounds() -> void:
 	_empty()
 	var now := [null]
-	var show := [["b52g", 0, 1], ["tu22m3", 1, 2], ["b52g", 0, 3], ["su33", 1, 4], ["f14b", 0, 2]]
+	var show := [["b52h", 0, 1], ["tu22m3", 1, 2], ["b52h", 0, 3], ["su33", 1, 4], ["f14b", 0, 2]]
 	for i in show.size():
 		at(0.1 + i * 5.8, func() -> void:
 			for p in b.sim.planes: p.alive = false
@@ -868,7 +915,7 @@ func _progress() -> void:
 	place(1, 56, 30)
 	b.sim.fleets[1].stance = 1
 	b.order({"t": "air", "scout": 0, "defend": 20})
-	for i in 2: b.sim._add_plane(b.me, "b52g")
+	for i in 2: b.sim._add_plane(b.me, "b52h")
 	_skip(45)
 	know(0)
 	look(30, 30)
@@ -951,7 +998,7 @@ func _eject() -> void:
 	Engine.time_scale = 0.8
 	# The last one: 0 normal, 1 too low, 2 upside down
 	var show := [["f14b", 0, H.BACK, 6.4, 0], ["su33", 1, H.WING, 6.4, 0], ["fa18c", 0, H.BURST, 5.6, 0], ["fa18c", 0, H.BACK, 3.6, 1], ["f14b", 0, H.BACK, 4.2, 2],
-		["tu22m3", 1, H.BACK, 7.0, 0], ["b52g", 0, H.WING, 7.2, 0], ["e2c", 0, H.WING, 5.0, 0], ["ka31", 1, H.BACK, 4.4, 0]]
+		["tu22m3", 1, H.BACK, 7.0, 0], ["b52h", 0, H.WING, 7.2, 0], ["e2c", 0, H.WING, 5.0, 0], ["ka31", 1, H.BACK, 4.4, 0]]
 	var now := [null]
 	var when := 0.1
 	for i in show.size():
@@ -961,7 +1008,7 @@ func _eject() -> void:
 			for f in b.sim.fleets: f.planes.clear()
 			b.wrecks.all.clear()
 			b.pilots.all.clear()
-			b.cam.zoom = Vector2.ONE * (2.1 if s[0] in ["b52g", "tu22m3"] else 3.2)
+			b.cam.zoom = Vector2.ONE * (2.1 if s[0] in ["b52h", "tu22m3"] else 3.2)
 			now[0] = _solo(s[0], s[1], 47, 31 if s[1] == 0 else 30, 30 if s[1] == 0 else 980))
 		at(when + 0.7, func() -> void:
 			var p: Sim.Jet = now[0]
@@ -1112,7 +1159,7 @@ func _crash() -> void:
 	var H := Wrecks.How
 	Engine.time_scale = 0.8
 	var show := [["su33", 1, H.WING, 4.0], ["f14b", 0, H.BACK, 4.0], ["fa18c", 0, H.BURST, 4.0], ["su33", 1, H.BACK, 4.0], ["f14b", 0, H.WING, 4.0], ["e2c", 0, H.BURST, 4.6], ["ka31", 1, H.BACK, 3.4],
-		["b52g", 0, H.WING, 5.6], ["tu22m3", 1, H.BACK, 5.2]]
+		["b52h", 0, H.WING, 5.6], ["tu22m3", 1, H.BACK, 5.2]]
 	var now := [null]
 	var when := 0.1
 	for i in show.size():
@@ -1131,7 +1178,7 @@ func _crash() -> void:
 		when += s[3]
 	at(when, func() -> void:          # This one struggles on for a while.
 		b.wrecks.all.clear()
-		now[0] = _solo("b52g", 0, 49, 30.5, 0))
+		now[0] = _solo("b52h", 0, 49, 30.5, 0))
 	at(when + 0.8, func() -> void:
 		var p: Sim.Jet = now[0]
 		p.wound = Sim.W_.FIRE
@@ -1201,7 +1248,7 @@ func _altitude() -> void:
 	var lead := _solo("f14b", 0, 37, 30.0, 0)
 	lead.aams.clear()
 	_solo("f14b", 0, 36, 31.4, 0).aams.clear()
-	for i in 2: _solo("b52g", 0, 35.0 - i * 2.4, 26.6 + i * 2.2, 0)
+	for i in 2: _solo("b52h", 0, 35.0 - i * 2.4, 26.6 + i * 2.2, 0)
 	_solo("e2c", 0, 39, 33.8, 0)
 	_solo("tu22m3", 1, 59, 28.0, 512); _solo("tu22m3", 1, 61.5, 29.8, 512)
 	for i in 4:
@@ -1257,3 +1304,119 @@ func _settings(m: Control) -> void:
 		b.hud.menu = true
 		b.paused = true
 		part[0] = b.hud._sliders)
+
+
+## A carrier takes hits on one side and leans more and more. The crew gets her back up, then she is hit again and goes down.
+func _lean(nation := 0) -> void:
+	_deckfire(nation)
+	cue.clear()
+	var c := b.me.carrier
+	c.dir = 30 if nation == 0 else 960
+	b.sim.fleets[0].hx = -99 * Sim.U
+	b.sim.fleets[1].hx = 199 * Sim.U
+	var blast := func(cell: int, weapon: String) -> void:
+		_strike_at(c, weapon, cell, 1 if nation == 0 else -1)
+		c.by_what = ["tu22m3" if nation == 0 else "fa18c", weapon]
+		b.sim._deck_blast(c, b.sim._deck_x(c, cell), 16 if nation == 0 else -18, (10 if nation == 0 else 16) + int(Data.WEAPONS[weapon].dmg) / 10, c.by_what)
+	var full := [0]
+	var way := 1 if nation == 0 else -1
+	at(2.0, func() -> void: blast.call(6 if nation == 0 else 4, "harpoon"); full[0] = 34)
+	at(8.0, func() -> void: blast.call(9, "harpoon"); full[0] = 66)
+	if nation == 0:
+		at(14.0, func() -> void: blast.call(4, "harpoon"); full[0] = 100)
+		at(32.0, func() -> void: full[0] = 25)
+		at(48.0, func() -> void: blast.call(8, "granit"); full[0] = 80)
+	at(54.0 if nation == 0 else 24.0, func() -> void:
+		c.hull.fate = Hull.Fate.SUNK
+		b.sim._fate(c))
+	for i in 130:
+		at(1.0 + i * 0.5, func() -> void:
+			if c.alive and full[0]: flood(c, 5, 9, way, full[0]))
+	cue.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	follow = func() -> void:
+		b.hud.over = minf(b.hud.over, 3.0)
+		b.cam.position = b.pos(c.x, c.y) if c.alive else b.cam.position
+
+
+func _lean_rus() -> void:
+	_lean(1)
+
+
+## Every type at normal zoom, more and more water on one side, down by the bow or the stern. One of each stays dry to compare.
+func _low() -> void:
+	_empty()
+	b.reveal = true
+	b.hud.visible = false
+	var held: Array = []
+	for f in b.sim.fleets:
+		f.subs.clear()
+		for s in f.ships: s.y = 2 * Sim.U
+	b.sim.subs.clear()
+	var types := ["burke", "ticonderoga", "sovremenny", "slava", "kirov", "nimitz", "kuznetsov"]
+	for i in types.size():
+		for k in 2:
+			var type: String = types[i]
+			var team := 0 if type in ["burke", "ticonderoga", "nimitz"] else 1
+			var x := 47 + (k * 7.6 - 3.8 if i < 5 else (k * 7.6 - 3.8))
+			var y := 25.6 + i * 1.45 + (0.5 if i == 5 else (1.5 if i == 6 else 0.0))
+			var s := b.sim._add_ship(b.sim.fleets[team], type, int(x * Sim.U), int(y * Sim.U), 5 if i < 5 else -1)
+			var q := [s, s.x, s.y, [0, 60, 500, 20, 1000, 8, 530][i]]
+			held.append(q)
+			s.sams.clear()
+			s.gun = []
+			s.ciws = 0
+			s.asm_n = 0
+			if k == 1:
+				at(1.0, func() -> void: _strike_at(s, "harpoon", 4, 1 if i % 2 else -1))
+				for n in 80:
+					at(1.5 + n * 0.5, func() -> void: flood(s, 1 if i % 3 else s.hull.n / 2, s.hull.n / 2 if i % 3 else s.hull.n - 2, 1 if i % 2 else -1, mini(95, 4 + n)))
+	cue.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	follow = func() -> void:
+		look(47, 31.2)
+		for h: Array in held:
+			h[0].x = h[1]; h[0].y = h[2]; h[0].px = h[1]; h[0].py = h[2]
+			h[0].dir = h[3]
+			h[0].speed = 0
+
+
+## A fleet under way, and a submarine of theirs and one of ours have to come up in the middle of it.
+func _surfaced() -> void:
+	place(0, 34, 30)
+	place(1, 92, 30)
+	b.reveal = true
+	b.hud.visible = false
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	for f in b.sim.fleets:
+		f.planes.clear()
+		f.subs.clear()
+		for s in f.ships:
+			s.ciws = 0
+			s.gun = []
+			s.rbu = ""
+			s.rocket = ""
+	b.sim.planes.clear()
+	b.sim.subs.clear()
+	b.me.hx = 8 * Sim.U
+	var c := b.me.carrier
+	b.order({"t": "marker", "x": 64 * Sim.U, "y": 30 * Sim.U})
+	var wet: Array = []
+	var comes := func(team: int, type: String, x: float, y: float, dir: int) -> void:
+		var s := b.sim._add_sub(b.sim.fleets[team], type, c.x + int(x * Sim.U), c.y + int(y * Sim.U))
+		s.dir = dir
+		s.torps = 0
+		s.seen = b.sim.tick
+		wet.append(s)
+	at(0.5, func() -> void: comes.call(0, "losangeles", 9.0, 0.6, 500))
+	at(0.6, func() -> void: comes.call(1, "oscar", 5.2, -1.5, 300))
+	at(22.0, func() -> void: comes.call(0, "losangeles", 0.3, 0.2, 200))
+	for i in 110:
+		at(4.0 + i * 0.5, func() -> void:
+			for s: Sim.Sub in wet:
+				s.hull.hands = 0
+				for k in s.hull.n: s.hull.water[k] = Hull.FULL * s.hull.sinks / 100 * 45 / 100)
+	cue.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	eye = Vector2(37, 30)
+	follow = func() -> void:
+		eye = eye.lerp(Vector2(c.x, c.y) / Sim.U + Vector2(3.0, 0.5), 0.02)
+		b.cam.position = eye * Battle.PX

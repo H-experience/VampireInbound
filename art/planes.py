@@ -138,7 +138,9 @@ def b52():
     for x in (14, 6): m.box((x, 0, 2.0), (1.6, .8, .1), YELLOW() if x == 14 else d)
     m.plate([(7.5, 2.6), (6.5, 4.0), (-1.4, 4.0), (-1.2, 2.6)], 1.95, 2.25, d, both=True)
     for y, x in ((9.8, 5.2), (17.4, -.4)):                                                                             # Four pods with two engines each.
-        for k in (-.85, .85): m.body([(x + 2.6, .78, .78, .1), (x + 1.2, .95, .95, .1), (x - 2.2, .75, .75, .15), (x - 3.4, .5, .5, .2)], d, y=y + k, both=True); m.tube((x + 2.55, y + k, .1), (x + 2.75, y + k, .1), .62, BLACK(), both=True)
+        for k in (-.95, .95):      # TF33 engines: a wide short ring around the fan, the slim rest behind it.
+            m.body([(x + 2.9, .86, .86, .1), (x + 2.3, 1.04, 1.04, .1), (x + .9, 1.04, 1.04, .1), (x + .5, .92, .92, .1)], g, y=y + k, both=True); m.body([(x + .6, .7, .7, .1), (x - 2.2, .66, .66, .15), (x - 3.6, .42, .42, .2)], d, y=y + k, both=True)
+            m.tube((x + 2.85, y + k, .1), (x + 3.0, y + k, .1), .74, BLACK(), both=True); m.tube((x + .42, y + k, .1), (x + .56, y + k, .1), .9, BLACK(), both=True)
         m.box((x - 1.8, y, .7), (4.2, .3, .9), g, both=True)
     m.body([(-4.6, .06, .06, .9), (-5.6, .42, .42, .9), (-10.4, .42, .42, .9), (-12, .06, .06, .9)], d, y=21.6, both=True)            # Wing tanks.
     for i in range(3): m.tube((7.4 - i * .1, 4.6 + (i - 1) * .8, .3), (2.8 - i * .1, 4.6 + (i - 1) * .8, .3), .26, WHITE(), both=True)          # Harpoons between hull and engines.
@@ -146,7 +148,7 @@ def b52():
     return m.join()
 
 # name: (model, length in metres, pixels)
-ALL = {"f14b": (f14(13), 20.5, 72), "f14b_swept": (f14(50), 20.5, 72), "fa18c": (fa18, 17.5, 62), "su33": (su33, 22.4, 74), "e2c": (e2c, 24.8, 76), "ka31": (ka31, 13, 50), "ka27": (ka27, 13, 50), "sh60": (sh60, 19.8, 76), "tu22m3": (tu22, 43.5, 118), "b52g": (b52, 57, 150)}
+ALL = {"f14b": (f14(13), 20.5, 72), "f14b_swept": (f14(50), 20.5, 72), "fa18c": (fa18, 17.5, 62), "su33": (su33, 22.4, 74), "e2c": (e2c, 24.8, 76), "ka31": (ka31, 13, 50), "ka27": (ka27, 13, 50), "sh60": (sh60, 19.8, 76), "tu22m3": (tu22, 43.5, 118), "b52h": (b52, 57, 150)}
 
 HELOS = {"ka31": ka31, "ka27": ka27, "sh60": sh60}      # Their portraits have rotors.
 
@@ -154,6 +156,6 @@ HELOS = {"ka31": ka31, "ka27": ka27, "sh60": sh60}      # Their portraits have r
 TURN = (-48, -24, 0, 24, 48); ROUND = tuple(i * 24 for i in range(15))
 def poses(n):
     if n in HELOS: return ((0, (0,)),)
-    if n == "b52g": return ((-12, TURN), (0, TURN))
+    if n == "b52h": return ((-12, TURN), (0, TURN))
     if n in ("e2c", "tu22m3"): return ((-16, TURN), (0, TURN), (16, TURN))
     return ((-40, TURN), (-20, ROUND), (0, ROUND), (20, TURN), (40, TURN))

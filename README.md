@@ -17,7 +17,7 @@ You never order a single ship or jet, you only decide where the fleet goes, what
 
 The unit pictures are rendered from models written in Python (`art/ships.py`, `planes.py`, `missiles.py`). After a change:
 
-    blender -b --python art/make.py -- b52g slava     without names it renders everything
+    blender -b --python art/make.py -- b52h slava     without names it renders everything
     python3 art/pack.py && godot --headless --import .
 
 Sounds and music are written by `tools/make_sounds.py` and `tools/make_music.py` (needs ffmpeg). The battle music is two layers that run in step, the game fades the hot one in.
@@ -32,9 +32,11 @@ Jets on deck: every parked jet has a place (`Data.PARK`, `_deck` in `sim/sim.gd`
 
 Submarines: `sim/deep.gd` is everything under water, `game/depths.gd` draws it. `Sim.subs` is a list of its own, so radar, guns and anti-ship missiles can't touch a submerged boat. There is one order for all of them, hunt or guard (key G). They fire torpedoes on their own; their missiles are a row in the strike plan, and firing gives them away. They are found by sonar of ships and of other boats, by the sonar that helicopters lower into the water, and by their own noise (`noise` in `sim/data.gd`). A hit opens sections and breaks systems like on a ship (`Hull.crush`), but the pressure lets the water in much faster (`PRESS`). A boat that floods blows its tanks and comes up, where its crew can get out and everybody can shoot at it. `skin` is what the outer hull keeps away, `sinks` how much of the boat may be under water.
 
-Sailing: `sim/helm.gd` gives every ship her place in the formation and a free course to it, around wrecks and other ships. Wrecks stay in `Sim.wrecks` as long as `game/sinking.gd` can show them. `-- --sail` runs only the checks for that. Life rafts (`game/rafts.gd`) drift away from hulls.
+Sailing: `sim/helm.gd` gives every ship her place in the formation and a free course to it, around wrecks and other ships. Wrecks stay in `Sim.wrecks` as long as `game/sinking.gd` can show them. `-- --sail` runs only the checks for that. A submarine at the surface does the same; before it comes up it moves out from below whatever floats there (`Helm.room`, for `Deep.WAIT` seconds at most). Life rafts (`game/rafts.gd`) drift away from hulls.
 
-Jets on a sinking deck are 3D models, whole and in pieces. After a change to an aircraft: `blender -b --python art/jets.py -- su33 && godot --headless --import .`
+A sound ship is a sprite. As soon as she takes on water, `game/sinking.gd` puts her 3D model in the same place, which wears the sprite (`look`), so nobody sees the change. `ShipView.lean` says how she lies; small lists are drawn larger than they are. Only one model is drawn anew in a frame. When she is lost, `begin` carries on from there with a script. Jets on such a deck are models too: the battle keeps them in their places, only a burning one slips and a burnt-out one slides overboard. Smoke of the kind `Puffs.PLUME` leans with the wind.
+
+Jets on a leaning or sinking deck are 3D models, whole and in pieces. After a change to an aircraft: `blender -b --python art/jets.py -- su33 && godot --headless --import .`
 
 Strikes: `plan_salvo` in `sim/sim.gd` takes targets with shares and a number of missiles for each kind of shooter. `plan_strike` is the quick version behind Q, E and R, which the computer player also uses. Bombers wait behind the carrier (`_hold`). `Fleet.op` and `strike_state` say how far a strike is, the order `now` ends the waiting (`_fire_now`). A B-52 fires from further away (`reach`) than a ship with the same missile.
 
@@ -50,6 +52,8 @@ Aircraft pictures come in poses (nose up or down, rolled); `poses()` in `art/pla
 The kill log is `_log` in `game/battle.gd` and `_kill_log` in `game/hud.gd`. Nameplates are `_names` in `game/battle.gd`. Both only tell what the player can know.
 
 The bar at the bottom is `game/command.gd`. FLEET: what the fleet does (Z silent, X radar, C go home), a card for each ship with its damage and missiles, and the submarines (G). AIR: a lane for each job with the real aircraft in it, their colour says whether they fly, are ready, rearm or are repaired. Plus and minus, dragging jets between lanes or the wheel move two at a time, and U, I, O and P are ready-made plans (`PLANS`). It all ends in the order `air` with percentages; `shifted` finds those that really move two jets. Radar aircraft and helicopters work on their own.
+
+The loading screen: `game/loading.gd` goes from the menu to the battle. It loads pictures in threads and lets the driver compile one shader after the other; it only shows a page if that takes longer than 0.3 s. A battle works without it, so tests, the lab and "Fight again" start `battle.tscn` directly. `user://shaders.txt` remembers which shaders were compiled before.
 
 The debrief: `game/journal.gd` reads the events after every tick and writes down every shot, hit, failure, loss, purchase and order, without touching the battle. `game/tally.gd` adds it up and puts it into words, `game/debrief.gd` shows it after the battle. The newest 20 battles stay in `user://battles/` as JSON lines (the format is explained at the top of `journal.gd`); the main menu opens them under "Last battles", and `Journal.read(file).replay()` plays one again from its seed and orders. Tests and the lab write nothing there (`Sfx.keep` or `Journal.keep`). A new event in `sim/` needs a line in `Journal._event` and one in `Tally.say`. Pictures of all pages:
 

@@ -4,6 +4,7 @@ class_name Art
 const TILT := 0.809          ## How much shorter things look when they point up or down the screen.
 const RISE := 0.588          ## How far one unit of height moves something up the screen.
 const TEAM := [Color(0.25, 0.55, 1.0), Color(0.95, 0.22, 0.16)]
+static var swap := false     ## Team 0 is red: it plays Russia.
 static var meta := {}
 static var tex := {}
 static var _shader: Shader
@@ -17,12 +18,25 @@ static func _load() -> void:
 		tex[n] = load("res://assets/units/%s.png" % ("missiles" if meta[n].has("row") else n))
 
 
+## The colours belong to the nations: USA blue, Russia red. Menus ask with the number of the nation, battles with the team.
+static func nations(players: Array) -> void:
+	swap = players[0].nation == "russia"
+
+
+static func side(team: int) -> int:
+	return 1 - team if swap else team
+
+
+static func paint(team: int) -> Color:
+	return TEAM[side(team)]
+
+
 static func material(team: int) -> ShaderMaterial:
 	if meta.is_empty():
 		_load()
 	var m := ShaderMaterial.new()
 	m.shader = _shader
-	m.set_shader_parameter("team", TEAM[team])
+	m.set_shader_parameter("team", paint(team))
 	return m
 
 
@@ -92,7 +106,7 @@ static func draw(ci: CanvasItem, n: String, p: Vector2, dir: float, l: float, ti
 
 
 static func icon(n: String, team: int) -> Texture2D:
-	var k := "%s_%d" % ["mk46" if n == "umgt" else n, team]
+	var k := "%s_%d" % ["mk46" if n == "umgt" else n, side(team)]
 	if not _icons.has(k):
 		_icons[k] = load("res://assets/icons/%s.png" % k)
 	return _icons[k]

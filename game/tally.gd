@@ -7,9 +7,12 @@ const LAYERS := [["fighters", "Fighters"], ["long", "Long-range missiles"], ["sh
 const GROUPS := [["attack", "Attacks"], ["defence", "Missile defence"], ["air", "Air combat"], ["deck", "Flight deck"], ["damage", "Hits and damage"], ["subs", "Submarines"], ["contact", "Contacts"], ["order", "Orders"]]
 const BIG := ["strike", "now", "recall", "hit", "sunk", "down", "zone", "over", "bought", "defcon", "spotted", "heard", "aboard"]
 const GUNS := {"guns": "Deck guns", "close-in guns": "Close-in guns", "gun": "Aircraft cannon", "fire": "Fire"}
-const FATE := ["", "was given up by her crew", "filled with water and sank", "rolled over", "blew up"]
-const ROLES := ["scout", "defend the fleet", "take part in a strike", "watch with its radar", "hunt submarines"]
-const TURN := 12                 ## Samples the turning point may take: a minute.
+const FATE := ["", "was abandoned by her crew", "filled with water and sank", "rolled over", "blew up"]
+## Why a crew left, told afterwards.
+const WHY := {"the flooding can't be stopped": "the flooding could not be stopped", "she is rolling over": "she was rolling over", "she is burnt out": "she was burnt out",
+	"the fires can't be fought": "the fires could not be fought", "too few are left to save her": "too few were left to save her"}
+const ROLES := ["to scout", "to defend the fleet", "on strike duty", "to watch with its radar", "to hunt submarines"]
+const TURN := 60 * Sim.TPS       ## The turning point is the worst minute.
 
 var j: Journal
 var shots := {}                  ## id: its row
@@ -170,19 +173,24 @@ static func weapon(w: String) -> String:
 
 ## With its article: a Harpoon, an SM-2.
 static func one(w: String) -> String:
-	var n := weapon(w)
-	for k: String in ["AIM-", "SM-", "S-3", "R-", "RPK", "RBU"]:
+	return GUNS[w].to_lower() if GUNS.has(w) else article(weapon(w))
+
+
+static func article(n: String) -> String:
+	for k: String in ["AIM-", "SM-", "S-3", "SH-", "R-", "RPK", "RBU", "F-", "F/A", "Ura"]:
 		if n.begins_with(k): return "an " + n
 	return "a " + n
+
+
+## As many of them as n says: 1 Harpoon, 2 Harpoons, 2 Kh-22s, 2 AIM-54 Phoenixes.
+static func plural(name: String, n: int) -> String:
+	return name if n == 1 else name + ("es" if name.ends_with("x") or name.ends_with("torpedo") else "s")
 
 
 static func some(n: int, w: String) -> String:
 	if GUNS.has(w):
 		return many(n, "shell from deck guns", "shells from deck guns") if w == "guns" else (many(n, "burst from ", "bursts from ") + GUNS[w].to_lower())
-	var t := weapon(w)
-	if n != 1:
-		t += "es" if t.ends_with("torpedo") else ("s" if t[-1] == t[-1].to_lower() and not t[-1].is_valid_int() else "")
-	return "%d %s" % [n, t]
+	return "%d %s" % [n, plural(weapon(w), n)]
 
 
 static func many(n: int, one: String, more := "") -> String:
@@ -197,8 +205,9 @@ func nation(s: int) -> String:
 	return Data.NATIONS[j.head.players[s].nation].name
 
 
-func the_side(s: int) -> String:
-	return "The USA" if j.head.players[s].nation == "usa" else nation(s)
+## To begin a sentence with. Inside of one it is "the USA".
+func the_side(s: int, start := true) -> String:
+	return ("The USA" if start else "the USA") if j.head.players[s].nation == "usa" else nation(s)
 
 
 ## A ship, an aircraft or a missile.
@@ -214,7 +223,7 @@ func who(id: int) -> String:
 func _section(r: Dictionary) -> String:
 	var d: Dictionary = Data.SHIPS[j.units[r.at].type]
 	var part := clampi(int(r.cell * 5 / int(d.cells)), 0, 4)
-	return "%s %s (section %d of %d)" % [["near the bow", "forward", "amidships", "aft", "near the stern"][part], {-1: "on the port side", 1: "on the starboard side", 0: "from above"}[int(r.side)], r.cell + 1, d.cells]
+	return "%s %s (section %d of %d)" % [["near the bow", "forward", "amidships", "aft", "near the stern"][part], {-1: "on the port side", 1: "on the starboard side", 0: "under the keel" if Data.WEAPONS.has(r.w) and Data.WEAPONS[r.w].kind == "torp" else "on the deck"}[int(r.side)], r.cell + 1, d.cells]
 
 
 ## {"SM-2": 3} as words.
@@ -229,8 +238,8 @@ func parts_out(r: Dictionary) -> String:
 	var gone: Array = r.out.filter(func(p: Array) -> bool: return p[1] == 2).map(func(p: Array) -> String: return p[0])
 	var down: Array = r.out.filter(func(p: Array) -> bool: return p[1] == 1).map(func(p: Array) -> String: return p[0])
 	var t := ""
-	if down: t += " Out of order: %s." % list(down)
-	if gone: t += " Destroyed: %s." % list(gone)
+	if down: t += " Out of order: %s." % ", ".join(down)
+	if gone: t += " Destroyed: %s." % ", ".join(gone)
 	return t
 
 
@@ -270,16 +279,16 @@ func say(r: Dictionary) -> String:
 			if kind == "asm":
 				return "%s fires %s at %s%s." % [by, w, at, " (strike %d)" % r.st if r.st else ""]
 			if kind == "rocket":
-				return "%s fires %s to bring a torpedo to %s." % [by, w, at]
+				return "%s fires %s to drop a torpedo on %s." % [by, w, at if r.at else "a submarine"]
 			return "%s %s %s at %s." % [by, "drops" if j.units.has(r.by) and kind == "torp" and j.units[r.by].kind == "jet" else "fires", w, at + (" from " + who(shots[r.at].by) if shots.has(r.at) else "")]
 		"burst":
 			if r.w == "close-in guns":
-				return "%s: close-in guns fire %s at %s%s." % [by, many(r.n, "burst"), at, ", and hit" if r.h else ", no hit"]
+				return "The close-in guns of %s fire %s at %s and %s." % [by, many(r.n, "burst"), at, "hit" if r.h else "miss"]
 			if r.w == "guns":
 				return "%s fires %s at %s%s, %s." % [by, many(r.n, "shell"), at, " until " + clock(r.t1) if r.t1 - r.t > 40 else "", many(r.h, "hit")]
 			if r.w == "gun":
 				return "%s fires its cannon at %s%s." % [by, at, " and hits" if r.h else " and misses"]
-			return "%s fires a salvo of rockets (%s)%s." % [by, weapon(r.w), ", and hits" if r.h else ", no hit"]
+			return "%s fires a salvo of rockets (%s) and %s." % [by, weapon(r.w), "hits" if r.h else "misses"]
 		"stop": return "%s stops %s from %s with %s." % [by, what, from, w if Data.WEAPONS.has(r.w) else "close-in guns"]
 		"miss": return "%s from %s misses %s." % [big, from, at]
 		"spent": return "%s from %s finds no target and is lost." % [big, from]
@@ -287,46 +296,48 @@ func say(r: Dictionary) -> String:
 		"notch": return "%s turns sideways between the waves, and %s from %s loses it." % [by, what, from]
 		"turned": return "%s from %s goes for the decoy of %s." % [big, from, at]
 		"fooled": return "%s from %s is wasted: %s." % [big, from, {"ship_chaff": "it flew into the chaff of %s" % at, "chaff": "it went for the chaff of %s" % at, "flares": "it went for the flares of %s, or could not follow its turn" % at, "notch": "%s had shaken it off" % at, "decoy": "it followed the decoy of %s" % at}[r.how]]
-		"decoy": return "%s fires %s%s." % [by, {"flares": "flares", "chaff": "chaff", "ship_chaff": "a cloud of chaff"}[r.what], " against %s" % what if m else ""]
+		"decoy": return "%s %s %s%s." % [by, "fires" if r.what == "ship_chaff" else "throws out", {"flares": "flares", "chaff": "chaff", "ship_chaff": "a cloud of chaff"}[r.what], " against %s" % what if m else ""]
 		"hit": return "%s is hit by %s from %s, %s.%s%s" % [at, w, by, _section(r), " Her back is broken." if r.get("snaps", false) else "", parts_out(r)]
 		"wound": return "%s is damaged by %s from %s: %s. It turns for home." % [at, "splinters of " + w if r.get("near", false) else (w if Data.WEAPONS.has(r.w) else "the cannon"), by, ["", "an engine is out", "it loses fuel", "it is on fire", "its controls are hit"][r.what]]
 		"down":
 			var t := "%s is shot down by %s with %s." % [at, by, w if Data.WEAPONS.has(r.w) else "its cannon"] if not r.get("late", false) else "%s goes down: the damage from %s (%s) was too much." % [at, by, weapon(r.w)]
-			return t + (" %s go down with it." % many(r.left, "anti-ship missile") if r.left and r.get("on", 0) else "")
-		"deck": return {"fire": "%s catches fire on the deck of %s (%s).", "hurt": "%s is damaged on the deck of %s (%s).", "lost": "%s burns out on the deck of %s (%s).", "boom": "The weapons of %s blow up on the deck of %s (%s)."}[r.how] % [at, who(r.on), weapon(r.w)]
+			return t + (" %s go down with it." % many(r.left, "anti-ship missile") if r.left and r.get("on", 0) else "").replace("missile go down", "missile goes down")
+		"deck":
+			var why := "the fire spreads" if r.w == "fire" else "after a hit by " + w
+			return {"fire": "%s catches fire on the deck of %s: %s.", "hurt": "%s is damaged on the deck of %s: %s.", "lost": "%s burns out on the deck of %s: %s.", "boom": "The weapons of %s blow up on the deck of %s: %s."}[r.how].replace(":", ":" if r.w == "fire" else "") % [at, who(r.on), why]
 		"hangar": return "%s burns in the hangar of %s." % [at, who(r.on)]
 		"aboard": return "%s go down with %s." % [many(r.got.size(), "aircraft", "aircraft"), at]
 		"sunk":
 			var last := " Last hit: %s from %s." % [weapon(r.w), by] if r.by else ""
-			return "%s %s%s.%s" % [at, FATE[r.how], ": " + r.why if r.why and r.how == 1 else "", last]
+			return "%s %s%s.%s" % [at, FATE[r.how], " because " + WHY.get(r.why, r.why) if r.why and r.how == 1 else "", last]
 		"broken": return at + "%s.%s" % [" loses systems to the fire" if r.fire else " loses systems", parts_out(r)]
-		"fixed": return "%s repairs: %s." % [by, list(r.out)]
+		"fixed": return "%s repairs: %s." % [by, ", ".join(r.out)]
 		"fire_on": return "%s burns in %s." % [at, many(r.n, "section")]
 		"fire_out": return "%s: all fires are out." % by
-		"water": return "%s has taken %d%% of the water she can bear%s." % [at, r.n, ", list %d degrees" % absi(r.list) if absi(r.list) > 1 else ""]
+		"water": return "%s has taken %d%% of the water she can bear%s." % [at, r.n, " and leans %d degrees" % absi(r.list) if absi(r.list) > 1 else ""]
 		"dry": return "%s: the last water is pumped out." % by
 		"mags": return "%s floods a magazine before the fire reaches it." % by
 		"doubt": return "The crew of %s thinks of leaving: %s." % [at, r.why]
 		"spares": return "New parts are flown out to %s." % by
-		"launch": return "%s takes off to %s%s." % [by, ROLES[r.role], " (strike %d)" % r.st if r.st else ""]
+		"launch": return "%s takes off %s." % [by, "for strike %d" % r.st if r.st else ROLES[r.role]]
 		"land": return "%s lands%s." % [by, " with damage" if r.hurt else ""]
 		"left": return "%s flies back to its base on land." % by
-		"strike": return "%s orders strike %d: %s%s." % [nation(r.s), r.st, many(r.n, "missile"), ", %d from ships" % r.ships_n if r.ships_n and r.ships_n < r.n else (", all from ships" if r.ships_n else ", all from aircraft")]
-		"now": return "%s stops waiting: everybody fires as soon as the target is in reach." % nation(r.s)
-		"recall": return "%s calls off everything that has not been fired yet." % nation(r.s)
-		"vampire": return "%s sees missiles coming: %s from %s is the first." % [nation(r.s), what, from]
-		"spotted": return "%s finds %s." % [nation(r.s), at]
-		"found": return "%s is in sight of the enemy and switches its radars on." % at
-		"heard": return "%s hears %s%s." % [nation(r.s), at, {"missiles": ": it fired missiles", "radar": ": it is at the surface"}.get(r.how, " (%s)" % (Data.PLANES[r.how].name.get_slice(" ", 0) if Data.PLANES.has(r.how) else r.how))]
+		"strike": return "%s orders strike %d: %s%s." % [the_side(r.s), r.st, many(r.n, "missile"), ", %d of them from ships" % r.ships_n if r.ships_n and r.ships_n < r.n else (", all from ships" if r.ships_n else ", all from aircraft")]
+		"now": return "%s stops waiting: everybody fires as soon as the target is in reach." % the_side(r.s)
+		"recall": return "%s calls off everything that has not been fired yet." % the_side(r.s)
+		"vampire": return "%s sees missiles coming: %s from %s is the first." % [the_side(r.s), what, from]
+		"spotted": return "%s finds %s." % [the_side(r.s), at]
+		"found": return "%s is in sight of the enemy and switches her radars on." % at
+		"heard": return "%s hears %s%s." % [the_side(r.s), at, {"missiles": ": it fired missiles", "radar": ": it is at the surface"}.get(r.how, " with the sonar of " + (article(Data.PLANES[r.how].name.get_slice(" ", 0)) if Data.PLANES.has(r.how) else r.how))]
 		"torpedo": return "%s hears a torpedo from %s." % [at, from]
-		"sub_up": return "%s blows her tanks and comes up." % by
+		"sub_up": return "Emergency blow: %s comes up." % by
 		"sub_down": return "%s dives again." % by
 		"sub_home": return "%s breaks off and heads home with damage." % by
 		"sub_fixed": return "%s is repaired and goes back to sea." % by
-		"zone": return "%s takes the sea zone in %s." % [nation(r.s), where(r)]
-		"defcon": return "DEFCON %d: everything goes faster." % r.n
+		"zone": return "%s takes the sea zone in %s." % [the_side(r.s), where(r)]
+		"defcon": return "DEFCON 1: no more new ships, repairs or air defence missiles. Points, launchers and jets are faster than ever." if r.n == 1 else "DEFCON %d: points, launchers and jets are faster now." % r.n
 		"over": return "The battle is over. %s has won." % the_side(r.s)
-		"bought": return "%s receives %s." % [nation(r.s), list(r.got.map(func(id: int) -> String: return who(id))) if r.got else Data.label(r.what)]
+		"bought": return "%s receives %s." % [the_side(r.s), list(r.got.map(func(id: int) -> String: return who(id))) if r.got else Data.label(r.what)]
 		"order": return "%s: %s" % [nation(r.s), _order(r.o)]
 	return "%s (%s)" % [r.k, r.get("what", "")]
 
@@ -364,20 +375,30 @@ func hits_by_weapon(hits: Array) -> Dictionary:
 	return d
 
 
-## The minute in which the balance moved most: {t0, t1, s: who lost by it, lost: [points, points]}. Empty if nothing stands out.
+## What a ship or an aircraft costs.
+static func worth(n: Dictionary) -> int:
+	return int(Data.PLANES[n.type].cost) if n.kind == "jet" else Data.worth(n.type)
+
+
+## The minute in which one side lost most, compared to the other: {t0, t1, s: who lost by it, lost: [points, points], who: [units, units]}.
+## Only what was really lost counts, not what arrived meanwhile. Empty if nothing stands out.
 func turn() -> Dictionary:
+	var gone: Array = j.units.values().filter(func(n: Dictionary) -> bool: return not n.fate in ["", "left"] and n.end <= int(j.head.tick) - 15 * Sim.TPS)      # The end itself is not a turning point.
+	gone.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.end < b.end if a.end != b.end else a.id < b.id)
 	var best := {}
 	var most := 350
-	var a := j.samples
-	for i in a.size():
-		if a[i][0] > int(j.head.tick) - 15 * Sim.TPS:      # The end itself is not a turning point.
-			break
-		for k in range(maxi(0, i - TURN), i):
-			var d0: int = a[k][1] - a[i][1]
-			var d1: int = a[k][5] - a[i][5]
-			if absi(d0 - d1) > most:
-				most = absi(d0 - d1)
-				best = {"t0": a[k][0], "t1": a[i][0], "s": 0 if d0 > d1 else 1, "lost": [d0, d1]}
+	for i in gone.size():
+		var lost := [0, 0]
+		for k in range(i, gone.size()):
+			if gone[k].end > gone[i].end + TURN:
+				break
+			lost[gone[k].side] += worth(gone[k])
+			if absi(lost[0] - lost[1]) > most:
+				most = absi(lost[0] - lost[1])
+				best = {"t0": gone[i].end, "t1": gone[k].end, "s": 0 if lost[0] > lost[1] else 1, "lost": lost.duplicate()}
+	if best:
+		best.who = [0, 1].map(func(s: int) -> Array: return gone.filter(func(n: Dictionary) -> bool: return n.side == s and n.end >= best.t0 and n.end <= best.t1))
+		best.lost = best.who.map(func(a: Array) -> int: return a.reduce(func(sum_: int, n: Dictionary) -> int: return sum_ + worth(n), 0))
 	return best
 
 
@@ -393,8 +414,9 @@ func story() -> Array:
 			if r.k == "sunk" and r.at == c: blow = r
 		var t := "%s was hit %s" % [who(c), many(n.hits.size(), "time")]
 		if n.hits: t += " (%s)" % counts(hits_by_weapon(n.hits))
-		t += " and %s after %s" % [FATE[blow.get("how", 2)], clock(j.head.tick)]
-		if blow.get("how", 0) == 1 and blow.why: t += " (\"%s\")" % blow.why
+		t += " and %s at %s" % [FATE[blow.get("how", 2)], clock(j.head.tick)]
+		if blow.get("how", 0) == 1 and blow.why:
+			t += " because " + WHY.get(blow.why, blow.why)
 		out.append(t + ".")
 		var by := {}
 		for r: Dictionary in n.hits:
@@ -411,16 +433,12 @@ func story() -> Array:
 		out.append("You left after %s, before either carrier was lost. %s" % [clock(j.head.tick), "Both sides were equally strong." if absi(d) < 100 else "%s was ahead by %d points' worth of ships and aircraft." % [the_side(0 if d > 0 else 1), absi(d)]])
 	var m := turn()
 	if m:
-		var lost: Array = [0, 0]
-		var ships := []
-		for id: int in j.units:
-			var o: Dictionary = j.units[id]
-			if o.side == m.s and o.end > m.t0 and o.end <= m.t1 and o.fate != "left":
-				if o.kind == "jet": lost[1] += 1
-				else: ships.append(o.name)
-		var what := ships.duplicate()
-		if lost[1]: what.append(many(lost[1], "aircraft", "aircraft"))
-		out.append("%s came between %s and %s: %s lost %s, worth %d points, the other side %s." % ["The worst minute" if win < 0 else ("The turning point" if win != m.s else "The winner's worst minute"), clock(m.t0), clock(m.t1), the_side(m.s).replace("The", "the"), list(what), m.lost[m.s], "%d" % m.lost[1 - m.s] if m.lost[1 - m.s] > 0 else "nothing"])
+		var lost := [m.s, 1 - m.s].map(func(s: int) -> String:
+			var what: Array = m.who[s].filter(func(n: Dictionary) -> bool: return n.kind != "jet").map(func(n: Dictionary) -> String: return n.name)
+			var jets: int = m.who[s].size() - what.size()
+			if jets: what.append(many(jets, "aircraft", "aircraft"))
+			return "%s lost %s" % [the_side(s, false), "%s, worth %d points" % [list(what), m.lost[s]] if what else "nothing"])
+		out.append("%s came %s: %s, while %s." % ["The worst minute" if win < 0 else ("The turning point" if win != m.s else "The winner's worst minute"), "between %s and %s" % [clock(m.t0), clock(m.t1)] if clock(m.t0) != clock(m.t1) else "at " + clock(m.t0), lost[0], lost[1]])
 	elif win >= 0:
 		out.append("There was no single turning point: both sides wore each other down.")
 	for s: int in ([win, 1 - win] if win >= 0 else [int(j.head.side), 1 - int(j.head.side)]):
@@ -464,7 +482,7 @@ func honours() -> Array:
 		out.append({"title": title, "icon": j.units[id].type, "s": j.units[id].side, "name": who(id), "text": text, "id": id})
 	var id: int = best.call(func(i: int) -> int: return (sum(u[i].stopped) * 100 + u[i].kills.size() * 100) if j.units[i].kind != "jet" else 0)
 	if id:
-		add.call("Best ship", id, "stopped %s and shot down %s" % [many(sum(u[id].stopped), "missile"), many(u[id].kills.size(), "aircraft", "aircraft")])
+		add.call("Best ship", id, " and ".join((["stopped " + many(sum(u[id].stopped), "missile")] if u[id].stopped else []) + (["shot down " + many(u[id].kills.size(), "aircraft", "aircraft")] if u[id].kills else [])))
 	id = best.call(func(i: int) -> int: return u[i].kills.size() * 100 + sum(u[i].stopped) if j.units[i].kind == "jet" and u[i].kills else 0)
 	if id:
 		add.call("Best aircraft", id, "shot down %s%s" % [list(_names(u[id].kills)), ", and stopped %s" % many(sum(u[id].stopped), "missile") if u[id].stopped else ""])
@@ -473,12 +491,12 @@ func honours() -> Array:
 	for r: Dictionary in j.rows:
 		if r.k == "down" and shots.has(r.m):
 			var f: Dictionary = shots[r.m]
-			var l := Vector2(f.x - r.x, f.y - r.y).length() / 10.0
+			var l := Vector2(f.x - r.x, f.y - r.y).length() / 200.0      # In screens, as in the arsenal.
 			if l > d:
 				d = l
 				far = r
 	if far and j.units.has(far.by):
-		add.call("Longest kill", far.by, "shot down %s from %.1f units away with %s" % [who(far.at), d, one(far.w)])
+		add.call("Longest kill", far.by, "shot down %s from %.1f screens away with %s" % [who(far.at), d, one(far.w)])
 	var top := {}
 	for s: Dictionary in strikes:
 		if s.hits and (top.is_empty() or s.hits.size() + s.sunk.size() * 3 > top.hits.size() + top.sunk.size() * 3):
@@ -486,13 +504,27 @@ func honours() -> Array:
 	if top:
 		var from: Dictionary = top.shots[0]
 		out.append({"title": "Deadliest strike", "icon": from.w, "s": top.s, "name": "Strike %d, %s" % [top.n, nation(top.s)], "strike": top.n,
-			"text": "%s of %d%s" % [many(top.hits.size(), "hit"), top.shots.size(), ", sank %s" % list(top.sunk.map(func(r: Dictionary) -> String: return who(r.at))) if top.sunk else ", sank nobody"]})
+			"text": "%d of %s hit%s" % [top.hits.size(), many(top.shots.size(), "missile"), "" if top.shots.size() > 1 else "s"]
+				+ (", sank %s" % list(_names(top.sunk)) if top.sunk else "")
+				+ ("%s wrecked %s" % [" and" if top.sunk else ",", list(wrecked(top).map(func(i: int) -> String: return "%s (lost at %s)" % [who(i), clock(j.units[i].end)]))] if wrecked(top) else "")})
 	id = best.call(func(i: int) -> int: return u[i].made.size() * 10 + u[i].sunk.size() * 15)
 	if id:
 		add.call("Deadliest attacker", id, "%s on ships%s" % [many(u[id].made.size(), "hit"), ", sank %s" % list(_names(u[id].sunk)) if u[id].sunk else ""])
 	id = best.call(func(i: int) -> int: return u[i].hits.size() if j.units[i].kind != "jet" and j.units[i].fate == "" else 0)
 	if id and u[id].hits.size() > 1:
 		add.call("Toughest ship", id, "took %s and is still afloat" % many(u[id].hits.size(), "hit"))
+	return out
+
+
+## Ships that this strike hit harder than any other and that were lost later, though not to the last hit of this strike.
+func wrecked(s: Dictionary) -> Array:
+	var out := []
+	for r: Dictionary in s.hits:
+		if r.at in out or not j.units[r.at].fate or s.sunk.any(func(q: Dictionary) -> bool: return q.at == r.at):
+			continue
+		var by := {}
+		for q: Dictionary in u[r.at].hits: by[q.st] = by.get(q.st, 0) + 1
+		if by[s.n] == by.values().max(): out.append(r.at)
 	return out
 
 

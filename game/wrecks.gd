@@ -176,7 +176,7 @@ func _break(w: Piece) -> void:
 		return
 	if w.type == "e2c":
 		_piece(w, "dome")
-	if w.type == "b52g":
+	if w.type == "b52h":
 		for i in 1 + randi() % 3:
 			_piece(w, "pod", i % 2 == 0)
 	elif not w.type in Battle.HELOS:

@@ -3,6 +3,7 @@ extends MultiMeshInstance2D
 ## Thousands of particles in one draw call. Adding one is cheap and nothing is updated afterwards.
 
 enum { SMOKE, FIRE, RING, GLOW }
+const PLUME := 0.3             ## Smoke that the wind takes along.
 const WRAP := 32.0
 const LONGEST := 14.0
 
@@ -34,7 +35,7 @@ func setup(capacity: int, additive := false) -> Puffs:
 	return self
 
 
-func add(pos: Vector2, size: float, life: float, kind: int, tint: Color, stretch := Vector2.ONE, rot := 0.0) -> void:
+func add(pos: Vector2, size: float, life: float, kind: float, tint: Color, stretch := Vector2.ONE, rot := 0.0) -> void:
 	var i := _head
 	_head = (_head + 1) % cap
 	if _used == cap:

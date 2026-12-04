@@ -4,6 +4,8 @@ render_mode blend_mix, depth_draw_never, cull_disabled, specular_schlick_ggx;
 uniform sampler2D sheet : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 frame = vec4(0.0);    // Middle of her sprite in the sheet, and how much of the sheet a metre is.
 uniform vec2 turn = vec2(1.0, 0.0);// Her heading, cosine and sine.
+uniform vec2 head = vec2(1.0, 0.0);// The same, but not in steps.
+uniform float soak = 0.0;          // How wet her sides are: 0 sails dry, 1 is in trouble.
 uniform float look = 1.0;          // 1 wears the sprite, 0 wears her own paint in the light of the moment.
 uniform vec3 team : source_color = vec3(0.25, 0.55, 1.0);
 uniform float burnt[16];
@@ -14,8 +16,9 @@ uniform float glow = 0.0;          // How hot the torn edge is.
 uniform vec3 ray = vec3(0.0, 1.0, 0.0);  // Towards the camera, in model space.
 uniform float murk = 12.0;         // Metres until the water hides her.
 varying vec3 n0;
+varying vec3 n1;
 
-void vertex() { m = VERTEX; w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; n0 = NORMAL; }
+void vertex() { m = VERTEX; w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; n0 = NORMAL; n1 = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 
 vec3 scorch(vec3 c, vec3 p) {
 	float i = clamp((0.5 - p.x / len) * sections - 0.5, 0.0, sections - 1.0);
@@ -34,13 +37,16 @@ void fragment() {
 		vec2 q = m.xz + m.y * vec2(0.3, 0.8);
 		c = COLOR.rgb;
 		float k = clamp((min(c.r, c.b) - c.g) / max(max(c.r, c.b), 0.01) * 1.7, 0.0, 1.0);
-		c = mix(c * (0.82 + 0.3 * noise(q * 0.22) + 0.1 * noise(q * 0.9)), team, k);
+		c = mix(c * (0.82 + 0.3 * noise(q * 0.22) + 0.1 * noise(q * 0.9)), team * 0.5, k);      // Half, because the light comes on top.
+		if (m.y > 1.5) c += 0.022 * (1.0 - smoothstep(0.0, 0.09, max(c.r, max(c.g, c.b))));      // The tar of the deck as grey as on the sprite.
 		if (m.y < 1.5) c *= 0.75 + 0.5 * noise(vec2(m.x * 0.06, m.y * 0.7 + m.z * 0.1) + seed);          // Growth and rust on the bottom.
 		// The sprite, thrown onto her from where the camera was while she floated level.
 		vec2 g = vec2(m.x * turn.x - m.z * turn.y, m.x * turn.y + m.z * turn.x);
 		vec4 t = texture(sheet, frame.xy + vec2(g.x, g.y * 0.809 - m.y * 0.588) * frame.zw);
 		vec3 n = vec3(n0.x * turn.x - n0.z * turn.y, n0.y, n0.x * turn.y + n0.z * turn.x);
 		float s = look * step(0.9, t.a) * smoothstep(0.0, 0.12, dot(n, vec3(0.0, 0.809, 0.588)));
+		t.rgb *= leans(vec3(n0.x * head.x - n0.z * head.y, n0.y, n0.x * head.y + n0.z * head.x), n1);
+		t.rgb *= 1.0 - 0.5 * soak * smoothstep(4.6, 0.6, w.y);
 		float hi = max(t.r, t.b);
 		t.rgb = mix(t.rgb, team * (0.35 + hi * 0.75), clamp((min(t.r, t.b) - t.g) / max(hi, 0.01) * 1.7, 0.0, 1.0));
 		c = scorch(c, m); t.rgb = scorch(t.rgb, m);

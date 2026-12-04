@@ -3,7 +3,8 @@ extends Node
 
 const GAP := {"asm": 70, "sam": 60, "pop": 70, "fox": 60, "fox2": 60, "phoenix": 120, "flare": 120, "chaff": 160, "hit": 60, "ciws": 260, "gun": 70, "fireball": 90, "splash": 90, "snap": 110, "jet": 500, "radio": 900, "contact": 400, "ping": 300, "deep": 120, "torp": 200}
 const FILE := "user://settings.cfg"
-var level := {"music": 0.6, "sfx": 0.8, "shake": 0.5,      ## 0 to 1. Half is the normal amount of shaking.
+const VOLUME := {"music": 0.45, "sfx": 0.55}      ## What a new player starts with, and what the lab records.
+var level := {"music": VOLUME.music, "sfx": VOLUME.sfx, "shake": 0.5,      ## 0 to 1. Half is the normal amount of shaking.
 	"names": 0.0, "log_kill": 1.0, "log_damage": 0.0, "log_stop": 0.0, "log_ours": 1.0, "log_theirs": 1.0}      # Only on or off.
 var keep := true           ## Off in the lab and the tests: they must not touch the settings of the player.
 var _sounds := {}
@@ -17,6 +18,9 @@ func _ready() -> void:
 	for bus: String in ["music", "sfx"]:
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+	var top := AudioEffectHardLimiter.new()      # Ten explosions at once stay clean.
+	top.ceiling_db = -1.0
+	AudioServer.add_bus_effect(0, top)
 	var cfg := ConfigFile.new()
 	if cfg.load(FILE) == OK:
 		for k: String in level:

@@ -88,6 +88,7 @@ class Sub extends Ship:
 	var skin := 0
 	var empty := false          ## Going home for torpedoes and missiles.
 	var up := false             ## At the surface: less water comes in, but everybody sees it and guns reach it.
+	var rise := 0               ## Seconds it has wanted to come up, with somebody above it.
 	var fire_at := 0
 	var away_until := 0         ## Getting away after firing.
 	var search := 0
@@ -323,6 +324,13 @@ func rnd(n: int) -> int:
 
 func order(fleet: int, o: Dictionary) -> void:
 	_orders.append([fleet, o])
+
+
+## Orders given while the battle stands still count at once, and go into the log as if they came with the next tick.
+func order_now() -> void:
+	tick += 1
+	_run_orders()
+	tick -= 1
 
 
 func _run_orders() -> void:
@@ -598,6 +606,8 @@ func _assign_roles(f: Fleet) -> void:
 		var role: int = Role.STRIKE if i < strike else (Role.DEFEND if i < n - scouts else Role.SCOUT)
 		if not p.on_strike:
 			p.role = role
+			if p.st == P.QUEUED and role == Role.STRIKE:
+				p.st = P.READY      # Strike jets wait on deck until they are sent.
 			if p.st == P.READY and Data.PLANES[p.type].has("clean") and p.clean == (role == Role.STRIKE):
 				# Wrong weapons under the wings: the deck crew swaps them.
 				if tick == 0:

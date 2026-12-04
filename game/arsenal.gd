@@ -24,7 +24,7 @@ const FACTS := {
 	"su33": "The naval Su-27: huge, agile and able to carry twelve air-to-air missiles. It has to take off from a ski jump.",
 	"ka31": "A helicopter with a six-metre radar that unfolds under its belly. Slower and lower than a Hawkeye, but it fits on a carrier without catapults.",
 	"tu22m3": "A supersonic bomber flying from land. A regiment of these, each with Kh-22s, was the attack the US Navy trained for every week of the Cold War. Too big to dodge, so it throws out clouds of chaff.",
-	"b52g": "Eight engines, 56 metres of wing, in service since the fifties. In the eighties two squadrons trained to sink ships, with eight to twelve Harpoons under the wings of each bomber. Cannot dodge anything, but now and then one limps home burning.",
+	"b52h": "Eight engines, 56 metres of wing, built in the early sixties and still flying. The last version, with stronger and wider fan engines. Since the nineties nobody sits at tail guns any more, and eight to twelve Harpoons fit under the wings. Cannot dodge anything, but now and then one limps home burning.",
 	"bazalt": "The older brother of the Granit: almost five tonnes, two and a half times the speed of sound. One missile of a salvo flies high and tells the others where to go.",
 	"granit": "Seven tonnes, two and a half times the speed of sound and a warhead of 750 kilos. A salvo flies together and shares out its targets.",
 	"moskit": "Three times the speed of sound, a few metres above the waves. Once it is over the horizon a ship has less than half a minute left.",
@@ -52,7 +52,7 @@ var _hot: Array = []
 
 
 static func units(n: String) -> Array:
-	return [["SHIPS AND SUBMARINES", ["nimitz", "ticonderoga", "burke", "losangeles"]], ["AIRCRAFT", ["f14b", "fa18c", "b52g", "e2c", "sh60"]], ["ANTI-SHIP MISSILES", ["harpoon"]], ["TORPEDOES", ["mk48", "mk46"]], ["AIR-TO-AIR MISSILES", ["phoenix", "amraam", "aim7", "sidewinder"]], ["AIR DEFENCE MISSILES", ["sm2", "sparrow"]]] if n == "usa" \
+	return [["SHIPS AND SUBMARINES", ["nimitz", "ticonderoga", "burke", "losangeles"]], ["AIRCRAFT", ["f14b", "fa18c", "b52h", "e2c", "sh60"]], ["ANTI-SHIP MISSILES", ["harpoon"]], ["TORPEDOES", ["mk48", "mk46"]], ["AIR-TO-AIR MISSILES", ["phoenix", "amraam", "aim7", "sidewinder"]], ["AIR DEFENCE MISSILES", ["sm2", "sparrow"]]] if n == "usa" \
 		else [["SHIPS AND SUBMARINES", ["kuznetsov", "kirov", "slava", "sovremenny", "oscar"]], ["AIRCRAFT", ["su33", "tu22m3", "ka31", "ka27"]], ["ANTI-SHIP MISSILES", ["granit", "bazalt", "moskit", "kh22"]], ["AIR-TO-AIR MISSILES", ["r27", "r27t", "r73"]], ["TORPEDOES", ["type65", "umgt"]], ["AIR DEFENCE MISSILES", ["s300f", "uragan", "kinzhal"]]]
 
 
@@ -128,7 +128,7 @@ func _draw() -> void:
 	for i in 2:
 		var n: String = ["usa", "russia"][i]
 		var r := Rect2(x0 + 270 + i * 160, 50, 150, 46)
-		var c: Color = Art.TEAM[i]
+		var c: Color = Art.paint(i)
 		draw_rect(r, c.darkened(0.6) if side == n else Color(0.05, 0.1, 0.13))
 		draw_rect(r, c if side == n else Color(1, 1, 1, 0.25 if r.has_point(m) else 0.1), false, 2)
 		_t(r.position + Vector2(75 - Hud.BOLD.get_string_size(Data.NATIONS[n].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x / 2, 31), Data.NATIONS[n].name, 20, Color.WHITE, Hud.BOLD)

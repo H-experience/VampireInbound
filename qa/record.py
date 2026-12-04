@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "build/qa"; OUT.mkdir(parents=True, exist_ok=True)
 (ROOT / "build/.gdignore").touch()
 names = re.findall(r'"(\w+)": \[[\d.]+, "(?:usa|russia)"', (ROOT / "qa/lab.gd").read_text())
-STILL = ("menu", "arsenal", "settings", "debrief")
+STILL = ("paused", "menu", "arsenal", "settings", "debrief")
 
 def frozen(raw):
     """The desktop sometimes stops drawing a covered window, and the recording stands still."""

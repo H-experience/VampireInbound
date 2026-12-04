@@ -43,13 +43,13 @@ func step() -> void:
 
 
 func _colour(z: Dictionary) -> Color:
-	return Color(0.7, 0.8, 0.8) if z.owner < 0 else Art.TEAM[z.owner]
+	return Color(0.7, 0.8, 0.8) if z.owner < 0 else Art.paint(z.owner)
 
 
 func _draw_zone(i: int) -> void:
 	var z: Dictionary = b.sim.zones[i]
 	if z.t > 0 and z.by >= 0:
-		_all[i].draw_arc(Vector2.ZERO, R * 0.94, -PI / 2, -PI / 2 + TAU * z.t / 8.0, 48, Color(Art.TEAM[z.by], 0.9), 6.0 / b.cam.zoom.x)
+		_all[i].draw_arc(Vector2.ZERO, R * 0.94, -PI / 2, -PI / 2 + TAU * z.t / 8.0, 48, Color(Art.paint(z.by), 0.9), 6.0 / b.cam.zoom.x)
 	b._text(_all[i], Vector2.ZERO, "SEA ZONE" if z.owner < 0 else ("SECURED" if z.owner == b.me.team else "ENEMY HELD"), 22, Color(_colour(z), 0.5))
 
 

@@ -45,6 +45,7 @@ func show_(file: String) -> void:
 	_open.esc = func() -> void:
 		_open.queue_free()
 		_open = null
+		Art.swap = false
 	_open.buttons = [["Back", _open.esc]]
 
 
@@ -53,6 +54,7 @@ func _t(p: Vector2, s: String, sz: int, c := Hud.INK, f: Font = Hud.FONT) -> voi
 
 
 func _draw() -> void:
+	if _open: return
 	_hot.clear()
 	var m := get_local_mouse_position()
 	draw_rect(Rect2(Vector2.ZERO, size), Debrief.BACK)
@@ -72,10 +74,11 @@ func _draw() -> void:
 	for i in _all.size():
 		var h: Dictionary = _all[i][1]
 		var me: int = h.side
+		var flag := 1 if h.players[me].nation == "russia" else 0
 		var r := Rect2(x, 156 + i * step, 1400, step - 4)
 		draw_rect(r, Color(0.09, 0.17, 0.205) if r.has_point(m) else Debrief.PANEL)
-		draw_rect(Rect2(r.position, Vector2(6, r.size.y)), Art.TEAM[me])
-		Command.pic(self, Data.NATIONS[h.players[me].nation].carrier, me, Rect2(r.position + Vector2(16, 2), Vector2(104, r.size.y - 4)))
+		draw_rect(Rect2(r.position, Vector2(6, r.size.y)), Art.paint(flag))
+		Command.pic(self, Data.NATIONS[h.players[me].nation].carrier, flag, Rect2(r.position + Vector2(16, 2), Vector2(104, r.size.y - 4)))
 		var won := {"won": ["Victory", Hud.GREEN], "lost": ["Defeat", Color(1, 0.5, 0.4)]}.get(h.end, ["Left early", Debrief.DIM]) as Array
 		var text := [str(h.date).left(16), "%s against %s" % [Data.NATIONS[h.players[me].nation].name, Data.NATIONS[h.players[1 - me].nation].name], str(h.level).capitalize(), won[0], Tally.clock(h.tick)]
 		for s: int in [me, 1 - me]:
