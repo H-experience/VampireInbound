@@ -39,9 +39,9 @@ void fragment() {
 		c *= 0.9 + 0.2 * ray;
 	} else if (kind < 1.5) {          // Its light on the waves.
 		vec2 u = vec2(px.x * 0.8 + px.y * 0.6, px.y * 0.8 - px.x * 0.6);                          // Along the swell.
-		float n = noise(vec2(u.x / 7.0 - now * 1.6, u.y / 21.0)) * 0.55 + noise(vec2(u.x / 19.0 - now, u.y / 60.0)) * 0.45;
-		float fall = pow(max(0.0, 1.0 - d), 1.6), l = fall * fall * 0.6 + fall * smoothstep(0.5, 0.85, n + fall * 0.15) * 1.1;
-		COLOR = vec4(tint.rgb * l * tint.a * pow(1.0 - age, 1.5) * (0.88 + 0.12 * sin(now * 61.0 + seed * 9.0)), 0.0);
+		float n = noise(vec2(u.x / 4.5 - now * 1.6, u.y / 13.0)) * 0.6 + noise(vec2(u.x / 13.0 - now, u.y / 38.0)) * 0.4;
+		float fall = pow(max(0.0, 1.0 - d), 1.6), l = fall * fall * 0.7 + fall * smoothstep(0.45, 0.85, n + fall * 0.15) * 0.9;
+		COLOR = vec4(tint.rgb * l * tint.a * (1.0 - age) * (0.88 + 0.12 * sin(now * 61.0 + seed * 9.0)), 0.0);
 	} else if (kind < 2.5) {          // White water that stays and falls apart.
 		float n = noise(px / 11.0 + seed * 60.0) * 0.5 + noise(px / 5.0 - seed * 30.0 + age) * 0.3 + noise(px / 29.0) * 0.4;
 		a = smoothstep(0.25, 0.55, n + 0.75 - d * (0.95 + 0.2 * n) - age * 0.95) * (1.0 - age * 0.7);
@@ -49,12 +49,11 @@ void fragment() {
 	} else if (kind < 3.5) {          // A piece falls in: a little crown and a ring.
 		float up = smoothstep(0.12 + 0.06 * noise(vec2(q.y * 9.0, seed * 50.0)), 0.02, abs(q.x + 0.05 * sin(seed * 90.0) * q.y)) * step(q.y, 0.05) * step(-0.95 * sin(min(1.0, age * 1.4) * 3.14), q.y);
 		float r = length(q * vec2(1.0, 1.25));
-		a = max(up * 0.95, 0.8 * smoothstep(0.12, 0.0, abs(r - 0.15 - 0.7 * sqrt(age))) * (1.0 - age));
+		a = max(up * 0.95, 0.6 * smoothstep(0.2, 0.0, abs(r - 0.1 - 0.6 * sqrt(age))) * (1.0 - age) * smoothstep(0.25, 0.7, noise(q * 5.0 + seed * 30.0)));
 	} else {                          // Scorched pieces that float for a while.
 		vec2 s = abs(vec2(q.x * cos(seed * 44.0) + q.y * sin(seed * 44.0), q.y * cos(seed * 44.0) - q.x * sin(seed * 44.0)));
 		float piece = step(s.x + 0.25 * s.y * sin(seed * 70.0), 0.55) * step(s.y, 0.16 + 0.2 * fract(seed * 13.0)) ;
-		a = piece; c = mix(c, vec3(0.75, 0.85, 0.88) * light, smoothstep(0.1, 0.0, abs(q.y - 0.42) ) * step(s.x, 0.6) * 0.0);
-		a = max(a, 0.35 * smoothstep(0.75, 0.5, d)); c = mix(vec3(0.62, 0.75, 0.78) * light, c, piece);
+		a = max(piece, 0.3 * smoothstep(0.75, 0.4, d)); c = mix(vec3(0.62, 0.75, 0.78) * light, c, piece);
 		a *= smoothstep(1.0, 0.8, age) * smoothstep(0.0, 0.03, age);
 	}
 	if (kind < 0.5 || kind > 1.5) COLOR = vec4(c, 1.0) * clamp(a * tint.a, 0.0, 1.0);

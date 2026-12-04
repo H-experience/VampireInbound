@@ -112,7 +112,7 @@ void main() { vec2 px = vec2(gl_GlobalInvocationID.xy), res = vec2(imageSize(A))
 			if (fine > 0.) { float n = fbm(p * 11. - vec3(0, 0, t * .8)); s.x *= 1. + fine * .9 * (n - .55); s.zw = max(s.zw * (1. + fine * (n - .5) * 2.) - fine * .03 * n, 0.); }
 			vec3 l = textureLod(L, u, 0.).xyz, v = textureLod(V, u, 0.).xyz; float f = smoothstep(hot.x, hot.y, s.x);
 			float sg = s.z * k.x + s.w * k.y + f * k.z, q = exp(-sg * st), al = 1. - q;
-			float e = f * f * (.25 + 1.1 * s.x * s.x) * hot.z * min(1., sg) + l.z * bright * (s.z * k.x) / max(sg, 1e-4);
+			float e = f * f * (.12 + 1.3 * s.x * s.x * s.x) * hot.z * min(1., sg) + l.z * bright * (s.z * k.x) / max(sg, 1e-4);
 			c += tr * al * vec4(l.x * mix(1., .3, f), l.y * mix(1., .3, f), e, 1.); mv += tr * al * vec3(v.x, dot(v, up), 1.); tr *= q; }
 		sum += c; }
 	sum /= ss * ss; imageStore(A, ivec2(px), sum); imageStore(M, ivec2(px), vec4(mv.xy / max(mv.z, 1e-4), mv.z / (ss * ss), 1.)); }""")
