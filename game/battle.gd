@@ -823,7 +823,7 @@ func _event(e: Array) -> void:
 		"burning":
 			var j: Sim.Jet = e[1]
 			if sees(j):
-				blasts.air(over_sea(j), 0.8 if j.raid else 0.45, over_sea(j).distance_to(pos(j.x, j.y)))
+				blasts.shot(over_sea(j), 0.8 if j.raid else 0.5, over_sea(j).distance_to(pos(j.x, j.y)))
 				_tags.append([over_sea(j) - Vector2(0, 40), ["", "ENGINE OUT, RTB", "LOSING FUEL, RTB", "EMERGENCY, RTB", "CONTROLS HIT, RTB"][j.wound], Color(1.0, 0.6, 0.3), 0.0])
 				sound("pop", over_sea(j), -4.0)
 		"stopped":
@@ -831,7 +831,9 @@ func _event(e: Array) -> void:
 			if _can_see(m):
 				var p := pos(m.x, m.y) - Vector2(0, height(m))
 				var big := 1.0 if m.skim else 1.5
-				blasts.air(p, 0.5 * big, height(m), pos(m.x - m.px, m.y - m.py).normalized())
+				var way := pos(m.x - m.px, m.y - m.py).normalized()
+				blasts.shot(p, 0.5 * big, height(m), way)
+				if m.type in ["granit", "kh22", "bazalt"]: blasts.air(p, 0.62, height(m), way)      # As big as a fighter, and still full of fuel.
 				pyro.shatter(m)
 				sound("pop", p, -7.0)
 		"missed":      # It loses the target, shoots past and blows itself up.
@@ -1033,7 +1035,7 @@ func _ship_sunk(s: Sim.Ship, how: int) -> void:
 		what = what.trim_suffix(".") + ", " + s.hull.reason + "."
 	say(start(what % called(s)), tone(s, Color(1, 0.45, 0.35)) if mine else Color(0.6, 1, 0.65))
 	if how == Hull.Fate.EXPLODED:
-		blasts.magazine(p, 1.45 if s.slot < 0 else 1.0, v.along(1.0).normalized() if v else Vector2.RIGHT)
+		blasts.magazine(p, 1.45 if s.slot < 0 else 1.0, v.along(1.0).normalized() if v else Vector2.RIGHT, v.l * 0.42 if v else 80.0)
 		wave(p, 900, 1.1, 0.008)
 		_flash = maxf(_flash, 0.17)
 	else:
@@ -1463,7 +1465,7 @@ func _decoys(delta: float) -> void:
 				pyro.rocket(f, q, f[2], look[1], look[2] * 0.7, Color(look[0], 0.2), 0.0)
 				if t >= 1.0:
 					blasts.flash(f[1], 90)
-					blasts.film("air_a", f[1], 75, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.4, 0.4, 0.4), 1.3)
+					blasts.film("shot_" + "abcd"[randi() % 4], f[1], 80, 0.0, 1.0 if randf() < 0.5 else -1.0, randf_range(-1.3, 1.3), Color(0.45, 0.45, 0.45), 1.3)
 			"shell":
 				var way: Vector2 = f[2] - f[1]
 				if before < 0.0:

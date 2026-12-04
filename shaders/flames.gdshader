@@ -36,8 +36,8 @@ void fragment() {
 		vec4 t = mix(texture(films, ua), texture(films, ub), mixed);
 		vec2 h = k.x < 0.5 ? t.rg : t.ba;
 		float e = h.x * h.x * k.y;
-		c = ramp(e) * (0.92 + 0.2 * e) + vec3(0.03, 0.028, 0.026) * h.y * light;
-		a = h.y * (0.8 - 0.35 * clamp(e * 1.5, 0.0, 1.0));
+		c = ramp(e * 0.76) * (0.92 + 0.2 * e) + vec3(0.03, 0.028, 0.026) * h.y * light;
+		a = max(h.y * (0.8 - 0.35 * clamp(e * 1.5, 0.0, 1.0)), c.r * 0.97);      // It covers most of what is behind it, or it turns green over foam.
 		c *= tint.a;
 		a *= tint.a;
 	} else if (k.x < 2.5) {                                              // GLOW: strength is how much it flickers, the last one a white core.
@@ -53,7 +53,7 @@ void fragment() {
 	} else if (k.x < 4.5) {                                              // SHARD: a torn piece, glowing at its edges. strength is how hot.
 		float w = atan(p.y, p.x), e = 0.50 + 0.22 * sin(w * 2.0 + k.z * 40.0) + 0.16 * sin(w * 5.0 + k.z * 90.0);
 		a = 1.0 - smoothstep(-0.06, 0.02, r - e);
-		c = mix(tint.rgb * light * (0.8 + 0.5 * p.y), ramp(0.55 + 0.35 * k.y), k.y * smoothstep(-0.34, -0.02, r - e)) * a;
+		c = mix(tint.rgb * light * (0.8 + 0.5 * p.y), ramp(0.38 + 0.4 * k.y), k.y * smoothstep(-0.34, -0.02, r - e)) * a;
 	} else if (k.x < 5.5) {                                              // CHAFF: ten thousand strips that turn in the light.
 		float w = k.z * 9.0;
 		vec2 g = mat2(vec2(cos(w), sin(w)), vec2(-sin(w), cos(w))) * p * (24.0 + 8.0 * fract(k.z * 7.7)) + texture(wisps, p * 0.13 + k.z).rr * vec2(3.0, -3.0) + 60.0, q = floor(g), o = fract(g) - 0.5;

@@ -7,7 +7,7 @@ class_name Pyro
 
 const FIRELIGHT := Color(1.0, 0.43, 0.13)
 const WIND := Vector2(46, -21)            ## Pixels a second, as the fires in art/fires.py were filmed.
-const SOOT := Color(0.085, 0.08, 0.076)
+const SOOT := Color(0.098, 0.079, 0.069)  ## Brown: grey smoke in front of yellow flames looks green.
 const FOUGHT := Color(0.215, 0.195, 0.18)  ## Smoke of a fire the crew puts water on.
 const STEAM := Color(0.92, 0.95, 0.97)
 const DROP := 150.0                       ## How fast pieces fall.
@@ -111,6 +111,7 @@ func step(delta: float) -> void:
 	_launchers()
 	_shoot(delta)
 	_fall(delta)
+	b.blasts.burn(delta)
 
 
 func seen(p: Vector2, room := 0.0) -> bool:

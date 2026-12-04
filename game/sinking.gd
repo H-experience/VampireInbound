@@ -61,7 +61,7 @@ const SCRIPT := {
 		"low": [[2.5, -6, 0.24, -0.08, 84], [5, 14, 0.25, -0.02, 104], [9, 46, 0.22, 0.0, 128], [12, 68, 0.21, 0.01, 140], [13.5, 72, 0.2, 0.0, 144], [17.5, 83, 0.2, -0.4, 160, 1.9]],
 		"high": [[1.4, -4, 0.26, 0.004, 78, 2.4], [2.4, 4, 0.27, -0.014, 88], [4, 3, 0.275, -0.006, 82], [7, 18, 0.27, -0.008, 76], [11, 50, 0.25, 0.006, 64], [14, 74, 0.24, 0.022, 58], [17, 80, 0.24, 0.012, 54], [22.5, 88, 0.24, -0.42, 30, 2.0]],
 		"crash": [[1.4, 1]], "end": 23.0},
-	How.GRAND_BLAST: {"snap": 5.0, "cut": 0.05, "whole": [[2, 1, 0.0, 3], [4, 4, -0.006, 6], [5.1, 7, -0.01, 7]],
+	How.GRAND_BLAST: {"snap": 5.0, "cut": 0.05, "whole": [[0.35, -2, 0.014, -4, 0.6], [1.3, 2, -0.014, 4, 1.7], [2.4, 1, -0.004, 2], [4, 4, -0.006, 6], [5.1, 7, -0.01, 7]],
 		"low": [[0.8, 16, 0.28, 0.03, -4, 0.6], [1.8, 7, 0.3, -0.018, 0, 1.8], [3.4, 11, 0.3, -0.006, 5], [8, 40, 0.28, -0.004, 9], [11.5, 66, 0.25, 0.012, 12], [13.5, 72, 0.24, 0.0, 14], [18, 83, 0.24, -0.4, 28, 1.9]],
 		"high": [[0.9, 20, 0.28, 0.045, 10, 0.6], [2.1, 5, 0.31, -0.02, 4, 1.8], [3.8, 9, 0.31, -0.006, -2], [8.5, 30, 0.29, -0.002, -6], [13, 60, 0.27, 0.014, -9], [16, 78, 0.26, 0.025, -10], [18.5, 82, 0.26, 0.005, -12], [23.5, 89, 0.26, -0.42, -42, 2.0]],
 		"crash": [[1.8, 0], [2.1, 1]], "end": 24.0},
@@ -245,7 +245,7 @@ func _script() -> void:
 	_keys[0] = [first]
 	for k: Array in SCRIPT[how].whole:
 		var q := k.duplicate()
-		if k[1] < 20.0:
+		if k[1] < 20.0 and not (how == How.GRAND_BLAST and k[0] < 1.0):      # Only a magazine lifts her.
 			q[2] = minf(k[2], first[2])
 		q[1] = maxf(k[1], first[1])
 		q[3] = maxf(k[3], first[3])
@@ -569,6 +569,7 @@ func _moments() -> void:
 	if sc.snap < 90.0 and _once("blast", maxf(0.0, sc.snap - (1.5 if big else 0.7)) if not hard else sc.snap):
 		var p := on_map(where(cut, high * 0.5, 0))
 		if not hard: b.explode(p, 1.5 if big else 0.7, true)
+		elif big: b.blasts.magazine(p, 1.1, v.along(1.0).normalized(), v.l * 0.3, true)      # The second one breaks her.
 		for i in 16 if big else 8:
 			b._sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(50, 210) * f - Vector2(0, 80), 0.0, randf_range(0.6, 1.5), randf_range(0.8, 1.5)])
 		b._flash = maxf(b._flash, 0.14 if big else 0.04)

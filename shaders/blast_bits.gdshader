@@ -9,6 +9,7 @@ const float DRAG = 0.9;               // As in game/blasts.gd.
 const float PULL = 190.0;
 varying vec2 at;                      // Seconds since the piece came by, how far from the middle.
 varying flat vec4 is;                 // Age, smoke, seed, how hot.
+varying float left;                   // Seconds until it is in the water.
 varying float run;                    // Along the way in pixels.
 
 vec3 way(vec2 o, vec2 v, vec2 up, float t) {      // Place on the screen, and height.
@@ -29,6 +30,7 @@ void vertex() {
 		VERTEX = p.xy + along.yx * vec2(-1.0, 1.0) * (UV.y - 0.5) * 2.0 * wide + along * (UV.x < 0.01 ? size * 0.6 : 0.0);
 		at = vec2(since, UV.y * 2.0 - 1.0); is = vec4(age, smoky, INSTANCE_CUSTOM.w, COLOR.g);
 		run = length(p.xy - o) / (6.0 + size * 2.0);
+		left = life - t;
 		COLOR = vec4(COLOR.b, hang, life, size);
 	}
 }
@@ -44,7 +46,7 @@ void fragment() {
 	vec3 hot = mix(vec3(0.9, 0.16, 0.02), vec3(1.0, 0.62, 0.2), smoothstep(0.15, 0.5, glow));
 	hot = mix(hot, vec3(1.0, 0.95, 0.75), smoothstep(0.5, 0.95, glow)) * min(1.0, glow * 2.5);
 	float n = noise(vec2(run * 1.6, at.y * 1.7 + is.z * 40.0)) * 0.6 + noise(vec2(run * 4.1 + 5.0, at.y * 3.0 - is.z * 30.0)) * 0.4;
-	float a = is.y * COLOR.r * smoothstep(1.0, 0.2, d + (n - 0.35) * 1.1) * pow(max(0.0, 1.0 - old), 1.6) * smoothstep(0.0, 0.05, at.x) * smoothstep(1.5, 6.0, run);
-	vec3 smoke = vec3(0.17, 0.16, 0.15) * (0.7 + 0.8 * n * (0.8 - 0.5 * at.y)) * light;
+	float a = is.y * COLOR.r * smoothstep(1.0, 0.2, d + (n - 0.35) * 1.1) * pow(max(0.0, 1.0 - old), 1.6) * smoothstep(0.0, 0.05, at.x) * smoothstep(1.5, 6.0, run) * mix(1.0, smoothstep(0.0, 0.22, left + 0.1 * n), step(COLOR.b, is.x));
+	vec3 smoke = vec3(0.195, 0.155, 0.135) * (0.7 + 0.8 * n * (0.8 - 0.5 * at.y)) * light;
 	COLOR = vec4(smoke * a + hot, a);
 }

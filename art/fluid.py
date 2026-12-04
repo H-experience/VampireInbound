@@ -84,6 +84,10 @@ void main() { ivec3 m = textureSize(V, 0); vec3 q = vec3(I) + .5; vec3 v = texel
 	for (int i = 0; i < 8; i++) { vec4 w = texelFetch(F, clamp(c + ivec3(i & 1, i >> 1 & 1, i >> 2), ivec3(0), m - 1), 0); lo = min(lo, w); hi = max(hi, w); }
 	r = clamp(r, lo, hi); vec3 e = min(q, vec3(m) - q); float edge = smoothstep(0., 6., min(e.x, min(e.y, I.z > m.z / 2 ? e.z : 99.)));
 	if (field == 1) r = max(r, 0.) * edge; imageStore(FO, I, r); }""")
+# Every bit of gas remembers where it was a moment ago. Noise looked up there is torn and rolled along with it, finer than the cells are.
+MARK = Shader(HEAD + """writeonly uniform image3D FO; void main() { imageStore(FO, I, vec4((vec3(I) + .5) * h + o, 1.)); }""")
+CARRY = Shader(HEAD + """uniform sampler3D V, F; writeonly uniform image3D FO;
+void main() { vec3 m = vec3(imageSize(FO)), u = (vec3(I) + .5) / m, s = dt / (h * m); vec3 v = textureLod(V, u - .5 * s * textureLod(V, u, 0.).xyz, 0.).xyz; imageStore(FO, I, textureLod(F, u - s * v, 0.)); }""")
 # How much of the sun and of the sky gets to a place, and how much the fire lights it.
 LIGHT = Shader(HEAD + """
 uniform sampler3D S, G; writeonly uniform image3D LO; uniform vec3 sun, k; uniform vec3 size;
@@ -101,7 +105,10 @@ void main() { vec3 m = vec3(imageSize(GO)), q = (vec3(I) + .5) / m, d = 1. / m; 
 	for (int i = 0; i < 3; i++) { vec3 w = vec3(0); w[i] = d[i] * 1.5; a += textureLod(G, q + w, 0.).x + textureLod(G, q - w, 0.).x; } imageStore(GO, I, vec4(max(e, a / 6. * .97))); }""")
 # One picture: sun, sky, heat, cover, and where everything is moving.
 FILM = Shader("layout(local_size_x=8,local_size_y=8) in;\n" + NOISE + """
-uniform sampler3D S, V, L; writeonly uniform image2D A, M; uniform vec3 o, size, k, hot; uniform vec4 win[1]; uniform int ss; uniform float bright, fine, t;
+uniform sampler3D S, V, L, Q0, Q1; writeonly uniform image2D A, M; uniform vec3 o, size, k, hot, sun; uniform vec4 win[1]; uniform int ss, torn; uniform float bright, fine, t, grain, veil; uniform vec2 turn, share;
+const mat3 R = mat3(.36, .48, -.8, -.8, .6, 0., .48, .64, .6);      // Turned for every size, or the grid of the noise shows.
+float folds(vec3 p) { float a = 0., w = .5; for (int i = 0; i < 4; i++) { a += w * (1. - abs(2. * noise(p) - 1.)); p = R * p * 2.13 + 11.; w *= .52; } return a; }      // About 0.2 to 0.9, sharp creases.
+vec2 torn_at(vec3 u, vec3 by) { vec2 a = vec2(0); for (int i = 0; i < 2; i++) { vec3 q = ((i == 0 ? textureLod(Q0, u, 0.).xyz : textureLod(Q1, u, 0.).xyz) + by) * grain; q = R * (q + .35 * sin(q.yzx * 1.3 + 2.)) + turn[i] * 17.3; a += share[i] * vec2(folds(q), fbm(q * .55 + 31.)); } return a; }
 void main() { vec2 px = vec2(gl_GlobalInvocationID.xy), res = vec2(imageSize(A)); vec4 sum = vec4(0); vec3 mv = vec3(0);
 	vec3 up = vec3(0, .809, .588), see = vec3(0, .588, -.809); float dens = 0.;
 	for (int j = 0; j < ss * ss; j++) { vec2 uv = (px + (vec2(j % ss, j / ss) + .5) / ss) / res, w = win[0].xy + vec2(uv.x, 1. - uv.y) * win[0].zw;
@@ -110,9 +117,12 @@ void main() { vec2 px = vec2(gl_GlobalInvocationID.xy), res = vec2(imageSize(A))
 		for (float x = 0.; x < far && tr > .004; x += st, p += see * st) { vec3 u = (p - o) / size; if (any(lessThan(u, vec3(0))) || any(greaterThan(u, vec3(1)))) continue;
 			vec4 s = textureLod(S, u, 0.); if (s.x + s.z + s.w < .002) continue;
 			if (fine > 0.) { float n = fbm(p * 11. - vec3(0, 0, t * .8)); s.x *= 1. + fine * .9 * (n - .55); s.zw = max(s.zw * (1. + fine * (n - .5) * 2.) - fine * .03 * n, 0.); }
-			vec3 l = textureLod(L, u, 0.).xyz, v = textureLod(V, u, 0.).xyz; float f = smoothstep(hot.x, hot.y, s.x);
-			float sg = s.z * k.x + s.w * k.y + f * k.z, q = exp(-sg * st), al = 1. - q;
-			float e = f * f * (.12 + 1.3 * s.x * s.x * s.x) * hot.z * min(1., sg) + l.z * bright * (s.z * k.x) / max(sg, 1e-4);
+			vec3 l = textureLod(L, u, 0.).xyz, v = textureLod(V, u, 0.).xyz; float lit = 1., heat = 1.;
+			if (torn == 1) {      // Soot lies in folds, and it is cooler there.
+				vec2 n = torn_at(u, vec3(0)), m = torn_at(u, sun * .35 / grain); float c = smoothstep(.42, .75, n.x), b = smoothstep(.28, .62, n.y); heat = mix(1., .06 + 1.5 * c * (.2 + b), veil);
+				s.x *= mix(1., .62 + .42 * c * (.45 + .75 * b), veil); s.z *= mix(1., .12 + 2.6 * (1. - c) * (1.25 - b), veil); lit = clamp(1. + 2.2 * (n.x - m.x) + .8 * (n.y - m.y), .35, 1.7); }
+			float f = smoothstep(hot.x, hot.y, s.x), sg = s.z * k.x + s.w * k.y + f * k.z, q = exp(-sg * st), al = 1. - q;
+			float e = heat * f * f * (.05 + 1.35 * s.x * s.x * s.x * s.x) * hot.z * f * k.z / max(sg, 1e-4) + l.z * bright * (s.z * k.x) / max(sg, 1e-4); l.xy *= vec2(lit, mix(1., lit, .5));
 			c += tr * al * vec4(l.x * mix(1., .3, f), l.y * mix(1., .3, f), e, 1.); mv += tr * al * vec3(v.x, dot(v, up), 1.); tr *= q; }
 		sum += c; }
 	sum /= ss * ss; imageStore(A, ivec2(px), sum); imageStore(M, ivec2(px), vec4(mv.xy / max(mv.z, 1e-4), mv.z / (ss * ss), 1.)); }""")
@@ -125,7 +135,7 @@ class Gas:
         T = lambda f, k=1: Tex(f, *[a // k for a in g.n])
         g.v, g.v2, g.a, g.b = T("rgba16f"), T("rgba16f"), T("rgba16f"), T("rgba16f"); g.s, g.s2 = T("rgba16f"), T("rgba16f")
         g.d = [T("r32f", 1 << k) for k in range(4)]; g.p = [T("r32f", 1 << k) for k in range(4)]
-        g.l, g.g, g.g2 = T("rgba16f", 2), T("r16f", 4), T("r16f", 4); g.t = 0.0; g.cfl = 4.0; g.fast = 1.0
+        g.l, g.g, g.g2 = T("rgba16f", 2), T("r16f", 4), T("r16f", 4); g.t = 0.0; g.q = [T("rgba16f", 2), T("rgba16f", 2)]; g.q2 = T("rgba16f", 2); g.born = [-9.0, -9.0]; g.turn = [0, 0]; g.share = [0.5, 0.5]
 
     def step(g, dt, emit, **c):
         n, h, kw = g.n, g.h, {"dt": dt, "h": g.h}
@@ -146,15 +156,20 @@ class Gas:
             src = g.s if f else g.v
             ADV(n, V=g.v, F=src, FO=(g.a, "w"), way=1.0, **kw); ADV(n, V=g.v, F=g.a, FO=(g.b, "w"), way=-1.0, **kw)
             FIX(n, V=g.v, F=src, A=g.a, B=g.b, FO=(g.s2 if f else g.v2, "w"), sharp=0.95, field=f, **kw)
+        half = [a // 2 for a in n]; last = 0.03 + 0.4 * min(g.t, 0.6)      # So long a pattern holds before it is stretched too far. The other one takes over meanwhile.
+        for i in (0, 1):
+            if g.t - g.born[i] >= last and (g.t - g.born[1 - i] >= last * 0.5 or g.born[i] < 0): MARK(half, FO=(g.q[i], "w"), h=h * 2, o=g.o); g.born[i] = g.t - (last * 0.5 if g.t == 0 and i else 0); g.turn[i] += 1 + i
+            CARRY(half, V=g.v, F=g.q[i], FO=(g.q2, "w"), dt=dt, h=h * 2); g.q[i], g.q2 = g.q2, g.q[i]
+        a = [max(1e-3, 1 - abs(2 * (g.t - b) / last - 1)) for b in g.born]; g.share = [x / sum(a) for x in a]
         g.v, g.v2, g.s, g.s2 = g.v2, g.v, g.s2, g.s; g.t += dt
 
-    def film(g, w, h, win, k=(9.0, 6.0, 2.5), hot=(0.12, 0.6, 1.0), bright=0.8, fine=0.0, ss=3, spread=9, soft=1.0, sun=(-0.52, 0.42, 0.74)):
+    def film(g, w, h, win, k=(9.0, 6.0, 2.5), hot=(0.12, 0.6, 1.0), bright=0.8, fine=0.0, ss=3, spread=9, soft=1.0, sun=(-0.52, 0.42, 0.74), grain=0.0, veil=1.0):
         """win: x, y of the lower left corner on the screen, then width and height, all in units."""
         q = [a // 4 for a in g.n]; GLOW(q, S=g.s, G=g.g, GO=(g.g2, "w"), first=1); g.g, g.g2 = g.g2, g.g
         for i in range(spread): GLOW(q, S=g.s, G=g.g, GO=(g.g2, "w"), first=0); g.g, g.g2 = g.g2, g.g
         LIGHT([a // 2 for a in g.n], S=g.s, G=g.g, LO=(g.l, "w"), sun=sun, k=[a * soft for a in k], size=g.size, o=g.o)
         a, m = Tex("rgba16f", w, h), Tex("rgba16f", w, h)
-        FILM((w, h), S=g.s, V=g.v, L=g.l, A=(a, "w"), M=(m, "w"), o=g.o, size=g.size, k=k, hot=hot, win=np.array(win), ss=ss, bright=bright, fine=fine, t=g.t)
+        FILM((w, h), S=g.s, V=g.v, L=g.l, A=(a, "w"), M=(m, "w"), o=g.o, size=g.size, k=k, hot=hot, win=np.array(win), ss=ss, bright=bright, fine=fine, t=g.t, sun=sun, grain=grain, veil=veil, torn=int(grain > 0), **(dict(Q0=g.q[0], Q1=g.q[1], turn=g.turn, share=g.share) if grain else {}))
         return a.read(), m.read()[..., :3]
 
 
