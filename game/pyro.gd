@@ -28,6 +28,7 @@ var _warm := {}                           ## id of a ship: her steel is lit by f
 var _guns := {}                           ## id of a ship: Gun
 var _lit: Array = []                      ## Flames out of launchers: [view, place on her, direction, from, seconds, length, width, colour]
 var _puff := 0.0
+var _jets: Array = []                    ## Water, drawn over the fires.
 
 
 ## A piece of something that falls into the sea, and may skip on it.
@@ -149,7 +150,7 @@ func burn(p: Vector2, f: float, delta: float, id: int, wide := 1.0, soot := SOOT
 		if f > 0.28 and z > 0.22:
 			blaze.fire(Flames.FIRE, p + Vector2(0, 1), (42.0 + 78.0 * f) * wide, 0.75 + 0.3 * f, fposmod(s + 0.43, 1.0), smoothstep(0.26, 0.45, f), 20.0 + 3.0 * s)
 	if delta <= 0.0: return
-	if randf() < delta * (1.2 + 2.0 * f) * much:
+	if randf() < delta * (2.2 + 1.4 * f) * much:
 		var g := (95.0 + 120.0 * f) * wide * randf_range(0.8, 1.25)
 		puff(p + Vector2(randf_range(2, 14), randf_range(-26, -10)) * wide * (0.4 + f), g, randf_range(8.0, 10.5) + 4.0 * f, Color(soot, 0.6 + 0.35 * f), Vector2(randf_range(0, 14), -randf_range(16, 34) * (0.6 + f)), 0.2, 0.5 + 0.9 * f)
 	if z > 0.45 and randf() < delta * 5.0 * f * much:
@@ -197,20 +198,26 @@ func _ship(v: ShipView, delta: float) -> void:
 		if i % 2 == 0 or f > 1.4 * had[i - 1]:
 			shine(p - Vector2(0, 8), (95.0 + 130.0 * f) * wide, minf(1.0, 0.35 + f), id * 0.31, 16.0)
 		if fought: _hose(v, i, p, f, delta)
+	for q: Array in _jets: blaze.put(Flames.HOSE, q[0], q[1], q[2], Color(0.93, 0.97, 1.0, 0.62), 1.0, q[3])
+	_jets.clear()
 	if night > 0.2 and all > 0.5: gleam.put(Flames.SHEEN, v.position + Vector2(0, 10), Vector2(v.l * 2.6, 0), Vector2(0, v.l * 1.7), Color(FIRELIGHT, minf(0.55, all * 0.16) * night), 0.25, v.s.id * 0.7)
 
 
 ## Two jets of water into the fire, and the steam where they hit.
 func _hose(v: ShipView, i: int, p: Vector2, f: float, delta: float) -> void:
 	if z > 0.55:
+		var n := v.s.hull.n
 		for k in 2:
-			var way := 1.0 if i < v.s.hull.n / 2 else -1.0
-			if k == 1 and i > 0 and i < v.s.hull.n - 1: way = -way
-			var from := v.position + v.section(i, 0.0) - v.along(way * (0.11 if v.s.slot < 0 else 0.15)) + v.along(0.0) + v.along(0.0, 0.02 * (k * 2 - 1)) - v.along(0.0)
-			var to := p + Vector2(sin(b.now * 0.9 + i + k * 2.0) * 7.0, cos(b.now * 0.7 + k) * 4.0)
-			var d := to - from
-			var high := 10.0 + d.length() * 0.35
-			blaze.put(Flames.HOSE, (from + to) / 2 - Vector2(0, high / 2), d, Vector2(0, high), Color(0.93, 0.97, 1.0, 0.85), 1.0, i * 0.17 + k * 0.4)
+			var at := i + (3 if k else -3)
+			if at < 0 or at >= n: at = clampi(i + (2 if k else -2), 0, n - 1)
+			var from := v.position + v.section(at, 0.03 * (k * 2 - 1))
+			var d := p + Vector2(sin(b.now * 0.9 + i + k * 2.0) * 7.0, cos(b.now * 0.7 + k) * 4.0) - from
+			d *= 0.85
+			if d.length() < 12.0: continue
+			var up := d.orthogonal().normalized()                              # The arc stands up on the screen, or to the side if the water runs up or down.
+			if up.y > 0.0: up = -up
+			var high := 7.0 + d.length() * 0.13
+			_jets.append([from + d / 2 + up * high / 2, d, -up * high, i * 0.17 + k * 0.4])
 	if delta > 0.0 and randf() < delta * (1.4 + 2.0 * f):
 		puff(p + Vector2(randf_range(-8, 8), -6), randf_range(46, 84) * (0.7 + 0.5 * f), randf_range(2.6, 4.4), Color(STEAM, 0.6), Vector2(randf_range(-10, 16), -randf_range(26, 50)), 0.2, 0.6)
 
@@ -393,16 +400,16 @@ func _shoot(delta: float) -> void:
 		blaze.put(Flames.BURNER, p + dir * 15.0, -dir * 30.0, dir.orthogonal() * 17.0, Color(1.0, 0.75, 0.4, 0.7 + 0.3 * randf()), 1.4, randf())
 		blaze.glow(p + dir * 5.0, 26.0 + 30.0 * night, Color(1.0, 0.72, 0.4, (0.35 + 0.4 * night) * randf_range(0.5, 1.0)), 0.0, 0.0, 0.3)
 		if delta <= 0.0: continue
-		g.owed += delta * (48.0 if z > 0.45 else 22.0)
+		g.owed += delta * (80.0 if z > 0.45 else 30.0)
 		while g.owed >= 1.0:
 			g.owed -= 1.0
 			var w := a + randfn(0.0, 0.011)
 			var way := Vector2.from_angle(w)
-			var past := randf_range(1.02, 1.55)
-			var secs := far * past / 900.0
-			tracer(p + way * 12.0, way * 900.0, secs, Color(c, 0.95), 26.0 if z > 0.45 else 46.0, 3.1, g.owed / 48.0)
-			if randf() < 0.22 and z > 0.35 and far > 60.0:                   # Into the sea behind it.
-				puff(p + way * far * past + Vector2(0, 9), randf_range(13, 22), 0.6, Color(0.92, 0.98, 1.0, 0.9), Vector2(0, -randf_range(30, 62)), 0.25, 0.0, 0.1, secs)
+			var past := maxf(far * randf_range(1.02, 1.55), randf_range(170.0, 330.0))
+			var secs := past / 900.0
+			tracer(p + way * 12.0, way * 900.0, secs, Color(c, 0.95), 25.0 if z > 0.45 else 46.0, 3.6, g.owed / 80.0)
+			if randf() < 0.14 and z > 0.35 and far > 60.0:                   # Into the sea behind it.
+				puff(p + way * past + Vector2(0, 9), randf_range(13, 22), 0.6, Color(0.92, 0.98, 1.0, 0.9), Vector2(0, -randf_range(30, 62)), 0.25, 0.0, 0.1, secs)
 		if randf() < delta * 9.0: puff(p + dir * 12.0, randf_range(26, 44), 1.6, Color(0.72, 0.71, 0.69, 0.35), dir * 34.0, 0.25, 0.4, 0.9)
 
 
@@ -482,9 +489,9 @@ func _wet(o: Bit) -> void:
 	var fast := o.v.length()
 	if seen(o.p) and z > 0.28:
 		var r := 8.0 + o.size * 1.1
-		for k in 3: puff(o.p + Vector2(randf_range(-3, 3), 0), r * randf_range(1.8, 3.0), randf_range(0.5, 0.9), Color(0.92, 0.97, 0.99, 0.9), o.v * 0.12 + Vector2(randf_range(-16, 16), -r * randf_range(3.0, 6.0)), 0.25, 0.0, 0.2)
+		for k in 3: puff(o.p + Vector2(randf_range(-3, 3), 0), r * randf_range(0.9, 1.5), randf_range(0.4, 0.7), Color(0.92, 0.97, 0.99, 0.7), o.v * 0.12 + Vector2(randf_range(-16, 16), -r * randf_range(3.0, 6.0)), 0.25, 0.0, 0.2)
 		b.blasts.foam(o.p, r * 1.1, 2.4)
-		if o.size > 24.0: b.blasts.column(o.p, o.size / 90.0)
+		if o.size > 24.0: b.blasts.column(o.p, o.size / 130.0)
 		puff(o.p - Vector2(0, 4), 16.0 + o.size * 1.5, 1.5, Color(STEAM, 0.6), o.v * 0.2 + Vector2(0, -16), 0.3, 0.3)
 	if o.skips > 0 and fast > 85.0 and -o.vh < fast * 1.1:
 		o.skips -= 1

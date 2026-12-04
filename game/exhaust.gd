@@ -68,7 +68,7 @@ func streak(key: int, p: Vector2, width: float, secs: float, c: Color, what := S
 	var o: Array = _last.get(key, [])
 	if o.is_empty() or t - o[1] > 0.5 or t < o[1]:
 		_last[key] = [p, t]
-	elif t - o[1] >= every:
+	elif t - o[1] >= every and (p.distance_squared_to(o[0]) > width * width * 0.3 or t - o[1] > 0.4):
 		add(wakes if what == WAKE else trails, what, o[0], p, o[1], t, width, secs, c, fposmod(key * 0.137, 0.97))
 		o[0] = p
 		o[1] = t
@@ -118,5 +118,7 @@ func missile(l: Battle.Shot, was: Vector2, at: Vector2) -> void:
 	else: c.a *= 0.62
 	if c.a > 0.04: add(trails, SMOKE, old, tail, t0, when, wide, secs, c, seed_)
 	if low and l.h < 20.0:
-		var sea := Vector2(0, l.was + 3.0)
-		add(wakes, WAKE, old + sea, tail + sea, t0, when, 46.0 if fast else 26.0, 1.9 if fast else 1.3, Color(0.88, 0.96, 1.0, 0.8 if fast else 0.5), seed_)
+		if l.wet < 0.0: l.wet = l.was
+		add(wakes, WAKE, old + Vector2(0, l.wet + 3.0), tail + Vector2(0, l.was + 3.0), t0, when, 46.0 if fast else 26.0, 1.9 if fast else 1.3, Color(0.88, 0.96, 1.0, (0.8 if fast else 0.5) * (1.0 - l.h / 20.0)), seed_)
+		l.wet = l.was
+	else: l.wet = -1.0

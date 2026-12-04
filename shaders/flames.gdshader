@@ -56,7 +56,7 @@ void fragment() {
 		c = mix(tint.rgb * light * (0.8 + 0.5 * p.y), ramp(0.55 + 0.35 * k.y), k.y * smoothstep(-0.34, -0.02, r - e)) * a;
 	} else if (k.x < 5.5) {                                              // CHAFF: ten thousand strips that turn in the light.
 		float w = k.z * 9.0;
-		vec2 g = mat2(vec2(cos(w), sin(w)), vec2(-sin(w), cos(w))) * p * (15.0 + 6.0 * fract(k.z * 7.7)) + texture(wisps, p * 0.4 + k.z).rg * 3.0 + 60.0, q = floor(g), o = fract(g) - 0.5;
+		vec2 g = mat2(vec2(cos(w), sin(w)), vec2(-sin(w), cos(w))) * p * (15.0 + 6.0 * fract(k.z * 7.7)) + texture(wisps, p * 0.13 + k.z).rr * vec2(3.0, -3.0) + 60.0, q = floor(g), o = fract(g) - 0.5;
 		float h = hash2(q), b = smoothstep(0.62, 0.98, sin(clock * (5.0 + 9.0 * h) + h * 60.0)), keep = step(hash2(q + 7.0), 0.75 * (1.0 - r * r));
 		float s = b * keep * (1.0 - smoothstep(0.05, 0.5, length(o + vec2(h - 0.5, fract(h * 9.0) - 0.5) * 0.5) * (2.2 + 2.0 * fract(h * 17.0))));
 		float n = texture(wisps, p * 0.23 + k.z).r, haze = max(0.0, 1.0 - r) * smoothstep(0.2, 1.0, n) * 0.26;
@@ -76,7 +76,7 @@ void fragment() {
 		c = tint.rgb * light * a;
 	} else {                                                             // HOSE: water in an arc, x goes along it.
 		float x = UV.x, n = texture(wisps, vec2(x * 0.8 - clock * 1.9, k.z)).g, o = 1.0 - UV.y - 3.2 * x * (1.0 - x) - 0.05;
-		float w = 0.02 + 0.07 * x * x * (0.5 + n);
+		float w = 0.07 + 0.22 * x * x * (0.5 + n);
 		a = (1.0 - smoothstep(w * 0.3, w, abs(o + (n - 0.5) * 0.05 * x))) * (0.55 + 0.6 * n) * (1.0 - 0.45 * x) * tint.a;
 		c = tint.rgb * light * a;
 	}

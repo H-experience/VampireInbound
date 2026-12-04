@@ -770,7 +770,10 @@ func _fires() -> void:
 		keep.call(s, {5: int(500 * g), 6: int(850 * g), 7: int(650 * g)}, [6, 5] if t > 7.0 else [])
 		keep.call(c, {9: 700, 10: 900, 11: 800, 12: 400} if t > 14.0 else {10: 200}, [])
 		b.cam.zoom = Vector2.ONE * float(arg("zoom", "1.7" if t < 14.0 else ("0.8" if t < 24.0 else "1.5")))
-		look(45.9, 28.9) if t < 14.0 else (look(48.0, 31.5) if t < 24.0 else look(44.8, 27.6))
+		if small.alive: eye = Vector2(small.x, small.y) / Sim.U
+		if t < 14.0: look(s.x / float(Sim.U) + 0.5, s.y / float(Sim.U) - 0.2)
+		elif t < 24.0: look((s.x + c.x) / 2.0 / Sim.U, (s.y + c.y) / 2.0 / Sim.U)
+		else: look(eye.x + 0.4, eye.y - 0.2)
 
 
 ## Every way a missile starts, and what the close-in guns do about it.
@@ -791,8 +794,6 @@ func _launches() -> void:
 	var by := {}
 	for f in b.sim.fleets:
 		for o in f.ships: by[o.type] = o
-	var put := func(o: Sim.Ship, x: float, y: float, dir: int) -> void:
-		o.x = int(x * Sim.U); o.y = int(y * Sim.U); o.px = o.x; o.py = o.y; o.dir = dir; o.gx = o.x; o.gy = o.y
 	var at_: Array = [by.get("kirov", b.me.ships[1])]
 	var asm := func(o, kind: String, n: int) -> void:
 		var foe := b.sim.fleets[1 - o.team]
@@ -806,8 +807,6 @@ func _launches() -> void:
 			var all := b.sim.missiles.filter(func(m: Sim.Missile) -> bool: return m.kind == 0 and m.team != o.team)
 			if all: b.sim._launch_interceptor(o, kind, all[i % all.size()]))
 		cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
-	var types := by.keys()
-	print(types)
 	var boss := boat(0, 0, 34, 40, 30)
 	boss.skin = 92
 	var show := func(o: Sim.Ship) -> void: at_[0] = o
@@ -818,13 +817,23 @@ func _launches() -> void:
 	at(21.0, func() -> void: show.call(by.get("ticonderoga", b.sim.fleets[1].ships[1])); launch(8, "moskit", 0, 1, 46, 30); sam.call(at_[0], "sm2", 6); asm.call(at_[0], "harpoon", 4))
 	at(27.0, func() -> void:
 		show.call(b.sim.fleets[1].carrier)
-		for o in b.sim.fleets[1].ships: o.sams.clear()
-		for i in 6: at(t + i * 1.6, func() -> void:
+		for f in b.sim.fleets:
+			for o in f.ships: o.sams.clear()
+		for i in 5: at(t + i * 1.6, func() -> void:
 			launch(2, "moskit", 0, 1, b.sim.fleets[1].carrier.x / float(Sim.U) - 8.0, b.sim.fleets[1].carrier.y / float(Sim.U))
 			for m in b.sim.missiles.slice(-2): m.target = b.sim.fleets[1].carrier; m.y = m.target.y + randi_range(-2, 2) * Sim.U; m.py = m.y; m.gx = m.target.x; m.gy = m.target.y)
 		cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0]))
+	at(36.0, func() -> void:
+		var o: Sim.Ship = by.get("kirov", b.me.carrier)
+		show.call(o)
+		for i in 5: at(t + i * 1.4, func() -> void:
+			launch(3, "harpoon", 1, 0, o.x / float(Sim.U) + 4.5, o.y / float(Sim.U) + 1.0)
+			for m in b.sim.missiles.slice(-3):
+				m.target = o; m.gx = o.x; m.gy = o.y)
+		cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0]))
 	eye = Vector2(at_[0].x, at_[0].y) / Sim.U
 	follow = func() -> void:
+		for f in b.sim.fleets[1].ships: f.seen = b.sim.tick
 		var o: Sim.Ship = at_[0]
 		var to := Vector2(o.x, o.y) / Sim.U + Vector2(0.9 if o.team == 0 else -0.9, -0.3) * (1.0 if o.slot >= 0 or t < 26.0 else 1.4)
 		eye = to if eye.distance_to(to) > 6.0 else eye.lerp(to, 0.04)

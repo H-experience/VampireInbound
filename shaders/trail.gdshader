@@ -27,7 +27,7 @@ void vertex() {
 		q = clamp(q, 0.0, 1.0);
 		vec2 n = normalize(vec2(-d.y, d.x) + vec2(0.0, 1e-4));
 		float w = k.z * 0.5;
-		if (what == 1.0) w *= 0.35 + 0.65 * q;
+		if (what == 1.0) w *= 0.10 + 0.5 * smoothstep(0.0, 0.16, q) + 0.4 * q;
 		else {
 			w *= 0.28 + 0.6 * sqrt(q) + 0.5 * q;
 			p += wind * (what == 2.0 ? 0.5 : 0.75) * (t - (1.0 - exp(-1.2 * t)) / 1.2);

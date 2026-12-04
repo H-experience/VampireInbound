@@ -158,6 +158,7 @@ class Shot:
 	var shade: Rect2
 	var shade_turn := 0.0
 	var puffed := 0.0         ## When the smoke was there.
+	var wet := -1.0           ## How high it was there, if it left a wake.
 	var hop := false          ## It has just left a ship, see Pyro.rise(): how far it is drawn from where it is,
 	var a0 := Vector2.ZERO    ## a tick ago
 	var a1 := Vector2.ZERO    ## and now.
