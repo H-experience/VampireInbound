@@ -11,6 +11,7 @@ const AHEAD := 25 * Sim.TPS      ## How far ahead the courses of others are foll
 const APART := U * 6 / 10      ## Closer than this they push each other away.
 const SOON := 8 * Sim.TPS        ## also of those who should keep clear of her,
 const SIGHT := 9 * U             ## and how close something that lies still has to be.
+const FAR := 16 * U              ## Others further away than this don't matter.
 const FLOATS := [29 * Sim.TPS, 41 * Sim.TPS]      ## How long a wreck can be seen, escorts and carriers. See Sinking.SCRIPT.
 const RISES := 4 * Sim.TPS       ## A submarine that is lost at the surface takes a little longer.
 
@@ -77,7 +78,7 @@ static func _clear(sim: Sim, s: Sim.Ship, x: int, y: int, less: int) -> bool:
 		if _near(int(w[0]) - x, int(w[1]) - y, int(w[2]) + own):
 			return false
 	for o in sim.ships:
-		if o != s and o.want < 40 and o.alive and _near(o.x - x, o.y - y, o.half + own) and not _yields(o, s):
+		if o.want < 40 and absi(o.x - x) < o.half + own and o != s and o.alive and _near(o.x - x, o.y - y, o.half + own) and not _yields(o, s):
 			return false
 	return true
 
@@ -106,11 +107,13 @@ static func _around(sim: Sim, s: Sim.Ship) -> void:
 	for w: Array in sim.wrecks:
 		_nudge(s, int(w[0]) - s.x, int(w[1]) - s.y, w[4], w[2], w[5])
 		_still(s, w[0], w[1], int(w[2]) + s.half / 3 + ROOM, a, d, mid, wide)
+	var x := s.x
+	var y := s.y
 	for o in sim.ships:
-		if o != s and o.alive:
+		if absi(o.x - x) <= FAR and absi(o.y - y) <= FAR and o != s and o.alive:
 			_moving(s, o, SOON if _yields(o, s) and o.want >= 40 else AHEAD, a, d, mid, wide)
-	for o in sim.subs:
-		if o.alive and (o as Sim.Sub).up:
+	for o: Sim.Sub in sim.subs:
+		if o.up and o.alive:
 			_moving(s, o, AHEAD, a, d, mid, wide)
 	s.late = maxi(0, s.late + (EVERY if s.veer and s.want else -2 * EVERY))
 	if mid.is_empty():
@@ -197,7 +200,7 @@ static func _nudge(s: Sim.Ship, px: int, py: int, dir: int, half: int, beam: int
 static func _moving(s: Sim.Ship, o: Sim.Ship, ahead: int, a: int, d: int, mid: PackedInt64Array, wide: PackedInt64Array) -> void:
 	var px := o.x - s.x
 	var py := o.y - s.y
-	if absi(px) > 16 * U or absi(py) > 16 * U:
+	if absi(px) > FAR or absi(py) > FAR:
 		return
 	_nudge(s, px, py, o.dir, o.half, o.beam)
 	var r := (o.half + s.half / 2 + ROOM) * (100 - clampi((s.late - 30 * Sim.TPS) / 12, 0, 45)) / 100
