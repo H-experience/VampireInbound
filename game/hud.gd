@@ -776,7 +776,7 @@ func _hint(w: float, y: float) -> void:
 		s = "You have %d points. Click a picture in REINFORCE to buy it, right-click it to keep buying." % (me.points / 1000)
 	elif b.now > 5.0 and me.mx == me.hx and me.stance != Sim.Stance.BACK and b.now < 240.0:
 		s = "Right-click a circle on the small map to sail there. These sea zones bring points for jets and ships."
-	elif not b.target and b.now > 60.0 and b.now < 300.0 and me.air[0] < 40:
+	elif not b.target and b.now > 130.0 and b.now < 300.0 and me.air[0] < 40:
 		s = "Your scouts are searching the dark part of the map. Press U to send more of them."
 	elif me.points > 400000 and me.repeat.is_empty() and b.sim.defcon() > 1:
 		s = "You have points to spend. Right-click a unit to keep buying it automatically."

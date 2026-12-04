@@ -85,7 +85,7 @@ func _steps() -> void:
 	check(b.cam.position == at, "until the player looks somewhere else")
 	check(g.line().contains("Press F"), "and then it says how to get back (%s)" % g.line())
 	await key(KEY_F); await wait(0.2)
-	check(g._stay and g.line().contains("scouts"), "F goes back to the fleet (%s)" % g.line())
+	check(b._stay and g.line().contains("scouts"), "F goes back to the fleet (%s)" % g.line())
 	await click(b.hud.size / 2.0)
 	await click(hot("No more first steps")); await wait()
 	check(not g.on() and hot("No more first steps").x < 0, "one click closes them")

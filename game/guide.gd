@@ -13,10 +13,6 @@ var done := {}                 ## step: when
 var now := -1                  ## The step the line is about.
 var _t := 0.0
 var _end := 0.0                ## Seconds since everything is done.
-var _stay := true              ## The view stays with the fleet, until the player looks somewhere else.
-var _cam := Vector2.INF
-var _zoom := 0.0
-var _was := Vector2.ZERO       ## Where the carrier was.
 
 
 func _init(battle: Battle) -> void:
@@ -38,13 +34,12 @@ func step(delta: float) -> void:
 	if b.hud.over >= 0.0 or not b.me.alive:
 		if done.has(STRIKE): close()      # Whoever has fired has seen what matters.
 		return
-	_follow()
 	var me := b.me
 	if b.sim.zones.any(func(z: Dictionary) -> bool: return z.owner == me.team or IMath.dist(z.x - me.mx, z.y - me.my) < Sim.ZONE_R): _tick(SAIL)
 	if b._bought or me.repeat: _tick(BUY)
 	if b.target: _tick(FIND)
 	if me.stat.strikes > 0: _tick(STRIKE)
-	if _under_way() and b.target and _in_view(b.pos(b.target.lx, b.target.ly)): _tick(WATCH)
+	if _under_way() and b.target and b.in_view(b.pos(b.target.lx, b.target.ly)): _tick(WATCH)
 	if b.picked and b.picked in b.hurt(): _tick(REPAIR)
 	if done.size() == STEPS.size() and not b.picked and not b.planning:      # They hide the line.
 		_end += delta
@@ -55,24 +50,6 @@ func _tick(i: int) -> void:
 	if done.has(i): return
 	done[i] = _t
 	Sfx.play("click", -6.0, 0.0)
-
-
-## Without this a new player looks at an empty sea, because the fleet has sailed on.
-func _follow() -> void:
-	var c := b.at(b.me.carrier, b.alpha)
-	if _cam != Vector2.INF and b.cam.position != _cam: _stay = b.cam.zoom.x != _zoom and _in_view(c)      # Zooming does not count.
-	if b.cam.position.distance_to(c + Vector2(0, Battle.BOTTOM / 2 / b.cam.zoom.x)) < 12.0: _stay = true      # F was pressed.
-	if _stay and _cam != Vector2.INF and b.cam.zoom.x > 0.3:      # Not while the whole map is shown.
-		b.cam.position += c - _was
-		b._clamp_cam()
-	_was = c
-	_cam = b.cam.position
-	_zoom = b.cam.zoom.x
-
-
-func _in_view(p: Vector2) -> bool:
-	var q := (p - b.cam.position) * b.cam.zoom.x + b.hud.size / 2.0
-	return Rect2(0, 0, b.hud.size.x, b.hud.size.y - Battle.BOTTOM).has_point(q)
 
 
 func _under_way() -> bool:
@@ -106,7 +83,7 @@ func line() -> String:
 	if not done.has(BUY) and _can_buy():
 		now = BUY
 		return "You have %d points. Click a picture in REINFORCE to buy it." % (me.points / 1000)
-	if not _in_view(b.pos(me.carrier.x, me.carrier.y)):
+	if not b.in_view(b.pos(me.carrier.x, me.carrier.y)):
 		return "Your fleet is out of view. Press F to go back to it."
 	if not done.has(FIND):
 		if absi(me.mx - me.carrier.x) + absi(me.my - me.carrier.y) < 3 * Sim.U and nearest_zone() != Vector2.INF:      # Waiting finds nobody.

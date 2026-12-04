@@ -57,6 +57,10 @@ var aim: Array = []                       ## Its targets: [ship, share]
 var fire: Dictionary = {}                 ## Missiles per kind of shooter; all of them where nothing is set.
 var together := true
 var escort := true
+var _stay := true                         ## The view stays with the fleet.
+var _cam_was := Vector2.INF
+var _zoom_was := 0.0
+var _carrier_was := Vector2.ZERO
 var picked: Sim.Ship                      ## Own ship whose details are shown.
 var ship_views := {}
 var jet_looks := {}                       ## id: [direction, bank, how visible, height, what is left of the step from the deck, size on deck, seconds in the air, nose up, degrees left of a full roll, was evading]
@@ -479,6 +483,7 @@ func _process(delta: float) -> void:
 	_fall(game)
 	_music(delta)
 	_water()
+	_follow()
 	mood.step(delta)
 	_screen(delta)
 	if target and (not target.alive or not sim.known(target)):
@@ -1744,6 +1749,25 @@ func _camera(delta: float) -> void:
 			d = Vector2(float(m.x > vp.x - 4) - float(m.x < 4), float(m.y > vp.y - 4) - float(m.y < 4))
 	cam.position += d * 1300.0 * delta / cam.zoom.x
 	_clamp_cam()
+
+
+## Otherwise the fleet sails out of the picture. Looking anywhere else ends it, F starts it again.
+func _follow() -> void:
+	if not me.carrier or frozen_hud and not hud.guide: return      # The lab has its own camera.
+	var c := at(me.carrier, alpha)
+	if _cam_was != Vector2.INF and cam.position != _cam_was: _stay = cam.zoom.x != _zoom_was and in_view(c)      # Zooming does not count.
+	if cam.position.distance_to(c + Vector2(0, BOTTOM / 2 / cam.zoom.x)) < 12.0: _stay = true      # F was pressed.
+	if _stay and _cam_was != Vector2.INF and me.alive and cam.zoom.x > 0.3:      # Not while the whole map is shown.
+		cam.position += c - _carrier_was
+		_clamp_cam()
+	_carrier_was = c
+	_cam_was = cam.position
+	_zoom_was = cam.zoom.x
+
+
+func in_view(p: Vector2) -> bool:
+	var q := (p - cam.position) * cam.zoom.x + hud.size / 2.0
+	return Rect2(0, 0, hud.size.x, hud.size.y - BOTTOM).has_point(q)
 
 
 func _clamp_cam() -> void:
