@@ -16,6 +16,7 @@ static var last := {"side": "usa", "level": "normal"}
 
 
 func _ready() -> void:
+	Art.swap = false
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_side = last.side

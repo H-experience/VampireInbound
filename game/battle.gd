@@ -156,6 +156,7 @@ func _ready() -> void:
 	var other: String = "russia" if config.nation == "usa" else "usa"
 	sim = Sim.new([{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}], seed_)
 	me = sim.fleets[0]
+	Art.nations([config])
 	admirals = [Admiral.new(sim, 1, config.level, seed_)]
 	journal = Journal.new(sim, 0, config.level, seed_)
 	sim.order(0, {"t": "air", "scout": 30, "defend": 35})
@@ -676,7 +677,7 @@ func _event(e: Array) -> void:
 		"zone":
 			var mine: bool = e[2] == me.team
 			say("Sea zone %s." % ("secured, more points coming in" if mine else "lost to the enemy"), Color(0.6, 0.85, 1.0) if mine else Color(1, 0.6, 0.5))
-			hud.ping(pos(e[1].x, e[1].y), Art.TEAM[e[2]])
+			hud.ping(pos(e[1].x, e[1].y), Art.paint(e[2]))
 		"defcon":
 			announce("DEFCON %d" % e[1], "No more new ships, repairs or air defence missiles" if e[1] == 1 else "Points, launchers and jets are now %d%% faster than at the start" % (sim.heat() - 100), false, 7.0 if e[1] == 1 else 4.5)
 			Sfx.play("defcon", -5.0, 0.0)
@@ -1364,7 +1365,7 @@ func _draw_air() -> void:
 		air.draw_set_transform(q, l.turn, size)
 		air.draw_texture_rect_region(sheet, PIC, l.pic)
 		if z < 0.42 and m.kind == 0:    # From far away only the colour counts.
-			_tri(q + d * long * 0.5, d, long * 0.7, 1.6 / z, Art.TEAM[m.team])
+			_tri(q + d * long * 0.5, d, long * 0.7, 1.6 / z, Art.paint(m.team))
 		if m.led and m.led.alive and z > 0.5 and (m.led.team == me.team or reveal):
 			# The shooter has to keep its radar on the target.
 			air.draw_set_transform(Vector2.ZERO)
@@ -1505,7 +1506,7 @@ func _names() -> void:
 		var box := Rect2(q.x - w / 2, q.y - s[4], w, s[4] * 1.2)
 		if hud.covers.any(func(o: Rect2) -> bool: return o.intersects(box)): continue
 		_taken.append(box)
-		var c: Color = Art.TEAM[s[3]].lightened(0.5)
+		var c: Color = Art.paint(s[3]).lightened(0.5)
 		over.draw_string_outline(Hud.BOLD, q - Vector2(w / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(s[4]), 4, Color(0, 0.04, 0.07, 0.85))
 		over.draw_string(Hud.BOLD, q - Vector2(w / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(s[4]), c)
 	over.draw_set_transform(Vector2.ZERO)
@@ -1530,7 +1531,7 @@ func _draw_over() -> void:
 		if cam.zoom.x < 0.42:
 			# Seen from far away every ship becomes a symbol.
 			var r := (15.0 if s.slot < 0 else 10.0) * z1
-			var c: Color = Art.TEAM[s.team]
+			var c: Color = Art.paint(s.team)
 			if mine:
 				over.draw_circle(p, r, Color(c, 0.85))
 			else:

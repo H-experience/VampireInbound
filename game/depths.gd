@@ -43,7 +43,7 @@ func _boat(s: Sim.Sub) -> Boat:
 	o.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	o.material = ShaderMaterial.new()
 	o.material.shader = GLASS
-	o.material.set_shader_parameter("team", Art.TEAM[s.team])
+	o.material.set_shader_parameter("team", Art.paint(s.team))
 	if Art.meta.is_empty(): Art._load()
 	o.texture = Art.tex[s.type]
 	o.region_enabled = true
@@ -138,7 +138,7 @@ func _draw() -> void:
 		var l: float = SIZE[t.type] * maxf(1.0, 0.55 * z1)
 		Art.draw(self, "mk46" if t.type == "umgt" else t.type, p, Art.true_dir(dir), l, Color(0.62, 0.86, 0.92, 0.9))
 		if t.team != b.me.team or b.cam.zoom.x < 0.42:
-			draw_arc(p, l * 0.75, 0, TAU, 20, Color(Art.TEAM[t.team].lightened(0.2), 0.45 + 0.3 * sin(b.now * 9.0 + t.id)), 2.0 * z1)
+			draw_arc(p, l * 0.75, 0, TAU, 20, Color(Art.paint(t.team).lightened(0.2), 0.45 + 0.3 * sin(b.now * 9.0 + t.id)), 2.0 * z1)
 	for p in b.sim.planes:
 		if not p.asw or p.dip <= b.sim.tick or not p.alive or p.st != Sim.P.AIR or not (p.team == b.me.team or b.reveal):
 			continue
@@ -165,7 +165,7 @@ func over(ci: CanvasItem) -> void:
 	for o: Boat in boats.values():
 		if o.lost >= 0.0 or o.shown < 0.5:
 			continue
-		var c: Color = Art.TEAM[o.s.team]
+		var c: Color = Art.paint(o.s.team)
 		if o.s == b.picked:
 			ci.draw_arc(o.position, o.l * 0.55, 0, TAU, 48, Color(0.4, 1, 0.6, 0.8), 2.5 * z1)
 		if b.cam.zoom.x < 0.42:

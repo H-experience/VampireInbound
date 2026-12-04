@@ -128,7 +128,7 @@ func _draw() -> void:
 	for i in 2:
 		var n: String = ["usa", "russia"][i]
 		var r := Rect2(x0 + 270 + i * 160, 50, 150, 46)
-		var c: Color = Art.TEAM[i]
+		var c: Color = Art.paint(i)
 		draw_rect(r, c.darkened(0.6) if side == n else Color(0.05, 0.1, 0.13))
 		draw_rect(r, c if side == n else Color(1, 1, 1, 0.25 if r.has_point(m) else 0.1), false, 2)
 		_t(r.position + Vector2(75 - Hud.BOLD.get_string_size(Data.NATIONS[n].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x / 2, 31), Data.NATIONS[n].name, 20, Color.WHITE, Hud.BOLD)

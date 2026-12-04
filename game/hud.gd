@@ -258,7 +258,7 @@ func _minimap(r: Rect2) -> void:
 	var k := r.size.x / Sim.W
 	_sight(r, b.sim.sensors(b.me.team), k)
 	for z: Dictionary in b.sim.zones:
-		draw_arc(_to_map(b.pos(z.x, z.y)), Sim.ZONE_R * k, 0, TAU, 24, Color(0.6, 0.7, 0.7, 0.6) if z.owner < 0 else Art.TEAM[z.owner], 2.0)
+		draw_arc(_to_map(b.pos(z.x, z.y)), Sim.ZONE_R * k, 0, TAU, 24, Color(0.6, 0.7, 0.7, 0.6) if z.owner < 0 else Art.paint(z.owner), 2.0)
 	for m in b.sim.missiles:
 		if m.kind == 0 and b._can_see(m):
 			draw_rect(Rect2(_to_map(Vector2(m.x, m.y) * Battle.K) - Vector2.ONE, Vector2(2.5, 2.5)), Color(1, 0.9, 0.4) if m.team == b.me.team else Color(1, 0.35, 0.8))
@@ -266,22 +266,29 @@ func _minimap(r: Rect2) -> void:
 		if (p.st == Sim.P.AIR or p.st == Sim.P.HOME) and (p.team == b.me.team or b.sim.visible(p)):
 			var q := _to_map(b.pos(p.x, p.y))
 			if r.has_point(q):
-				draw_rect(Rect2(q - Vector2.ONE, Vector2(2.5, 2.5)), Art.TEAM[p.team].lightened(0.45))
+				draw_rect(Rect2(q - Vector2.ONE, Vector2(2.5, 2.5)), Art.paint(p.team).lightened(0.45))
 	for s in b.sim.ships:
 		var mine := s.team == b.me.team
 		if not mine and not b.sim.known(s):
 			continue
 		var q := _to_map(b.pos(s.x, s.y) if mine or b.sim.visible(s) else b.pos(s.lx, s.ly))
 		var e := 4.5 if s.slot < 0 else 3.0
-		draw_rect(Rect2(q - Vector2(e, e), Vector2(e, e) * 2), Color(Art.TEAM[s.team], 1.0 if mine or b.sim.visible(s) else 0.5))
-		if s.slot < 0:
-			draw_rect(Rect2(q - Vector2(e, e), Vector2(e, e) * 2), Color.WHITE, false, 1)
+		var sc := Color(Art.paint(s.team), 1.0 if mine or b.sim.visible(s) else 0.5)
+		if mine:      # As on the sea: your ships are round, theirs are diamonds.
+			draw_circle(q, e, sc)
+			if s.slot < 0: draw_arc(q, e, 0, TAU, 16, Color.WHITE, 1.0)
+		else:
+			var dia := PackedVector2Array([q - Vector2(0, e * 1.4), q + Vector2(e * 1.4, 0), q + Vector2(0, e * 1.4), q - Vector2(e * 1.4, 0)])
+			draw_colored_polygon(dia, sc)
+			if s.slot < 0:
+				dia.append(dia[0])
+				draw_polyline(dia, Color.WHITE, 1.0)
 	for s in b.sim.subs:
 		var mine := s.team == b.me.team
 		if not mine and b.sim.tick - s.seen > Deep.LOST and not b.reveal:
 			continue
 		var q := _to_map(b.pos(s.x, s.y) if mine or b.sim.visible(s) else b.pos(s.lx, s.ly))
-		var c := Color(Art.TEAM[s.team].lightened(0.25), 1.0 if mine or b.sim.visible(s) else 0.55)
+		var c := Color(Art.paint(s.team).lightened(0.25), 1.0 if mine or b.sim.visible(s) else 0.55)
 		draw_line(q - Vector2(5, 0), q + Vector2(5, 0), Color(1, 1, 1, c.a), 1.5)
 		draw_colored_polygon(PackedVector2Array([q + Vector2(-4, 1), q + Vector2(4, 1), q + Vector2(2, 4.5), q + Vector2(-2, 4.5)]), c)
 	for t in b.sim.torps:
@@ -598,8 +605,8 @@ func _kill_log(w: float, y: float) -> void:
 			break
 		var q := Rect2(w - 544, top + i * 22, 536, 21)
 		var mine: bool = o.lost == b.me.team
-		var foe: Color = Art.TEAM[1 - b.me.team].lightened(0.35)
-		var own: Color = Art.TEAM[b.me.team].lightened(0.45)
+		var foe: Color = Art.paint(1 - b.me.team).lightened(0.35)
+		var own: Color = Art.paint(b.me.team).lightened(0.45)
 		var parts := [[o.who, foe if mine else own, BOLD], [o.with, GOLD, FONT],
 			[{"kill": "killed", "damage": "hit", "stop": "stopped"}[o.kind], Color(0.75, 0.8, 0.82), FONT], [o.what + (" x%d" % o.n if o.n > 1 else ""), own if mine else foe, BOLD]]
 		var x := q.end.x - 6

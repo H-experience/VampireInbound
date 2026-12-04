@@ -46,6 +46,7 @@ static func open(journal: Journal, where: Node) -> Debrief:
 	d.j = journal
 	d.t = Tally.new(journal)
 	d.me = journal.head.side
+	Art.nations(journal.head.players)
 	var most := -1
 	for s: Dictionary in d.t.strikes:      # Start with what is worth looking at.
 		if s.hits.size() > most:
@@ -192,7 +193,7 @@ func _btn(r: Rect2, label: String, on: bool, f: Callable, c := Color(0.35, 0.75,
 
 
 func _flag(p: Vector2, s: int, h := 16.0) -> void:
-	draw_rect(Rect2(p - Vector2(0, h), Vector2(6, h)), Art.TEAM[s])
+	draw_rect(Rect2(p - Vector2(0, h), Vector2(6, h)), Art.paint(s))
 
 
 func _icon(id: String, s: int, r: Rect2) -> void:
@@ -311,7 +312,7 @@ func _overview(r: Rect2) -> void:
 		var o: Dictionary = _stories.honours[i]
 		var q := Rect2(rx + 16 + (i % 2) * (rw - 24) / 2, r.position.y + 50 + (i / 2) * ch, (rw - 40) / 2, ch - 10)
 		draw_rect(q, Color(0.09, 0.17, 0.205) if q.has_point(mouse) else Color(0.055, 0.11, 0.138))
-		draw_rect(Rect2(q.position, Vector2(5, q.size.y)), Art.TEAM[o.s])
+		draw_rect(Rect2(q.position, Vector2(5, q.size.y)), Art.paint(o.s))
 		_t(q.position + Vector2(20, 28), o.title, 18, GOLD, Hud.BOLD)
 		var ih := q.size.y - 130
 		_icon(o.icon, o.s, Rect2(q.position + Vector2(20, 42), Vector2(q.size.x - 40, ih - 8)))
@@ -349,8 +350,8 @@ func _numbers(r: Rect2) -> void:
 	var mid := 300.0
 	var side := (r.size.x - 40 - mid) / 2 - 64
 	var cx := r.get_center().x
-	_t(r.position + Vector2(20, 32), "YOU, %s" % t.nation(me), 19, Art.TEAM[me].lightened(0.45), Hud.BOLD, 2, 64 + side)
-	_t(Vector2(cx + mid / 2, r.position.y + 32), "ENEMY, %s" % t.nation(1 - me), 19, Art.TEAM[1 - me].lightened(0.45), Hud.BOLD)
+	_t(r.position + Vector2(20, 32), "YOU, %s" % t.nation(me), 19, Art.paint(me).lightened(0.45), Hud.BOLD, 2, 64 + side)
+	_t(Vector2(cx + mid / 2, r.position.y + 32), "ENEMY, %s" % t.nation(1 - me), 19, Art.paint(1 - me).lightened(0.45), Hud.BOLD)
 	var step := minf(52.0, (r.size.y - 52) / rows.size())
 	for i in rows.size():
 		var y := r.position.y + 46 + step * (i + 0.5)
@@ -360,8 +361,8 @@ func _numbers(r: Rect2) -> void:
 		_t(Vector2(cx - mid / 2, y + 6), rows[i][0], 18, INK, Hud.FONT, 1, mid)
 		var la := side * a / top
 		var lb := side * b / top
-		draw_rect(Rect2(cx - mid / 2 - la, y - 7, la, 14), Art.TEAM[me])
-		draw_rect(Rect2(cx + mid / 2, y - 7, lb, 14), Art.TEAM[1 - me])
+		draw_rect(Rect2(cx - mid / 2 - la, y - 7, la, 14), Art.paint(me))
+		draw_rect(Rect2(cx + mid / 2, y - 7, lb, 14), Art.paint(1 - me))
 		_t(Vector2(cx - mid / 2 - la - 64, y + 7), str(a), 20, Color.WHITE, Hud.BOLD, 2, 56)
 		_t(Vector2(cx + mid / 2 + lb + 8, y + 7), str(b), 20, Color.WHITE, Hud.BOLD)
 
@@ -439,7 +440,7 @@ func _timeline(r: Rect2) -> void:
 
 
 func _mark(p: Vector2, k: String, s: int) -> void:
-	var c: Color = Art.TEAM[s]
+	var c: Color = Art.paint(s)
 	match k:
 		"strike":
 			draw_colored_polygon(PackedVector2Array([p + Vector2(-9, 9), p + Vector2(0, -10), p + Vector2(9, 9)]), PANEL)
@@ -475,7 +476,7 @@ func _legend(p: Vector2) -> void:
 		p.x -= _wide(t.nation(s), LOW)
 		_t(p, t.nation(s), LOW, INK)
 		p.x -= 34
-		draw_line(p - Vector2(0, 6), p + Vector2(26, -6), Art.TEAM[s], 4)
+		draw_line(p - Vector2(0, 6), p + Vector2(26, -6), Art.paint(s), 4)
 		p.x -= 24
 
 
@@ -509,10 +510,10 @@ func _curve(r: Rect2, c: int, end: int) -> void:
 			fill.append_array([p, Vector2(p.x, r.end.y)])
 		for i in range(0, fill.size() - 2, 2):
 			three.append_array([i, i + 1, i + 2, i + 1, i + 3, i + 2])
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), three, fill, PackedColorArray([Color(Art.TEAM[s], 0.1)]))
-		draw_polyline(line, Art.TEAM[s], 3.0, true)
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), three, fill, PackedColorArray([Color(Art.paint(s), 0.1)]))
+		draw_polyline(line, Art.paint(s), 3.0, true)
 		draw_circle(line[-1], 8, PANEL)
-		draw_circle(line[-1], 5.5, Art.TEAM[s])
+		draw_circle(line[-1], 5.5, Art.paint(s))
 		ends.append([line[-1].y, s, j.samples[-1][c + s * 4]])
 	if ends.size() == 2 and absf(ends[0][0] - ends[1][0]) < 22:      # The numbers at the end keep out of each other's way.
 		var mid: float = (ends[0][0] + ends[1][0]) / 2
@@ -947,7 +948,7 @@ func _log(r: Rect2) -> void:
 	for i in 3:
 		var s: int = [-1, me, 1 - me][i]
 		var bw := 90.0
-		_btn(Rect2(x, y, bw, 38), "Both" if s < 0 else t.nation(s), only_side == s, func() -> void: only_side = s, Color(0.35, 0.75, 0.72) if s < 0 else Art.TEAM[s], LOW)
+		_btn(Rect2(x, y, bw, 38), "Both" if s < 0 else t.nation(s), only_side == s, func() -> void: only_side = s, Color(0.35, 0.75, 0.72) if s < 0 else Art.paint(s), LOW)
 		x += bw + 6
 	x += 14
 	_btn(Rect2(x, y, 120, 38), "Everything", only.is_empty() and not only_big, func() -> void:
@@ -1027,7 +1028,7 @@ func _map(r: Rect2, o: Dictionary) -> void:
 	var f: Dictionary = t.shots.get(o.get("m", 0), {})
 	if f:
 		var p := r.position + (Vector2(f.x, f.y) * k).clamp(Vector2.ZERO, r.size)
-		draw_line(p, to, Color(Art.TEAM[f.s].lightened(0.3), 0.8), 2.0, true)
-		draw_circle(p, 4, Art.TEAM[f.s].lightened(0.3))
+		draw_line(p, to, Color(Art.paint(f.s).lightened(0.3), 0.8), 2.0, true)
+		draw_circle(p, 4, Art.paint(f.s).lightened(0.3))
 	draw_circle(to, 9, Color(0, 0, 0, 0.5))
 	draw_circle(to, 6, Color.WHITE)

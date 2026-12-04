@@ -336,7 +336,7 @@ func _stage() -> void:
 		var c := r.get_center() / size
 		p.set_shader_parameter("frame", Vector4(c.x, c.y, per / size.x, per / size.y))
 		p.set_shader_parameter("turn", Vector2(cos(facing), sin(facing)))
-		p.set_shader_parameter("team", Art.TEAM[v.s.team])
+		p.set_shader_parameter("team", Art.paint(v.s.team))
 		p.set_shader_parameter("burnt", burnt)
 		p.set_shader_parameter("sections", float(v.s.hull.n))
 		p.set_shader_parameter("len", long)
@@ -660,7 +660,7 @@ func _model(j: Dictionary) -> void:
 		if sh == JET:
 			q.render_priority = 3
 			q.set_shader_parameter("seed", randf() * 50.0)
-			q.set_shader_parameter("team", Art.TEAM[v.s.team])
+			q.set_shader_parameter("team", Art.paint(v.s.team))
 			j.mat = q
 		x.mesh = m
 		x.material_override = q

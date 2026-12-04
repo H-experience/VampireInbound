@@ -64,7 +64,7 @@ static func pic(ci: CanvasItem, n: String, team: int, r: Rect2, tint := Color.WH
 
 
 static func crop(n: String, team: int) -> Rect2:
-	var k := "%s_%d" % [n, team]
+	var k := "%s_%d" % [n, Art.side(team)]
 	if not _crop.has(k):
 		var i := Art.icon(n, team).get_image()
 		if i.is_compressed(): i.decompress()

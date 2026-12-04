@@ -477,7 +477,7 @@ func _missiles() -> void:
 		var d: Dictionary = Data.WEAPONS[s[1]]
 		var r := Rect2(40, card.size.y - 300, 700, 260)
 		card.draw_rect(r, Color(0.02, 0.07, 0.1, 0.88))
-		card.draw_rect(r, Art.TEAM[0 if s[2] == 0 else 1], false, 3.0)
+		card.draw_rect(r, Art.paint(0 if s[2] == 0 else 1), false, 3.0)
 		Art.draw_icon(card, s[1], s[2], Rect2(r.position + Vector2(10, 10), Vector2(330, 240)))
 		card.draw_string(Hud.BOLD, r.position + Vector2(350, 80), d.name, HORIZONTAL_ALIGNMENT_LEFT, 340, 34, Color.WHITE)
 		card.draw_string(Hud.FONT, r.position + Vector2(350, 122), "from the " + Data.label(s[0]), HORIZONTAL_ALIGNMENT_LEFT, 340, 22, Color(0.75, 0.85, 0.9))
