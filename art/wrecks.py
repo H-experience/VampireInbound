@@ -12,7 +12,7 @@ CUT = {
  "f14b": (planes.f14(38), 20.5, 72, (-6.4, 1.6, 3.0), 2.4, -5.6, (16, 16), (16, 12)), "fa18c": (planes.fa18, 17.5, 62, (-4.7, 1.0, 1.7), 1.6, -4.4, (16, 16), (16, 12)),
  "su33": (planes.su33, 22.4, 74, (-6.2, 1.0, 2.8), 2.2, -6.4, (16, 16), (16, 12)), "e2c": (planes.e2c, 24.8, 76, (-3.4, 5.0, 4.5), 2.2, -4.6, (16, 12), (16, 8)),
  "tu22m3": (planes.tu22, 43.5, 118, (-13.2, 2.6, 3.2), 6.5, -13.4, (16, 12), (16, 8)), "b52g": (planes.b52, 57, 150, (-15.4, 10, 3.6), 11.5, -14.8, (16, 12), (16, 8)),
- "ka31": (planes.ka31, 13, 50, None, -2.4, -2.4, None, (16, 8)),
+ "ka31": (planes.ka31, 13, 50, None, -2.4, -2.4, None, (16, 8)), "ka27": (planes.ka27, 13, 50, None, -2.4, -2.4, None, (16, 8)), "sh60": (planes.sh60, 19.8, 76, None, -2.8, -2.8, None, (16, 8)),
 }
 
 def torn(): return mat("torn", (0.07, 0.055, 0.05), 0.8, dirt=0)
@@ -84,11 +84,12 @@ def parts(t):
         out["dome"] = ([[((0, 0, 2.3), (0, 0, 1), .1)]], 1, 16, (.6, 1, 0))
     return out
 
-args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-for t in args or [*CUT, "junk"]:
-    if t == "junk":
-        for n, b, ax in (("engine", engine, (.2, 1, .1)), ("pod", pod, (.2, 1, .3))): clear(); o = b(); film(f"junk_{n}", o, Vector((0, 0, 0)), 1, 16, ax, 0.31)
-        continue
-    for n, (blocks, heads, turns, ax) in parts(t).items():
-        clear(); whole = CUT[t][0](); ps = [cut(whole, p, f"{n}{i}") for i, p in enumerate(blocks)]; bpy.data.objects.remove(whole); o = join(n, ps)
-        film(f"{t}_{n}", o, middle(o), heads, turns, ax, CUT[t][1] / CUT[t][2])
+if __name__ == "__main__":
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    for t in args or [*CUT, "junk"]:
+        if t == "junk":
+            for n, b, ax in (("engine", engine, (.2, 1, .1)), ("pod", pod, (.2, 1, .3))): clear(); o = b(); film(f"junk_{n}", o, Vector((0, 0, 0)), 1, 16, ax, 0.31)
+            continue
+        for n, (blocks, heads, turns, ax) in parts(t).items():
+            clear(); whole = CUT[t][0](); ps = [cut(whole, p, f"{n}{i}") for i, p in enumerate(blocks)]; bpy.data.objects.remove(whole); o = join(n, ps)
+            film(f"{t}_{n}", o, middle(o), heads, turns, ax, CUT[t][1] / CUT[t][2])

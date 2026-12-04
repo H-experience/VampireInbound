@@ -3,7 +3,7 @@ import sys, json; sys.dont_write_bytecode = True
 from pathlib import Path
 import numpy as np, png
 R = Path(__file__).resolve().parent.parent; RAW = R / "build/art"; U = R / "assets/units"; meta = {}
-for t in ("f14b", "fa18c", "su33", "e2c", "ka31", "tu22m3", "b52g", "junk"):
+for t in ("f14b", "fa18c", "su33", "e2c", "ka31", "ka27", "sh60", "tu22m3", "b52g", "junk"):
     cuts = []; meta[t] = {}
     for j in sorted(RAW.glob(f"w_{t}_*.json")):
         n = j.stem.removeprefix(f"w_{t}_"); d = json.loads(j.read_text()); im = png.load(j.with_suffix(".png")); c = d["cell"]; fr = []

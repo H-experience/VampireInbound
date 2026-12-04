@@ -66,3 +66,12 @@ for i in (1, 2):  # Wreck into the water.
 for i in (1, 2):  # Metal tearing: a sharp crack, then a groan with rattling pieces.
     x = t(0.9); g = np.sign(np.sin(2 * np.pi * np.cumsum(95 + 60 * i * np.exp(-x / 0.2) + 25 * noise(x, 18)) / SR)) * (0.5 + 0.5 * noise(x, 70))
     ring = sum(np.sin(2 * np.pi * f * x) * env(x, 0.09) for f in (1130 + 90 * i, 1710, 2630)); save(f"snap_{i}", 1.4 * noise(x, 6000) * env(x, 0.025) + 0.5 * noise(x, 2600) * g * env(x, 0.25) + 0.22 * ring + 0.8 * sweep(x, 160, 50, 0.04) * env(x, 0.1), gain=0.75, drive=2.4)
+
+x = t(2.2)  # A sonar in the water: one clear tone that echoes away.
+save("ping", sum(a * np.sin(2 * np.pi * (1460 - 30 * d) * x) * env(np.maximum(x - d, 0), 0.22, 0.004) * (x >= d) for a, d in [(1, 0), (0.28, 0.42), (0.12, 0.9)]) + 0.12 * np.sin(2 * np.pi * 1462 * x) * env(x, 0.7), gain=0.4, drive=1)
+x = t(1.8); save("torp", 0.9 * sweep(x, 90, 45, 0.1) * env(x, 0.14) + (noise(x, 700) + 0.5 * noise(x, 2400) * (0.5 + 0.5 * noise(x, 30))) * env(x, 0.35, 0.05)  # Water rushes out of the tube, then small propellers whine away.
+     + 0.22 * np.sin(2 * np.pi * np.cumsum(420 + 160 * np.minimum(x, 0.8)) / SR) * (0.6 + 0.4 * np.sin(2 * np.pi * 37 * x)) * np.exp(-((x - 0.8) / 0.45) ** 2), gain=0.6, drive=1.6)
+x = t(2.0); f = np.where((x % 0.4) < 0.28, 610 + 500 * (x % 0.4), 0)  # Torpedo alarm: five rising whoops.
+save("torpedo", (np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.35 * np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR))) * ((x % 0.4) < 0.28) * np.minimum(1, (2.0 - x) / 0.2), gain=0.45, drive=1)
+for i in (1, 2):  # An explosion under water: dull and heavy, then tonnes of water coming down.
+    x = t(3.0); save(f"deep_{i}", 1.6 * sweep(x, 85 + 12 * i, 24, 0.12) * env(x, 0.5, 0.004) + 0.8 * noise(x, 260) * env(x, 0.5) + 0.35 * (noise(x, 3000) + 0.6 * noise(x, 8000)) * np.exp(-((x - 0.9) / 0.6) ** 2), gain=0.85, drive=2.2)

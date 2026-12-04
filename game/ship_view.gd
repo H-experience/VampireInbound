@@ -178,13 +178,18 @@ func _draw_deck() -> void:
 			var q := spot(lerpf(c[0], c[2], go), lerpf(c[1], c[3], go), up)
 			var dir := heading + Vector2(c[2] - c[0], c[3] - c[1]).angle()
 			b.deck_spots[p.id] = [position + deck.position + q, dir, size]    # The flying jet carries on from here.
-			if t > 0.12 and not Data.PLANES[p.type].get("aew", false):
+			if p.type in b.HELOS:      # Straight up.
+				q = spot(c[0], c[1], h + 2.0 + 30.0 * go)
+				dir = heading
+				b.deck_spots[p.id] = [position + deck.position + q, dir, size]
+			elif t > 0.12 and not Data.PLANES[p.type].get("aew", false):
 				var back := -Vector2.from_angle(dir) * Vector2(1, Art.TILT)
 				deck.draw_line(q + back * size * 0.45, q + back * size * (0.75 + 0.5 * go + randf() * 0.12), Color(1, 0.62, 0.25, 0.9), 4.0)
 				deck.draw_line(q + back * size * 0.45, q + back * size * 0.65, Color(1, 0.95, 0.8), 2.5)
 				if go > 0.0 and randf() < 0.5:
 					b.smoke.add(position + q + back * size * 0.5, 34, 0.9, Puffs.SMOKE, Color(0.9, 0.92, 0.93, 0.4))
 			Art.draw(deck, p.type, q, dir, size)
+			if p.type in b.HELOS: b.rotor(deck, p.type, q, size, 1.0)
 		else:
 			var w: Array = WIRE[s.type]
 			var e := 1.0 - pow(1.0 - t, 2.0)
@@ -197,6 +202,7 @@ func _draw_deck() -> void:
 				dir = lerp_angle(from[1], dir, k)
 				size = lerpf(from[2], size, k)
 			Art.draw(deck, p.type, q, dir, size)
+			if p.type in b.HELOS: b.rotor(deck, p.type, q, size, 1.0)
 
 
 ## Something happened to a jet on deck: "fire", "hurt", "lost" or "boom".

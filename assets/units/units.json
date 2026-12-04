@@ -189,6 +189,19 @@
   "px": 31,
   "row": 3
  },
+ "ka27": {
+  "cell": 60,
+  "cols": 8,
+  "dirs": 32,
+  "length": 13,
+  "poses": [
+   [
+    0,
+    1
+   ]
+  ],
+  "px": 50
+ },
  "ka31": {
   "cell": 60,
   "cols": 8,
@@ -244,6 +257,47 @@
   "length": 306,
   "px": 468
  },
+ "losangeles": {
+  "cell": 264,
+  "cols": 8,
+  "dirs": 32,
+  "length": 110,
+  "poses": [
+   [
+    0,
+    1
+   ]
+  ],
+  "px": 226
+ },
+ "mk46": {
+  "cell": 24,
+  "cols": 8,
+  "dirs": 32,
+  "length": 2.6,
+  "poses": [
+   [
+    0,
+    1
+   ]
+  ],
+  "px": 20,
+  "row": 19
+ },
+ "mk48": {
+  "cell": 44,
+  "cols": 8,
+  "dirs": 32,
+  "length": 5.8,
+  "poses": [
+   [
+    0,
+    1
+   ]
+  ],
+  "px": 36,
+  "row": 17
+ },
  "moskit": {
   "banks": [
    0
@@ -264,6 +318,19 @@
   "dirs": 32,
   "length": 333,
   "px": 500
+ },
+ "oscar": {
+  "cell": 356,
+  "cols": 8,
+  "dirs": 32,
+  "length": 155,
+  "poses": [
+   [
+    0,
+    1
+   ]
+  ],
+  "px": 306
  },
  "phoenix": {
   "banks": [
@@ -319,6 +386,19 @@
   "length": 7.5,
   "px": 35,
   "row": 6
+ },
+ "sh60": {
+  "cell": 92,
+  "cols": 8,
+  "dirs": 32,
+  "length": 19.8,
+  "poses": [
+   [
+    0,
+    1
+   ]
+  ],
+  "px": 76
  },
  "sidewinder": {
   "banks": [
@@ -432,6 +512,20 @@
    ]
   ],
   "px": 118
+ },
+ "type65": {
+  "cell": 52,
+  "cols": 8,
+  "dirs": 32,
+  "length": 7.2,
+  "poses": [
+   [
+    0,
+    1
+   ]
+  ],
+  "px": 42,
+  "row": 18
  },
  "uragan": {
   "banks": [

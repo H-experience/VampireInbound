@@ -2,6 +2,7 @@ extends Node
 ## godot --headless res://tests/run_tests.tscn                  quick checks
 ## godot --headless res://tests/run_tests.tscn -- --bots=20     AI battles for balance
 ## godot --headless res://tests/run_tests.tscn -- --load        how many missiles it can handle
+## godot --headless res://tests/run_tests.tscn -- --sail        only how ships keep clear of each other
 
 var _fails := 0
 
@@ -15,6 +16,8 @@ func _ready() -> void:
 		_bots(int(args.bots), args.get("a", "normal"), args.get("b", "normal"), int(args.get("from", 0)))
 	elif args.has("load"):
 		_load()
+	elif args.has("sail"):
+		preload("res://tests/sailing.gd").new().run(self)
 	else:
 		_checks()
 	get_tree().quit(1 if _fails else 0)
@@ -105,6 +108,7 @@ func _checks() -> void:
 	var v := duel(4)
 	var rus := v.fleets[1]
 	for p in v.fleets[0].planes: p.alive = false      # Nobody shoots the bombers down.
+	for o: Sim.Sub in v.subs: o.alive = false          # And nobody sinks the targets.
 	var foes: Array = v.fleets[0].ships.slice(0, 2)
 	for k in 4:
 		v._add_plane(rus, "tu22m3")
@@ -125,17 +129,17 @@ func _checks() -> void:
 	see.call()
 	var aim := [[foes[0], 3], [foes[1], 1]]
 	var all := v.plan_salvo(rus, aim, {}, true, true)
-	var some := v.plan_salvo(rus, aim, {"granit": 8, "tu22m3": 4}, true, true)
+	var some := v.plan_salvo(rus, aim, {"granit": 8, "tu22m3": 4, "oscar": 0}, true, true)
 	check(some.n == 12 and all.n > 12, "as many missiles as ordered (%d, %d at most)" % [some.n, all.n])
 	check(some.given[foes[0].id] == 9 and some.given[foes[1].id] == 3, "shared out 3 to 1 (%s)" % some.given)
-	v.order(1, {"t": "salvo", "aim": [[foes[0].id, 3], [foes[1].id, 1]], "fire": {"granit": 8, "tu22m3": 4}, "together": true, "escort": false})
+	v.order(1, {"t": "salvo", "aim": [[foes[0].id, 3], [foes[1].id, 1]], "fire": {"granit": 8, "tu22m3": 4, "oscar": 0}, "together": true, "escort": false})
 	v.step(); v.events.clear()
 	v.order(1, {"t": "recall"})
 	for k in 400:
 		see.call(); v.step(); v.events.clear()
 	check(rus.stat.asm <= 2 and not back.any(func(p: Sim.Jet) -> bool: return p.alive and p.on_strike), "a strike can be called off (%d had already left)" % rus.stat.asm)
 	rus.stat.asm = 0
-	v.order(1, {"t": "salvo", "aim": [[foes[0].id, 3], [foes[1].id, 1]], "fire": {"granit": 8, "tu22m3": 4}, "together": true, "escort": false})
+	v.order(1, {"t": "salvo", "aim": [[foes[0].id, 3], [foes[1].id, 1]], "fire": {"granit": 8, "tu22m3": 4, "oscar": 0}, "together": true, "escort": false})
 	var fired := {}
 	var ends := {"granit": [], "kh22": []}
 	var alive := {}
@@ -216,6 +220,64 @@ func _checks() -> void:
 		dk.step(); dk.events.clear()
 	check(not own.planes.any(func(p: Sim.Jet) -> bool: return p.burns > 0 or p.mend), "the rest is repaired in the end")
 
+	print("Submarines")
+	var u := duel(21)
+	var la: Sim.Sub = u.fleets[0].subs[0]
+	var osc: Sim.Sub = u.fleets[1].subs[0]
+	check(u.ships.find(la) < 0 and u.plan_strike(u.fleets[1], la, 100).n == 0, "no anti-ship missile can be aimed at one")
+	var tgt := u.fleets[0].carrier
+	tgt.seen = 0; tgt.lx = tgt.x; tgt.ly = tgt.y
+	osc.x -= 30 * Sim.U
+	osc.asm_n = 24
+	var rows := u.shooters(u.fleets[1], [[tgt, 1]]).filter(func(e: Dictionary) -> bool: return e.key == "oscar")
+	check(rows.size() == 1 and rows[0].n == 24, "an Oscar has its own 24 Granits in the plan")
+	var only := {"oscar": 10}
+	for e: Dictionary in u.shooters(u.fleets[1], [[tgt, 1]]):
+		if e.key != "oscar": only[e.key] = 0
+	u.order(1, {"t": "salvo", "aim": [[tgt.id, 1]], "fire": only, "together": false, "escort": false})
+	var from_sub := 0
+	for k in 100:
+		u.step()
+		for e: Array in u.events: from_sub += int(e[0] == "asm" and e[2] == osc)
+		u.events.clear()
+	check(from_sub == 10 and osc.asm_n == 14, "and fires 10 when told to (%d)" % from_sub)
+	check(osc.seen > 0 and u.tick - osc.seen <= 100, "which shows everybody where it is")
+	# Each small torpedo in a battle of its own, only the damage runs on.
+	var fate := {"losangeles": [0, 0, 0], "oscar": [0, 0, 0]}
+	for k in 40:
+		for side in 2:
+			var w := duel(100 + k)
+			var z: Sim.Sub = w.fleets[side].subs[0]
+			Deep._hurt_sub(w, z, w.fleets[1 - side], "test", "mk46", 480, 256)
+			for j in 200:
+				if z.alive: Deep._care(w, z, false)
+			fate[z.type][0 if not z.alive else (1 if z.wound else 2)] += 1
+			w.dispose()
+	for id: String in fate:
+		print("        %s after one small torpedo: %d lost, %d on the way home, %d fine" % [id, fate[id][0], fate[id][1], fate[id][2]])
+	check(fate.losangeles[0] > fate.oscar[0] and fate.oscar[0] < 20 and fate.losangeles[0] > 10, "two hulls help")
+	var dock := duel(30)
+	var y: Sim.Sub = dock.fleets[0].subs[0]
+	y.x = dock.fleets[0].hx; y.px = y.x
+	y.hull.crush(dock, 4, 220, 10, 1)
+	y.hull._break(y.hull.parts[0], 1000)
+	var went := false
+	for k in 9000:
+		dock.step(); dock.events.clear()
+		went = went or y.wound
+		if went and not y.wound: break
+	check(went and y.alive and not y.wound and y.hull.sound(), "a damaged boat is repaired at home and leaves again")
+	var hit := duel(31)
+	var dd := hit.fleets[1].ships[2]
+	for k in 2:
+		Deep._torpedo(hit, "mk48", dd.x - 4 * Sim.U, dd.y, dd, hit.fleets[0], "test")
+	dd.towed = 0; dd.rbu = ""
+	for k in 200:
+		hit.step(); hit.events.clear()
+	check(not dd.alive or dd.hull.trouble() > 20, "two Mk 48 are bad for a destroyer")
+
+	preload("res://tests/sailing.gd").new().run(self)
+
 	print("Damage")
 	var sim := duel(3)
 	var lost := [0, 0, 0]
@@ -242,6 +304,8 @@ func _checks() -> void:
 	for k in 300: w.step(sim, 300, -1, false)
 	check(w.parts[0].broken == 1000, "what is destroyed needs new parts")
 
+	_journal()
+
 	print("Teams")
 	var players := []
 	for n in 16:
@@ -252,6 +316,73 @@ func _checks() -> void:
 		big.events.clear()
 	check(big.fleets.size() == 16, "8 against 8 starts")
 	print("All good" if _fails == 0 else "%d failed" % _fails)
+
+
+## Everything the debrief says has to agree with the battle itself.
+func _journal() -> void:
+	print("Journal")
+	var end := [0, 0]
+	var j: Journal
+	var stat := []
+	var left := []
+	for k in 2:      # The same battle with and without.
+		var s := duel(503)
+		var ai := [Admiral.new(s, 0, "hard", 3), Admiral.new(s, 1, "hard", 4)]
+		if k == 0:
+			j = Journal.new(s, 0, "hard", 503)
+		while s.winner < 0 and s.tick < 30 * 1200:
+			for a: Admiral in ai: a.step()
+			s.step()
+			if k == 0: j.take()
+			s.events.clear()
+		end[k] = s.fingerprint()
+		if k == 0:
+			stat = s.fleets.map(func(f: Sim.Fleet) -> Dictionary: return f.stat.duplicate())
+			left = [0, 1].map(func(t: int) -> int: return s.ships.filter(func(o: Sim.Ship) -> bool: return o.alive and o.team == t).size() + s.subs.filter(func(o: Sim.Ship) -> bool: return o.alive and o.team == t).size())
+		s.dispose()
+	check(end[0] == end[1], "writing everything down does not change the battle")
+	var y := Tally.new(j)
+	check(y.side[0] == stat[0] and y.side[1] == stat[1], "its numbers are those of the battle %s" % y.side[0])
+	check(y.left(0)[0] == left[0] and y.left(1)[0] == left[1], "and so are the ships that are left (%d and %d)" % left)
+	var odd := 0
+	var nobody := 0
+	for q: Dictionary in j.rows:
+		if q.k == "fire" and not q.fate in Journal.FATES: odd += 1
+		if q.k in ["fire", "stop", "hit", "down", "wound", "sunk"] and not j.units.has(q.by): nobody += 1
+	for t in 2:
+		for w: String in y.weapons[t]:
+			var d: Dictionary = y.weapons[t][w]
+			var sum := 0
+			for f: String in Journal.FATES: sum += d[f]
+			odd += int(sum != d.fired)
+	check(odd == 0, "every shot has exactly one end (%d shots)" % y.shots.size())
+	check(nobody == 0, "and somebody who fired it (%d without)" % nobody)
+	var sums := [0, 0, 0]
+	for q: Dictionary in y.strikes:
+		sums[0] += q.shots.size()
+		sums[1] += y.sum(q.layers)
+		sums[2] += int(q.layers.hit != q.hits.size())
+	check(sums[0] == stat[0].asm + stat[1].asm and sums[1] == sums[0] and sums[2] == 0, "every anti-ship missile belongs to one strike (%d)" % sums[0])
+	check(j.rows.all(func(q: Dictionary) -> bool: return y.say(q).length() > 8 and not y.say(q).contains("%") or q.k in ["water", "order"]), "every event can be said in words (%d)" % j.rows.size())
+	# The file. Never in the folder of the player.
+	Journal.folder = "user://test_battles_%d" % OS.get_process_id()
+	for f: String in Journal.files(): DirAccess.remove_absolute(f)
+	j.save()
+	var back := Journal.read(j.path)
+	check(back != null and back.rows.size() == j.rows.size() and back.units.size() == j.units.size() and Tally.new(back).side == y.side, "it can be written and read again")
+	if back:
+		check(back.rows == j.rows and back.head == j.head and back.samples == j.samples, "without losing anything")
+		check(str(back.replay().fingerprint()) == back.head.print, "and the battle can be played again from it")
+	for k in Journal.KEEP + 3:
+		var c := Journal.new(duel(k), 0, "easy", k)
+		c.sim.tick = 5000
+		c.head.date = "2000-01-01 00:00:%02d" % k
+		c.finish()
+		c.save()
+	check(Journal.files().size() == Journal.KEEP and Journal.files()[0] == j.path, "only the newest %d stay" % Journal.KEEP)
+	for f: String in Journal.files(): DirAccess.remove_absolute(f)
+	DirAccess.remove_absolute(Journal.folder)
+	Journal.folder = Journal.HOME
 
 
 func _bots(n: int, la: String, lb: String, from: int) -> void:
@@ -304,7 +435,7 @@ func _load() -> void:
 		for t in ticks:
 			while sim.missiles.size() < size:
 				var from: Sim.Ship = sim.fleets[sim.rnd(2)].ships[0]
-				var to: Sim.Ship = sim.fleets[1 - from.team].ships[sim.rnd(4)]
+				var to: Sim.Ship = sim.fleets[1 - from.team].ships[sim.rnd(sim.fleets[1 - from.team].ships.size())]
 				to.seen = sim.tick; to.lx = to.x; to.ly = to.y
 				sim._launch_asm(from, "granit", to, sim._fan(), from.dir)
 				sim.missiles[-1].x = sim.rnd(100) * Sim.U

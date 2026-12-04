@@ -12,7 +12,8 @@ You never order a single ship or jet, you only decide where the fleet goes, what
     godot --resolution 1600x900 res://tests/input.tscn          clicks through a whole game with real input, needs a screen
     godot --headless res://tests/usage.tscn                     how often each weapon and decoy is used in a battle
     godot --headless res://tests/damage.tscn                    what a number of hits does to each ship
-    godot --disable-vsync res://tests/fps.tscn                  how long a frame takes with 0, 300 and 1000 missiles
+    godot --disable-vsync --fixed-fps 60 res://tests/fps.tscn   how long a frame takes with 0, 300 and 1000 missiles (-- --play=90: a battle and its slowest frames)
+    godot --headless res://tests/same.tscn                      plays six battles and prints their fingerprints, to compare two versions
 
 The unit pictures are rendered from models written in Python (`art/ships.py`, `planes.py`, `missiles.py`). After a change:
 
@@ -25,9 +26,15 @@ Air combat in short: missiles drop, then light. Any direct hit kills a fighter; 
 
 Anti-ship missiles: one hit stops any of them. `evade` is how many percent of the hits it slips away from.
 
-Damage: there are no hit points. `sim/hull.gd` models a ship as sections from the bow that flood and burn, with systems in them that break. The crew works by itself and three times as fast on the ship the admiral looks after. What is destroyed needs new parts: buy them or fall back. The crew leaves when nothing speaks for staying (`_decide`). How much a ship takes is `stand`, how fast its crew works is `hands` in `sim/data.gd`.
+Damage: there are no hit points. `sim/hull.gd` models a ship as sections from the bow that flood and burn, with systems in them that break. The crew works by itself and three times as fast on the ship the admiral looks after. What is destroyed needs new parts: buy them or go home. The crew leaves when nothing speaks for staying (`_decide`). How much a ship takes is `stand`, how fast its crew works is `hands` in `sim/data.gd`.
 
 Jets on deck: every parked jet has a place (`Data.PARK`, `_deck` in `sim/sim.gd`). Nobody aims at them, but a hit on the carrier burns or damages what stands near it (`_deck_blast`), and armed jets blow up and take their neighbours with them.
+
+Submarines: `sim/deep.gd` is everything under water, `game/depths.gd` draws it. `Sim.subs` is a list of its own, so radar, guns and anti-ship missiles can't touch a submerged boat. There is one order for all of them, hunt or guard (key G). They fire torpedoes on their own; their missiles are a row in the strike plan, and firing gives them away. They are found by sonar of ships and of other boats, by the sonar that helicopters lower into the water, and by their own noise (`noise` in `sim/data.gd`). A hit opens sections and breaks systems like on a ship (`Hull.crush`), but the pressure lets the water in much faster (`PRESS`). A boat that floods blows its tanks and comes up, where its crew can get out and everybody can shoot at it. `skin` is what the outer hull keeps away, `sinks` how much of the boat may be under water.
+
+Sailing: `sim/helm.gd` gives every ship her place in the formation and a free course to it, around wrecks and other ships. Wrecks stay in `Sim.wrecks` as long as `game/sinking.gd` can show them. `-- --sail` runs only the checks for that. Life rafts (`game/rafts.gd`) drift away from hulls.
+
+Jets on a sinking deck are 3D models, whole and in pieces. After a change to an aircraft: `blender -b --python art/jets.py -- su33 && godot --headless --import .`
 
 Strikes: `plan_salvo` in `sim/sim.gd` takes targets with shares and a number of missiles for each kind of shooter. `plan_strike` is the quick version behind Q, E and R, which the computer player also uses. Bombers wait behind the carrier (`_hold`). `Fleet.op` and `strike_state` say how far a strike is, the order `now` ends the waiting (`_fire_now`). A B-52 fires from further away (`reach`) than a ship with the same missile.
 
@@ -42,8 +49,15 @@ Aircraft pictures come in poses (nose up or down, rolled); `poses()` in `art/pla
 
 The kill log is `_log` in `game/battle.gd` and `_kill_log` in `game/hud.gd`. Nameplates are `_names` in `game/battle.gd`. Both only tell what the player can know.
 
+The bar at the bottom is `game/command.gd`. FLEET: what the fleet does (Z silent, X radar, C go home), a card for each ship with its damage and missiles, and the submarines (G). AIR: a lane for each job with the real aircraft in it, their colour says whether they fly, are ready, rearm or are repaired. Plus and minus, dragging jets between lanes or the wheel move two at a time, and U, I, O and P are ready-made plans (`PLANS`). It all ends in the order `air` with percentages; `shifted` finds those that really move two jets. Radar aircraft and helicopters work on their own.
+
+The debrief: `game/journal.gd` reads the events after every tick and writes down every shot, hit, failure, loss, purchase and order, without touching the battle. `game/tally.gd` adds it up and puts it into words, `game/debrief.gd` shows it after the battle. The newest 20 battles stay in `user://battles/` as JSON lines (the format is explained at the top of `journal.gd`); the main menu opens them under "Last battles", and `Journal.read(file).replay()` plays one again from its seed and orders. Tests and the lab write nothing there (`Sfx.keep` or `Journal.keep`). A new event in `sim/` needs a line in `Journal._event` and one in `Tally.say`. Pictures of all pages:
+
+    godot --resolution 1600x900 res://qa/debrief.tscn -- --side=usa --seed=501 --out=build/tmp
+
 - `sim/` the battle in whole numbers, without graphics. Everything, also the AI, acts through `Sim.order()`, so a seed and the order log replay exactly. That is the base for multiplayer.
 - `sim/data.gd` every unit and weapon.
+- `sim/deep.gd` submarines, torpedoes, sonar and helicopters.
 - `sim/admiral.gd` the computer player. It only looks at what its own side has spotted.
 - `game/sfx.gd` sounds, music and the saved settings (`user://settings.cfg`).
 - `game/` everything on screen. It reads the simulation and never changes it.

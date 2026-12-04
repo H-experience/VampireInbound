@@ -1,7 +1,7 @@
 extends Node
 ## Sound, music and the settings for both. A salvo may ask for a hundred launches; each sound only plays a few at a time.
 
-const GAP := {"asm": 70, "sam": 60, "pop": 70, "fox": 60, "fox2": 60, "phoenix": 120, "flare": 120, "chaff": 160, "hit": 60, "ciws": 260, "gun": 70, "fireball": 90, "splash": 90, "snap": 110, "jet": 500, "radio": 900, "contact": 400}
+const GAP := {"asm": 70, "sam": 60, "pop": 70, "fox": 60, "fox2": 60, "phoenix": 120, "flare": 120, "chaff": 160, "hit": 60, "ciws": 260, "gun": 70, "fireball": 90, "splash": 90, "snap": 110, "jet": 500, "radio": 900, "contact": 400, "ping": 300, "deep": 120, "torp": 200}
 const FILE := "user://settings.cfg"
 var level := {"music": 0.6, "sfx": 0.8, "shake": 0.5,      ## 0 to 1. Half is the normal amount of shaking.
 	"names": 0.0, "log_kill": 1.0, "log_damage": 0.0, "log_stop": 0.0, "log_ours": 1.0, "log_theirs": 1.0}      # Only on or off.
@@ -24,7 +24,7 @@ func _ready() -> void:
 	_apply()
 	for n: String in ["asm_1", "asm_2", "asm_3", "sam_1", "sam_2", "sam_3", "pop_1", "pop_2", "pop_3", "hit_1", "hit_2", "hit_3", "sunk",
 			"fox_1", "fox_2", "fox_3", "fox2_1", "fox2_2", "phoenix", "flare_1", "flare_2", "chaff_1", "chaff_2", "ciws", "jet", "gun_1", "gun_2", "fireball_1", "fireball_2", "splash_1", "splash_2", "snap_1", "snap_2",
-			"vampire", "contact", "radio", "click", "deny", "buy", "strike", "defcon"]:
+			"ping", "torp", "torpedo", "deep_1", "deep_2", "vampire", "contact", "radio", "click", "deny", "buy", "strike", "defcon"]:
 		var key := n.get_slice("_", 0)
 		if not _sounds.has(key):
 			_sounds[key] = []

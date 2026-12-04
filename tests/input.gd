@@ -45,16 +45,32 @@ func hot(tip: String) -> Vector2:
 		if h[3].contains(tip): return h[0].get_center()
 	return Vector2(-1, -1)
 
+## Scouts, defenders and strike jets.
+func roles() -> Array:
+	var n := [0, 0, 0]
+	for p in b.me.planes:
+		if p.role < 3 and not p.raid: n[p.role] += 1
+	return n
+
 func box(label: String) -> Vector2:
 	# End screen and pause menu buttons, by their order.
 	for i in b.hud._hot.size(): if b.hud._hot[i][3] == "" and i == int(label): return b.hud._hot[i][0].get_center()
 	return Vector2(-1, -1)
+
+func _tab(d: Debrief, i: int) -> void:
+	await click(d._hot[2 + i][0].get_center())
+
+## A button of the filters of the log, by its place.
+func _on(d: Debrief, label: String) -> Vector2:
+	return d._hot[9 + ["Both", "Us", "Them", "Everything", "Highlights"].find(label)][0].get_center()
 
 func scene() -> Node:
 	return get_tree().current_scene
 
 func _ready() -> void:
 	Sfx.keep = false
+	Journal.folder = "user://test_battles_%d" % OS.get_process_id()
+	for f: String in Journal.files(): DirAccess.remove_absolute(f)
 	Sfx.level.names = 0.0
 	# Step aside, so the game can change scenes as usual.
 	await get_tree().process_frame
@@ -92,12 +108,35 @@ func _ready() -> void:
 	await click(hot("Radars off."))
 	check(b.me.stance == Sim.Stance.HUNT, "the silent button")
 	var was: Array = b.me.air.duplicate()
-	var bar := b.hud._bar
-	var from := bar.position + Vector2(bar.size.x * (was[0] + was[1]) / 100.0, 20)
-	move(from); press(from); await wait()
-	move(from + Vector2(60, 0)); await wait()
-	press(from + Vector2(60, 0), MOUSE_BUTTON_LEFT, false); await wait()
-	check(b.me.air != was, "dragging a divider changes the air plan %s to %s" % [was, b.me.air])
+	var jets := roles()
+	await click(hot("Two more jets for SCOUT"))
+	check(roles() == [jets[0] + 2, jets[1] - 2, jets[2]], "+ makes two defenders scouts %s, then %s" % [jets, roles()])
+	await click(hot("Two jets from SCOUT"))
+	check(roles() == jets, "and - takes them back")
+	var lane := b.hud.command._lanes
+	move(lane[2].get_center()); press(lane[2].get_center()); await wait()
+	move(lane[0].get_center()); await wait()
+	press(lane[0].get_center(), MOUSE_BUTTON_LEFT, false); await wait()
+	check(roles() == [jets[0] + 2, jets[1], jets[2] - 2], "jets can be dragged from STRIKE to SCOUT %s" % [roles()])
+	move(lane[1].get_center())
+	var zoomed := b.cam.zoom.x
+	press(lane[1].get_center(), MOUSE_BUTTON_WHEEL_UP); press(lane[1].get_center(), MOUSE_BUTTON_WHEEL_UP, false); await wait()
+	check(roles() == [jets[0] + 2, jets[1] + 2, jets[2] - 4] and b.cam.zoom.x == zoomed, "the wheel over DEFEND sends two more there %s" % [roles()])
+	await click(hot("Many defenders"))
+	check(b.me.air == [10, 70, 20], "PROTECT shares them out")
+	await key(KEY_U); check(b.me.air == [45, 40, 15], "U: find them")
+	await key(KEY_O); check(b.me.air == [10, 15, 75], "O: all out")
+	await key(KEY_SPACE)
+	for i in 3: await click(hot("Two more jets for DEFEND"))
+	check(b.me.air == [10, 15, 75] and b.hud.command.plan()[1] > 30, "clicks add up while the battle is paused %s" % [b.hud.command.plan()])
+	await key(KEY_SPACE); await key(KEY_P)
+	check(b.me.air == was, "P: back to the plan of the start")
+	await click(hot("Looks at your carrier")); await key(KEY_C); await wait()
+	check(b.me.stance == Sim.Stance.BACK, "C: go home")
+	await key(KEY_Z); check(b.me.stance == Sim.Stance.HUNT, "Z: silent")
+	await click(hot(b.me.ships[1].name))
+	check(b.picked == b.me.ships[1], "a click on a ship's card looks after her")
+	b.picked = null; await wait()
 	var planes := b.me.planes.size()
 	await key(KEY_1); await wait(0.2)
 	check(b.me.points < 200000 and b.me.arrivals + b.me.planes.size() > planes, "1 buys jets")
@@ -167,6 +206,15 @@ func _ready() -> void:
 	check(b.picked == null and b.me.care == -1, "the panel closes")
 	await key(KEY_R); await wait(0.5)
 	check(b.me.stat.strikes == 1 and b.me.stat.asm > 0, "R fires (%d missiles)" % b.me.stat.asm)
+	# Submarines.
+	key(KEY_G); await wait()
+	check(not b.me.hunt, "G: submarines guard")
+	click(b.hud._hot.filter(func(q: Array) -> bool: return q[3].begins_with("They leave on their own"))[0][0].get_center()); await wait()
+	check(b.me.hunt, "and the button lets them hunt")
+	b.sim._add_sub(b.me, "losangeles", b.me.hx, b.me.hy); await wait()
+	click(b.hud._hot.filter(func(q: Array) -> bool: return q[3].contains("Los Angeles class, attack"))[0][0].get_center()); await wait()
+	check(b.picked is Sim.Sub, "a click on one looks after it")
+	b.picked = null; await wait()
 	# Names and the kill log.
 	for d: int in [0, 1]:
 		var e := InputEventKey.new()
@@ -200,22 +248,52 @@ func _ready() -> void:
 	c.hull.fate = Hull.Fate.ABANDONED
 	b.sim._launch_asm(b.me.ships[1], "harpoon", c, 0, 0)
 	b.sim.missiles[-1].x = c.x - 12000; b.sim.missiles[-1].y = c.y; b.sim.missiles[-1].tried = true; b.sim.missiles[-1].evade = 100
-	for i in 40:
-		await wait(0.5)
+	for i in 200:
+		await wait(0.1)
 		if b.hud.over > 6.5: break
 	check(b.sim.winner == 0 and b.hud.over > 6.0 and b.hud._hot.size() == 1, "the carrier goes down before the end screen comes")
 	if b.hud.over > 6.0:
-		await click(b.hud.size / 2.0); await wait(1.5)
-		check(b.hud._hot.size() == 2, "a click brings the end screen")
-		await click(b.hud._hot[0][0].get_center()); await wait(0.5)
+		await click(b.hud.size / 2.0); await wait(1.8)
+		var d: Debrief = b.hud.debrief
+		check(d != null and b.paused and Journal.files().size() == 1, "a click brings the debrief, and the battle is written down")
+		if not d: return _end()
+		var stat := b.me.stat                # The fleets shoot on while the carrier goes down, the debrief ends with the battle.
+		var told: Dictionary = d.t.side[0]
+		check(told.strikes >= 1 and told.asm > 0 and told.asm <= stat.asm and told.hits > 0 and told.hits <= stat.hits and told.ships == 1, "its numbers are right %s" % told)
+		for i in 7:
+			await _tab(d, i)
+			check(d.tab == i, "page " + Debrief.TABS[i])
+		var all := d._rows.size()
+		await click(_on(d, "Highlights")); check(d._rows.size() < all and d.only_big, "the log can be filtered (%d of %d)" % [d._rows.size(), all])
+		await click(_on(d, "Everything")); check(d._rows.size() == all, "and shows everything again")
+		press(d.size * Vector2(0.3, 0.5), MOUSE_BUTTON_WHEEL_DOWN); await wait()
+		check(d._roll.log == 3, "the wheel scrolls")
+		await key(KEY_END); check(d._roll.log == all - d._lists["log"][2], "End goes to the end")
+		press(Vector2(d._lists["log"][3].get_center())); await wait()
+		check(d._roll.log < all - d._lists["log"][2], "and the bar can be pulled")
+		press(Vector2(d._lists["log"][3].get_center()), MOUSE_BUTTON_LEFT, false)
+		await key(KEY_LEFT); check(d.tab == 5, "the arrow keys turn the pages")
+		await key(KEY_ESCAPE); check(d.tab == 5 and not b.hud.menu, "the battle does not hear the keys")
+		await click(d._hot[1][0].get_center()); await wait(0.5)
 		check(scene() is Battle and scene() != b and scene().sim.tick < 100, "Fight again")
 		b = scene() as Battle
 		await key(KEY_ESCAPE)
 		await click(b.hud._hot[2][0].get_center()); await wait(0.4)
 		b = null
 		check(scene().name == "Menu" or scene().has_method("arsenal"), "Main menu")
+		var menu := scene()
+		check(Journal.files().size() == 1, "a battle of a few seconds is not kept")
+		await click(menu._hot[6][0].get_center()); await wait(0.3)
+		var l: Node = menu.get_child(-1)
+		check(l is Battles and l._all.size() == 1, "the last battles open")
+		await click(l._hot[1][0].get_center()); await wait(1.0)
+		check(l._open != null and l._open.j.rows.size() > 50, "and one of them shows its debrief")
+		await key(KEY_ESCAPE); await key(KEY_ESCAPE)
+		check(not (menu.get_child(-1) is Battles), "Escape twice closes both")
 	_end()
 
 func _end() -> void:
+	for f: String in Journal.files(): DirAccess.remove_absolute(f)
+	DirAccess.remove_absolute(Journal.folder)
 	print("All good" if fails == 0 else "%d failed" % fails)
 	get_tree().quit()

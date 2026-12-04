@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 7</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 8</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -55,18 +55,24 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 </section></div>
 <div id="groups"></div>
 <h3><label for="overall">After playing a whole battle: is it fun, is it too long, and what did you miss?</label></h3>
-<textarea id="overall" placeholder="Submarines are next. What should they feel like? Which ones do you want to see?"></textarea>
+<textarea id="overall" placeholder="What should come next: 1 against 1 over the network, more ships and aircraft, or more polish?"></textarea>
 </main><script>
 {
-const ROUND=7;
-const CLIPS=[["The sinking carrier",[
-["sink","Jets crash into each other","As the deck tilts they slide, pile up at the island, break, burn and blow up, and fall into the sea."]]],
-["Jets on deck can be lost",[
-["deckfire","Nimitz with a full deck","Three missiles hit her. Nobody aims at the jets, but what stands near the hit burns or is damaged. Armed jets blow up and can take their neighbours with them. The crew pushes the wrecks over the side."],
-["deckhit","Kuznetsov under fire","The same on the Russian side."]]],
-["Crews",[
-["eject","Everybody gets out together","The back seat of the F-14B goes first, the pilot 0.4 seconds later. Tu-22M3: four people, B-52G: six. Too low still ends badly."]]],
-["All of it together",[["battle","A real battle, AI against AI","Does it matter enough that a full deck is dangerous now? Damaged jets have their own column under AIR PLAN."]]]];
+const ROUND=8;
+const CLIPS=[["Submarines",[
+["subhunt","Helicopters hunt an Oscar","They fly ahead of the fleet, lower their sonar into the water, and drop small torpedoes where they hear something."],
+["torpedo","Torpedoes from nowhere","A destroyer and then the carrier are the target. Decoys save some ships. A heavy torpedo can break a ship's back."],
+["subloss","How a submarine is lost","The first one takes a hit, water comes in, systems fail and the panel shows it. She blows her tanks and comes up, so the crew can get out. The second one never comes up."],
+["oscarfire","24 Granits out of the sea","An Oscar is a row of its own in the strike plan. Firing shows everybody where it is."],
+["rbu","The ships defend themselves","Rocket launchers and decoys against torpedoes, then a Vodopad carries a small torpedo to the submarine."],
+["subwar","A whole battle around the submarines","AI against AI. Too much going on under water, or just right?"]]],
+["The new command bar",[
+["controls","Fleet and air commands","Posture as three big buttons, ships as cards with damage and ammunition, your real jets in three lanes. Drag them, use plus and minus or the wheel, or take a ready-made plan (U, I, O, P). Is it clear without reading anything?"]]],
+["After the battle",[
+["debrief","The breakdown after every match","How it was decided, timeline, every strike missile by missile, weapons, ships, aircraft, and the full log of everything that happened. Old battles are under Last battles in the main menu. What is missing?"]]],
+["Old flaws, fixed",[
+["passing","Ships sail around wrecks","They also keep clear of each other, and rafts drift away from the hulls."],
+["slide","Jets on a sinking deck","They are real 3D models now, tilt with the deck, slide and fall off the edge."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

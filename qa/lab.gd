@@ -3,6 +3,8 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
+	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
+	"passing": [62.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
@@ -17,6 +19,7 @@ var left := 10.0
 var cue: Array = []       ## [time, what to do]
 var follow: Callable
 var t := 0.0
+var eye := Vector2.ZERO    ## Where a moving camera is. A lambda cannot keep a local variable.
 
 
 func _ready() -> void:
@@ -41,6 +44,9 @@ func _ready() -> void:
 					var a: Arsenal = m.get_child(-1)
 					a.side = "usa" if i < 5 else "russia"
 					a.pick = show[i])
+		return
+	if clip == "debrief":
+		_debrief()
 		return
 	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11}
 	b = load("res://game/battle.tscn").instantiate()
@@ -71,6 +77,54 @@ func look(x: float, y: float) -> void:
 	b.look_at_map(Vector2(x, y) * Battle.PX)
 
 
+## A pointer that can be seen in the recording.
+func pointer() -> Node2D:
+	var dot := Node2D.new()
+	dot.draw.connect(func() -> void:
+		dot.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(0, 30), Vector2(8, 23), Vector2(21, 22)]), Color.WHITE)
+		dot.draw_polyline(PackedVector2Array([Vector2.ZERO, Vector2(0, 30), Vector2(8, 23), Vector2(21, 22), Vector2.ZERO]), Color.BLACK, 2.0))
+	return dot
+
+
+## Every page after a battle that two computers have fought before the recording starts.
+func _debrief() -> void:
+	var s := Sim.new([{"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}], 507)
+	var ai := [Admiral.new(s, 0, "hard", 9), Admiral.new(s, 1, "normal", 507)]
+	var j := Journal.new(s, 0, "normal", 507)
+	while s.winner < 0 and s.tick < 30000:
+		for x: Admiral in ai: x.step()
+		s.step()
+		j.take()
+		s.events.clear()
+	j.finish()
+	s.dispose()
+	var d := Debrief.open(j, self)
+	d.buttons = [["Main menu", func() -> void: pass], ["Fight again", func() -> void: pass]]
+	d.frozen = true
+	var dot := pointer()
+	d.add_child(dot)
+	var size := get_viewport().get_visible_rect().size
+	var goal := [size * Vector2(0.5, 0.6)]
+	dot.position = goal[0]
+	follow = func() -> void:
+		dot.position = dot.position.lerp(goal[0], 0.07)
+		d.mouse = dot.position
+	var to := func(time: float, x: float, y: float) -> void: at(time, func() -> void: goal[0] = size * Vector2(x, y))
+	for i in range(1, 7):
+		to.call(5.0 * i + 0.4, 0.085 + 0.139 * i, 0.107)
+		at(5.0 * i + 1.6, func() -> void: d._go(i))
+	to.call(7.2, 0.3, 0.35)
+	to.call(8.4, 0.75, 0.35)
+	to.call(12.2, 0.15, 0.34)
+	at(13.4, func() -> void: d._click(dot.position))
+	to.call(17.4, 0.25, 0.4)
+	to.call(22.2, 0.15, 0.4)
+	at(23.4, func() -> void: d._click(dot.position))
+	to.call(32.4, 0.4, 0.5)
+	for i in 30: at(33.5 + i * 0.22, func() -> void: d._roll["log"] = int(d._roll.get("log", 0)) + 3)
+	cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+
+
 ## Puts a whole fleet somewhere, in formation.
 func place(fleet: int, x: int, y: int) -> void:
 	var f := b.sim.fleets[fleet]
@@ -84,6 +138,19 @@ func place(fleet: int, x: int, y: int) -> void:
 	for p in f.planes:
 		if not p.raid:
 			p.x = f.mx; p.y = f.my; p.px = p.x; p.py = p.y
+
+
+## Moves a submarine, heading that way.
+func boat(fleet: int, i: int, x: float, y: float, dir: int) -> Sim.Sub:
+	var s: Sim.Sub = b.sim.fleets[fleet].subs[i]
+	s.x = int(x * Sim.U)
+	s.y = int(y * Sim.U)
+	s.px = s.x
+	s.py = s.y
+	s.dir = dir
+	s.gx = s.x
+	s.gy = s.y
+	return s
 
 
 func know(team: int) -> void:
@@ -107,6 +174,152 @@ func launch(n: int, weapon: String, from: int, to: int, x: float, y: float) -> v
 		m.px = m.x
 		m.py = m.y
 		m.born -= 60
+
+
+## Two helicopters listen, find an Oscar and go for it.
+func _subhunt() -> void:
+	place(0, 30, 30)
+	place(1, 92, 30)
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	var boss := boat(1, 0, 41, 29.5, 512)
+	boss.skin = 92
+	boat(0, 0, 12, 50, 0)
+	var n := 0
+	for p in b.me.planes:
+		if p.asw:
+			p.st = Sim.P.AIR
+			p.out_until = 99999
+			p.x = int((36.5 + n % 2 * 2) * Sim.U)
+			p.y = int((26 + n * 2.4) * Sim.U)
+			p.px = p.x; p.py = p.y; p.gx = p.x; p.gy = p.y
+			p.timer = 1
+			n += 1
+	at(20.0, func() -> void: boss.skin = 0)
+	at(31.0, func() -> void:      # The end of it, should nobody have come back with a torpedo.
+		if boss.alive: Deep._hurt_sub(b.sim, boss, b.me, "sh60", "mk46", 990, boss.dir + 256); boss.hull.fate = Hull.Fate.SUNK; Deep.lost(b.sim, boss))
+	eye = Vector2(39, 30)
+	follow = func() -> void:
+		if boss.alive: eye = eye.lerp(Vector2(boss.x, boss.y) / Sim.U, 0.01)
+		look(eye.x, eye.y)
+
+
+## Torpedoes from nowhere, seen from the ships they are meant for.
+func _torpedo() -> void:
+	place(0, 30, 30)
+	place(1, 92, 30)
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	for p in b.me.planes.duplicate():
+		if p.asw: p.st = Sim.P.REARM; p.timer = 99999
+	boat(0, 0, 12, 50, 0)
+	var boss := boat(1, 0, 42.5, 25, 512)
+	for o in b.me.ships: o.towed = 0
+	var burke: Sim.Ship = b.me.ships[2]
+	var go := func(t: Sim.Ship, n: int) -> void:
+		for i in n:
+			var q := Deep._torpedo(b.sim, "type65", boss.x, boss.y, t, b.sim.fleets[1], boss.name)
+			q.dir = (q.dir + i * 40 - 20) & 1023
+	at(0.6, func() -> void: go.call(burke, 2))
+	at(13.0, func() -> void: go.call(b.me.carrier, 2))
+	eye = Vector2(36.5, 26)
+	follow = func() -> void:
+		var all := b.sim.torps.filter(func(q: Sim.Torpedo) -> bool: return q.alive)
+		if not all.is_empty(): eye = eye.lerp(Vector2(all[0].x, all[0].y) / Sim.U, 0.03)
+		look(eye.x, eye.y)
+
+
+## One floods, blows its tanks, comes up and is lost there, so the crew gets out. The other one never comes up.
+func _subloss() -> void:
+	place(0, 14, 10)
+	place(1, 92, 30)
+	b.sim.zones.clear()
+	b.sim._add_sub(b.me, "losangeles", 0, 0)
+	var one := boat(0, 0, 40, 28, 40)
+	var two := boat(0, 1, 46, 33, 480)
+	one.away_until = 99999
+	two.away_until = 99999
+	one.gx += 6 * Sim.U
+	two.gx -= 6 * Sim.U
+	var foe := b.sim.fleets[1]
+	at(2.5, func() -> void:
+		Deep._hurt_sub(b.sim, one, foe, "ka27", "umgt", 120, one.dir + 256)
+		for p in one.hull.parts:      # So that the clip always shows the same.
+			if p.kind == "tanks": p.broken = 0; p.wreck = false
+		one.hull._runs.clear()
+		one.hull.hole[4] = 420)
+	at(4.5, func() -> void: b.picked = one)
+	at(17.0, func() -> void: b.picked = null)
+	at(18.0, func() -> void: one.hull.fate = Hull.Fate.SUNK; Deep.lost(b.sim, one))
+	at(31.0, func() -> void:
+		Deep._hurt_sub(b.sim, two, foe, "ka27", "umgt", 360, two.dir + 256)
+		two.hull.fate = Hull.Fate.SUNK
+		Deep.lost(b.sim, two))
+	var to := func() -> Vector2: return Vector2(one.x, one.y) if t < 29.0 else Vector2(two.x, two.y)
+	eye = to.call() / Sim.U
+	follow = func() -> void:
+		eye = eye.lerp(to.call() / Sim.U, 0.04)
+		look(eye.x, eye.y)
+
+
+## Twenty-four Granits out of the sea.
+func _oscarfire() -> void:
+	place(0, 14, 30)
+	place(1, 80, 30)
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	var boss := boat(0, 0, 34, 30, 30)
+	b.me.hunt = false
+	boss.asm_n = 24
+	for o in b.me.ships: o.asm_n = 0
+	b.sim.fleets[1].subs.clear()
+	b.sim.subs.assign([boss])
+	know(0)
+	at(2.5, func() -> void:
+		know(0)
+		b.order({"t": "strike", "target": b.sim.fleets[1].carrier.id, "pct": 100}))
+	eye = Vector2(35, 30)
+	follow = func() -> void:
+		var ms := b.sim.missiles.filter(func(m: Sim.Missile) -> bool: return m.type == "granit")
+		if ms.size() > 16 or t > 14.0 and not ms.is_empty():
+			var sum := Vector2.ZERO
+			for m: Sim.Missile in ms: sum += Vector2(m.x, m.y) / ms.size()
+			eye = eye.lerp(sum / Sim.U, 0.02)
+		look(eye.x, eye.y)
+
+
+## The Kuznetsov group against torpedoes and a submarine that came too close.
+func _rbu() -> void:
+	place(0, 30, 30)
+	place(1, 92, 30)
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	for p in b.me.planes:
+		if p.asw: p.st = Sim.P.REARM; p.timer = 99999
+	boat(0, 0, 12, 50, 0)
+	var boss := boat(1, 0, 39, 33, 512)
+	boss.away_until = 99999
+	boss.gx = 33 * Sim.U
+	boss.gy = 32 * Sim.U
+	boss.pace = 60
+	for o in b.me.ships: o.towed = 0
+	at(0.5, func() -> void:
+		for i in 2:
+			var q := Deep._torpedo(b.sim, "mk48", boss.x, boss.y, b.me.carrier, b.sim.fleets[1], boss.name)
+			q.dir = (q.dir + i * 40 - 20) & 1023)
+	follow = func() -> void: look(34.2, 31)
+
+
+## A whole battle, both sides played by the computer, where the submarines are.
+func _subwar() -> void:
+	b.admirals = [Admiral.new(b.sim, 0, "hard", 5), Admiral.new(b.sim, 1, "hard", 6)]
+	place(0, 30, 30)
+	place(1, 72, 30)
+	boat(0, 0, 47, 22, 0)
+	boat(1, 0, 54, 37, 512)
+	b.reveal = true
+	b.hud.visible = true
+	follow = func() -> void: look(50, 30)
 
 
 func _deck() -> void:
@@ -360,10 +573,7 @@ func _controls() -> void:
 	b.me.points = 700000
 	look(33, 30)
 	var p := Sprite2D.new()
-	var dot := Node2D.new()
-	dot.draw.connect(func() -> void:
-		dot.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(0, 30), Vector2(8, 23), Vector2(21, 22)]), Color.WHITE)
-		dot.draw_polyline(PackedVector2Array([Vector2.ZERO, Vector2(0, 30), Vector2(8, 23), Vector2(21, 22), Vector2.ZERO]), Color.BLACK, 2.0))
+	var dot := pointer()
 	b.hud.add_child(dot)
 	dot.position = Vector2(900, 500)
 	var goal := [Vector2(900, 500)]
@@ -378,14 +588,10 @@ func _controls() -> void:
 		at(time, func() -> void: goal[0] = hot.call(tip)[0].get_center())
 		at(time + 1.7, func() -> void: hot.call(tip)[2 if right else 1].call())
 	press.call(1.0, "Radars on. You see")
-	at(4.0, func() -> void: goal[0] = b.hud._bar.position + b.hud._bar.size * Vector2(0.65, 0.5))
-	at(5.3, func() -> void: b.hud._split = 1)
-	at(5.4, func() -> void: goal[0] = b.hud._bar.position + b.hud._bar.size * Vector2(0.4, 0.5))
-	for i in 12:
-		at(5.5 + i * 0.1, func() -> void: b.hud._drag_air(dot.position))
-	at(6.8, func() -> void:
-		b.hud._send_air()
-		b.hud._split = -1)
+	at(4.0, func() -> void: goal[0] = b.hud.command._lanes[2].get_center())
+	at(5.3, func() -> void: b.hud.command._drag = 2)
+	at(5.4, func() -> void: goal[0] = b.hud.command._lanes[1].get_center())
+	at(6.8, func() -> void: b.hud.command.drop(dot.position))
 	press.call(8.0, "Arleigh Burke class. Destroyer")
 	press.call(10.5, "Strike fighter", true)
 	at(13.0, func() -> void: goal[0] = Vector2(1150, 330))
@@ -512,6 +718,66 @@ func _endings() -> void:
 			h[0].x = h[1]; h[0].y = h[2]; h[0].px = h[1]; h[0].py = h[2]
 			h[0].dir = h[3]
 			h[0].speed = 0
+
+
+## A fleet under way. Two wrecks lie in front of it, then one of its own goes down, and it turns around.
+func _passing() -> void:
+	place(0, 24, 30)
+	place(1, 92, 30)
+	b.reveal = true
+	b.hud.visible = false
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	for f in b.sim.fleets:
+		f.planes.clear()
+		f.subs.clear()
+	b.sim.planes.clear()
+	b.sim.subs.clear()
+	b.order({"t": "marker", "x": 60 * Sim.U, "y": 30 * Sim.U})
+	var c := b.me.carrier
+	var foe := b.sim.fleets[1]
+	var down := func(s: Sim.Ship, how: int) -> void:
+		for k in 2: _strike_at(s, "harpoon", 3 + k, 1)
+		s.hull.fate = Hull.Fate.SUNK
+		Sinking.next = how
+		b.sim._fate(s)
+	for q: Array in [["kirov", 35.5, 30.6, 300, Sinking.How.CLASSIC], ["slava", 33.5, 35.0, 900, Sinking.How.LATE]]:
+		var s := b.sim._add_ship(foe, q[0], int(q[1] * Sim.U), int(q[2] * Sim.U), 4)
+		s.dir = q[3]
+		s.sams.clear()
+		s.gun = []
+		at(0.5, func() -> void: down.call(s, q[4]))
+	at(31.0, func() -> void: down.call(b.me.ships[1], Sinking.How.PLUNGE))
+	at(42.0, func() -> void: b.order({"t": "marker", "x": 24 * Sim.U, "y": 33 * Sim.U}))
+	eye = Vector2(30, 30)
+	follow = func() -> void:
+		eye = eye.lerp(Vector2(c.x, c.y) / Sim.U + Vector2(4.5, 0.5), 0.02)
+		b.cam.position = eye * Battle.PX
+
+
+## The same end as in sink, but for an American carrier, close enough to see every jet.
+func _slide() -> void:
+	place(0, 50, 30)
+	place(1, 92, 30)
+	b.hud.visible = false
+	var c := b.me.carrier
+	for s in b.me.ships:
+		if s != c:
+			s.x -= 40 * Sim.U
+			s.px = s.x
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	b.sim.planes = b.sim.planes.filter(func(p: Sim.Jet) -> bool: return p.team == 0)
+	c.dir = 70
+	at(0.5, func() -> void: _strike_at(c, "granit", 5, 1))
+	at(2.0, func() -> void:
+		c.hull.trim = 60
+		c.hull.list = 50
+		c.hull.fate = Hull.Fate.SUNK
+		Sinking.next = Sinking.How.GRAND_ROLL
+		b.sim._fate(c))
+	follow = func() -> void:
+		b.hud.over = minf(b.hud.over, 3.0)
+		b.cam.position = b.pos(c.x, c.y)
 
 
 ## What can go wrong on an aircraft that is hit and still flies.

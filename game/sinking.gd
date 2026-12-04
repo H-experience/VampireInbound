@@ -8,12 +8,13 @@ enum How { CLASSIC, EARLY, LATE, PLUNGE, TURTLE, TURTLE_STERN, BLAST, GRAND, GRA
 const HULLS := {
 	"nimitz": preload("res://assets/hulls/nimitz.glb"), "kuznetsov": preload("res://assets/hulls/kuznetsov.glb"), "burke": preload("res://assets/hulls/burke.glb"),
 	"ticonderoga": preload("res://assets/hulls/ticonderoga.glb"), "kirov": preload("res://assets/hulls/kirov.glb"), "slava": preload("res://assets/hulls/slava.glb"),
-	"sovremenny": preload("res://assets/hulls/sovremenny.glb"),
+	"sovremenny": preload("res://assets/hulls/sovremenny.glb"), "losangeles": preload("res://assets/hulls/losangeles.glb"), "oscar": preload("res://assets/hulls/oscar.glb"),
 }
 const PAINT := preload("res://shaders/sinking.gdshader")
 const DEPTH := preload("res://shaders/sinking_depth.gdshader")
 const SOLID := preload("res://shaders/sinking_solid.gdshader")
 const SHADE := preload("res://shaders/sinking_shade.gdshader")
+const JET := preload("res://shaders/sinking_jet.gdshader")
 const BACK := Vector3(0, Art.TILT, Art.RISE)      ## Towards the camera.
 const SPAN := 1.9                                 ## Side of the picture in ship lengths.
 
@@ -60,6 +61,7 @@ const SCRIPT := {
 static var next := -1       ## The lab asks for a certain one.
 static var _last := -1
 static var _meshes := {}
+static var _jets := {}
 
 var v                     ## The ship view.
 var b                     ## The battle.
@@ -73,7 +75,7 @@ var side := 1.0           ## Which way she leans, 1 is starboard.
 var cut := 0.0
 var snapped := false
 var over := false
-var jets: Array = []      ## On a carrier's deck: {type, at, dir, vel, fall, where, spin}
+var jets: Array = []      ## On a carrier's deck, see _stand. at is on the ship, or in the world once it falls.
 var _port := SubViewport.new()
 var _pic := Sprite2D.new()
 var _top := Node2D.new()
@@ -112,6 +114,15 @@ static func choose(fate: int, carrier: bool) -> int:
 	from.erase(_last)
 	_last = from.pick_random()
 	return _last
+
+
+## Seconds until the last of her is gone, however she goes.
+static func longest(carrier: bool) -> float:
+	var most := 0.0
+	for h: int in SCRIPT:
+		if (h in [How.GRAND, How.GRAND_ROLL, How.GRAND_BLAST]) == carrier:
+			most = maxf(most, SCRIPT[h].end + (SCRIPT[h].snap if SCRIPT[h].snap < 90.0 else 0.0))
+	return most
 
 
 func setup(view, fate: int, as_ := -1) -> Sinking:
@@ -230,9 +241,36 @@ func _snap(k: Array) -> void:
 
 # ---------------------------------------------------------------- the stage
 
-func _stage() -> void:
-	var big: bool = v.s.slot < 0
-	_port.size = Vector2i.ONE * (1400 if big else 960)
+## A small ship that nobody sees, with aircraft. The first time something is drawn the driver has to get ready for it,
+## and that should happen at the start and not when the first ship goes down.
+static func warm(at: Node, p: Vector2, types: Array) -> void:
+	var o := Sinking.new()
+	o.position = p
+	o._view(64)
+	o._pic.scale = Vector2.ONE / 64.0
+	o._pic.modulate = Color(0, 0, 0, 0)
+	var all := [[mesh("burke"), [PAINT, DEPTH, SOLID, SHADE]]]
+	for type: String in types:
+		all.append([jet(type).whole[0], [JET, SOLID]])
+	for a: Array in all:
+		for sh: Shader in a[1]:
+			var x := MeshInstance3D.new()
+			x.mesh = a[0]
+			x.material_override = ShaderMaterial.new()
+			x.material_override.shader = sh
+			x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if sh == SOLID else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			o._ship.add_child(x)
+	at.add_child(o)
+	for i in 3:
+		await at.get_tree().process_frame
+		if not is_instance_valid(o):
+			return
+	o.queue_free()
+
+
+## What the models are seen with: a picture of their own world.
+func _view(side_: int) -> void:
+	_port.size = Vector2i.ONE * side_
 	_port.transparent_bg = true
 	_port.own_world_3d = true
 	_port.msaa_3d = Viewport.MSAA_4X
@@ -257,6 +295,17 @@ func _stage() -> void:
 	_light(Vector3(-0.85, 1.05, -0.55), Color(1.0, 0.95, 0.85), 1.5, true)
 	_light(Vector3(0.9, 0.5, 0.8), Color(0.75, 0.86, 1.0), 0.22, false)
 	_port.add_child(_ship)
+	_pic.texture = _port.get_texture()
+	_pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var blend := CanvasItemMaterial.new()
+	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	_pic.material = blend
+	add_child(_pic)
+	add_child(_top)
+
+
+func _stage() -> void:
+	_view(1400 if v.s.slot < 0 else 960)
 	var m := mesh(v.s.type)
 	var meta: Dictionary = Art.meta[v.s.type]
 	var rest := [0.0]
@@ -296,17 +345,10 @@ func _stage() -> void:
 		n.visible = i == 0
 		_half.append(n)
 		_mats.append(mats)
-	_pic.texture = _port.get_texture()
 	_pic.scale = Vector2.ONE * SPAN * long * v.m1 / _port.size.x
-	_pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var blend := CanvasItemMaterial.new()
-	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
-	_pic.material = blend
-	add_child(_pic)
 	_top.material = Art.material(v.s.team)
 	_top.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_top.draw.connect(_draw_jets)
-	add_child(_top)
 
 
 func _light(from: Vector3, c: Color, energy: float, shadow: bool) -> void:
@@ -376,6 +418,7 @@ func step(delta: float) -> void:
 	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if not jets.is_empty():
 		_slide(delta)
+		_place()
 		_top.queue_redraw()
 	if delta > 0.0 and v.shown > 0.0:
 		_effects(delta)
@@ -540,8 +583,10 @@ func _effects(delta: float) -> void:
 				_air(on_map(Vector3(w.x, 0, w.z)), 0.8)
 	# Life rafts, as long as there is a deck to jump from.
 	if how != How.BLAST and int(t * 0.9) != int((t - delta) * 0.9) and t < (11.0 if big else 7.0):
-		var w := where(_some_x(), 0, (1.0 if randf() < 0.5 else -1.0) * wide * 2.2)
-		b.rafts.append([on_map(Vector3(w.x, 0, w.z)), Vector2.from_angle(randf() * TAU) * randf_range(5, 11), 0.0])
+		var out := 1.0 if randf() < 0.5 else -1.0
+		var w := where(_some_x(), 0, 0)
+		var off := Vector3(-sin(v.heading), 0, cos(v.heading)) * out
+		b.rafts.append([on_map(Vector3(w.x, 0, w.z) + off * wide * randf_range(1.6, 2.2)), Vector2(off.x, off.z * Art.TILT) * randf_range(14, 26) + Vector2.from_angle(randf() * TAU) * 5.0, 0.0])
 
 
 ## A boil of air and water.
@@ -578,16 +623,56 @@ func _park() -> void:
 		_stand(q[0], park[q[1]])
 	for k: Array in v.husks:
 		var j := _stand(k[0], park[k[1]])
+		j.burnt = 1.0
+		if k[3]:
+			_split(j, ["front", "back"])
 		j.dead = true
-		j.tint = Color(0.16, 0.14, 0.13)
 
 
 func _stand(type: String, a: Array) -> Dictionary:
 	var j := {"type": type, "size": b.JET[type] * 0.62, "at": Vector3(a[0], high + 2.0, a[1]), "dir": float(a[2]), "vel": Vector3.ZERO, "r": 7.0,
-		"fall": false, "grip": randf_range(1.3, 3.2), "spin": randf_range(-0.6, 0.6), "up": Vector3.UP, "turn": 0.0,
-		"part": "", "flip": false, "roll": 0.0, "dead": false, "tint": Color.WHITE, "fuse": INF, "hot": 0.0}
+		"fall": false, "wet": 0.0, "grip": randf_range(1.3, 3.2), "spin": randf_range(-0.6, 0.6), "turn": Basis(), "whirl": Vector3.ZERO,
+		"part": "", "lift": 0.0, "low": 0.0, "lean": 0.0, "dead": false, "burnt": 0.0, "fuse": INF, "hot": 0.0}
 	jets.append(j)
+	_model(j)
 	return j
+
+
+## The 3D model of an aircraft and its pieces: name: [mesh, where its middle is]
+static func jet(type: String) -> Dictionary:
+	if not _jets.has(type):
+		var all := {}
+		var n: Node = load("res://assets/jets/%s.glb" % type).instantiate()
+		for x: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			all[str(x.name)] = [x.mesh, x.position]
+		n.free()
+		_jets[type] = all
+	return _jets[type]
+
+
+func _model(j: Dictionary) -> void:
+	var m: Mesh = jet(j.type)["whole" if j.part == "" else j.part][0]
+	var n := Node3D.new()
+	for sh: Shader in [JET, SOLID]:
+		var x := MeshInstance3D.new()
+		var q := ShaderMaterial.new()
+		q.shader = sh
+		if sh == JET:
+			q.render_priority = 3
+			q.set_shader_parameter("seed", randf() * 50.0)
+			q.set_shader_parameter("team", Art.TEAM[v.s.team])
+			j.mat = q
+		x.mesh = m
+		x.material_override = q
+		x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if sh == SOLID else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(x)
+	_ship.add_child(n)
+	j.node = n
+
+
+## Aircraft are drawn larger than they are.
+func _scale(j: Dictionary) -> float:
+	return j.size / Art.meta[j.type].length / v.m1
 
 
 ## They hold until the deck is too steep, then slide, run into each other and into the island, break, burn and drop into the sea.
@@ -596,16 +681,24 @@ func _slide(delta: float) -> void:
 		_crash(delta)
 	for j: Dictionary in jets:
 		if j.fall:
-			j.vel.y -= 9.8 * 2.2 * delta
+			var w2: Vector3 = j.whirl
+			if w2.length() > 0.01:
+				j.turn = (Basis(w2.normalized(), w2.length() * delta) * (j.turn as Basis)).orthonormalized()
 			j.at += j.vel * delta
-			j.turn += delta * 1.6
-			j.roll += delta * 2.5
+			if j.wet > 0.0:       # It settles and goes under, nose or tail first.
+				j.wet += delta
+				j.vel = (j.vel as Vector3).lerp(Vector3(0, -0.6 - j.wet * j.wet * 0.9, 0), 1.0 - exp(-2.5 * delta))
+				j.whirl = w2.lerp((j.turn as Basis).z * j.spin * 0.6, 1.0 - exp(-2.0 * delta))
+				if j.at.y < -16.0:
+					j.gone = true
+				elif v.shown > 0.0 and randf() < delta * 5.0:
+					b.foam.add(on_map(Vector3(j.at.x, 0, j.at.z)) + Vector2.from_angle(randf() * TAU) * 12.0, randf_range(14, 30), randf_range(1.0, 2.2), Puffs.SMOKE, Color(0.86, 0.95, 0.97, 0.45))
+				continue
+			j.vel.y -= 9.8 * 2.2 * delta
 			if j.at.y < 0.0:
-				var p := on_map(Vector3(j.at.x, 0, j.at.z))
-				j.gone = true
-				if v.shown > 0.0:
-					b._splash(p, randf_range(0.45, 0.7) * (1.0 if j.part == "" else 0.6))
+				_drop(j, randf_range(0.45, 0.7) * (1.0 if j.part == "" else 0.6))
 			continue
+		j.lift = move_toward(j.lift, j.low, delta * 6.0)
 		var i := _part(j.at.x)
 		var g: Vector3 = _pose[i].basis.inverse() * Vector3(0, -9.8, 0)
 		var pull := Vector2(g.x, g.z)
@@ -613,7 +706,8 @@ func _slide(delta: float) -> void:
 		if pull.length() > j.grip or v2.length() > 0.5:
 			v2 += pull * 1.3 * delta
 			v2 = v2.move_toward(Vector2.ZERO, 0.9 * delta)
-			j.dir += j.spin * delta * minf(1.0, v2.length() / 8.0)
+			# Wheels want to roll: nose or tail turns downhill.
+			j.dir += (j.spin + wrapf(v2.angle() - j.dir, -PI / 2.0, PI / 2.0) * 0.7) * delta * minf(1.0, v2.length() / 8.0)
 			j.vel = Vector3(v2.x, 0, v2.y)
 			j.at += j.vel * delta
 			if randf() < delta * 5.0:
@@ -627,16 +721,32 @@ func _slide(delta: float) -> void:
 				b.smoke.add(on_map(w) - Vector2(0, 10), randf_range(26, 48), randf_range(1.5, 2.8), Puffs.SMOKE, Color(0.07, 0.065, 0.06, 0.55))
 		var off: bool = absf(j.at.z) > wide * 0.93 or absf(j.at.x) > long * 0.5 or (snapped and _part(j.at.x) != i) or g.y > -1.0
 		if off and w.y > 1.0:
-			j.fall = true
-			j.up = _pose[i].basis.y
-			j.vel = _pose[i].basis * j.vel
-			j.dir += v.heading
-			j.at = w
-		elif w.y < 1.0:
-			j.gone = true
-			if v.shown > 0.0:
-				b._splash(on_map(Vector3(w.x, 0, w.z)), randf_range(0.35, 0.55))
+			_let_go(j)
+			# Over the edge: the side that has no deck under it goes first.
+			var flat := Vector3(j.vel.x, 0, j.vel.z)
+			j.whirl = Vector3.UP.cross(flat.normalized()) * randf_range(0.9, 1.9) + Vector3.UP * j.spin
+		elif w.y < 0.5:           # The sea takes it off the deck.
+			_let_go(j)
+			_drop(j, randf_range(0.3, 0.45))
+	for j: Dictionary in jets:
+		if j.has("gone"):
+			j.node.queue_free()
 	jets = jets.filter(func(j: Dictionary) -> bool: return not j.has("gone"))
+
+
+func _let_go(j: Dictionary) -> void:
+	_place_one(j)
+	j.vel = _pose[_part(j.at.x)].basis * j.vel
+	j.fall = true
+	j.turn = (j.node as Node3D).transform.basis.orthonormalized()
+	j.at = (j.node as Node3D).transform.origin
+
+
+func _drop(j: Dictionary, power: float) -> void:
+	j.wet = 0.001
+	j.vel *= 0.3
+	if v.shown > 0.0:
+		b._splash(on_map(Vector3(j.at.x, 0, j.at.z)), power)
 
 
 ## Metres forward, to starboard, half its length, half its width.
@@ -714,23 +824,30 @@ func _bump(j: Dictionary, hard: float, booms: Array) -> void:
 ## A wing comes off, or it breaks behind the cockpit.
 func _tear(j: Dictionary) -> void:
 	j.dead = true
-	if not Wrecks.meta.has(j.type) or jets.size() > 60:
-		return
-	var parts: Array = ["front", "back"] if randf() < 0.55 and Wrecks.meta[j.type].has("front") and Wrecks.meta[j.type].has("back") else ["hull", "wing"]
-	for n: String in parts:
-		if not Wrecks.meta[j.type].has(n):
-			return
+	if jets.size() < 60:
+		_split(j, ["front", "back"] if randf() < 0.55 or not jet(j.type).has("wing") else ["hull", "wing"])
+
+
+## Each piece starts where it was on the aircraft.
+func _split(j: Dictionary, parts: Array) -> void:
+	j.node.queue_free()
+	var mid: Vector3 = j.at
 	for i in 2:
 		var o := j.duplicate() if i == 1 else j
 		o.part = parts[i]
 		o.r = 5.0 if parts[i] != "wing" else 3.0
 		o.spin = randf_range(-1.6, 1.6)
 		o.grip = randf_range(0.6, 2.0)
+		var off: Vector3 = jet(j.type)[parts[i]][1] * _scale(j)
+		o.lift = off.y
+		o.low = off.y * (0.15 if parts[i] == "wing" else 0.62)      # Without its wheels it lies on its belly.
+		o.lean = 0.0 if parts[i] == "wing" else randf_range(-0.35, 0.35)
+		o.at = mid + Basis(Vector3.UP, -j.dir) * Vector3(off.x, 0, off.z)
 		if i == 1:
-			o.at += Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
 			o.vel += Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 			o.fuse = INF
 			jets.append(o)
+		_model(o)
 
 
 ## Fuel and weapons go up, and everything around it is thrown about.
@@ -748,7 +865,7 @@ func _blow(j: Dictionary) -> void:
 			b._sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(50, 170) - Vector2(0, 60), 0.0, randf_range(0.5, 1.3), 1.0])
 	if j.part == "":
 		_tear(j)
-	j.tint = Color(0.2, 0.17, 0.16)
+	j.burnt = 1.0
 	j.hot = maxf(j.hot, 10.0)
 	for o: Dictionary in jets:
 		if o.fall or o == j or _part(o.at.x) != i:
@@ -764,24 +881,29 @@ func _blow(j: Dictionary) -> void:
 			o.fuse = randf_range(0.4, 2.2)
 
 
-func _draw_jets() -> void:
+func _place() -> void:
 	for j in jets:
-		var nose: Vector3
-		var up: Vector3
-		var w: Vector3 = j.at
-		if j.fall:
-			nose = Vector3(cos(j.dir), -j.turn * 0.7, sin(j.dir)).normalized()
-			up = j.up
-		else:
-			var q := _pose[_part(j.at.x)]
-			w = q * w
-			nose = q.basis * Vector3(cos(j.dir), 0, sin(j.dir))
-			up = q.basis.y
-			if up.dot(BACK) < 0.1:      # On the far side of her.
-				continue
-		var wing := nose.cross(up)
-		var p: Vector2 = on_map(w) - v.position
-		if j.part != "":
-			b.wrecks.part(_top, j.type, j.part, p, atan2(nose.z, nose.x), j.roll + asin(clampf(-wing.y, -1.0, 1.0)), j.size, j.tint, j.flip)
-			continue
-		Art.draw(_top, "f14b_swept" if j.type == "f14b" else j.type, p, atan2(nose.z, nose.x), j.size, j.tint, rad_to_deg(-asin(clampf(wing.y, -1.0, 1.0))), rad_to_deg(asin(clampf(nose.y, -1.0, 1.0))))
+		_place_one(j)
+		j.mat.set_shader_parameter("burnt", j.burnt)
+		j.mat.set_shader_parameter("white", _white * 0.5)
+
+
+func _place_one(j: Dictionary) -> void:
+	var k := _scale(j)
+	var n: Node3D = j.node
+	if j.fall:
+		n.transform = Transform3D((j.turn as Basis).scaled(Vector3.ONE * k), j.at)
+		return
+	# Wheels on the deck. It rocks while it slides.
+	var rock: float = minf((j.vel as Vector3).length() / 8.0, 1.0) * 0.05
+	var own := Basis(Vector3.UP, -j.dir) * Basis(Vector3.RIGHT, j.lean + sin(t * 11.0 + j.grip * 9.0) * rock) * Basis(Vector3.BACK, sin(t * 8.0 + j.grip * 5.0) * rock)
+	n.transform = _pose[_part(j.at.x)] * Transform3D(own.scaled(Vector3.ONE * k), Vector3(j.at.x, high + 0.1 + j.lift, j.at.z))
+
+
+## The sprites, until the models have taken over.
+func _draw_jets() -> void:
+	if t > 0.9:
+		return
+	for j in jets:
+		if j.part == "" and not j.fall and j.burnt == 0.0:
+			Art.draw(_top, "f14b_swept" if j.type == "f14b" else j.type, on_map(_pose[_part(j.at.x)] * j.at) - v.position, v.heading + j.dir, j.size, Color(1, 1, 1, 1.0 - smoothstep(0.1, 0.9, t)))
