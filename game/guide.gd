@@ -109,6 +109,12 @@ func line() -> String:
 	if not _in_view(b.pos(me.carrier.x, me.carrier.y)):
 		return "Your fleet is out of view. Press F to go back to it."
 	if not done.has(FIND):
+		if absi(me.mx - me.carrier.x) + absi(me.my - me.carrier.y) < 3 * Sim.U and nearest_zone() != Vector2.INF:      # Waiting finds nobody.
+			now = SAIL
+			return "Nobody here. Right-click the next circle to sail on: the enemy wants them too."
+		if me.points > 450000 and _can_buy():
+			now = BUY
+			return "You have %d points again. Click a picture in REINFORCE to buy more." % (me.points / 1000)
 		now = FIND
 		return "Your scouts are searching the dark part of the sea." + (" Press U to send more of them." if _more() else " Soon they find the enemy.")
 	return ""
@@ -118,11 +124,13 @@ func _more() -> bool:
 	return b.now > LATE and b.me.air[0] < 40
 
 
+## The nearest that is not ours.
 func nearest_zone() -> Vector2:
 	var best := Vector2.INF
 	var c := b.pos(b.me.carrier.x, b.me.carrier.y)
 	for z: Dictionary in b.sim.zones:
 		var p := b.pos(z.x, z.y)
+		if z.owner == b.me.team: continue
 		if best == Vector2.INF or p.distance_to(c) < best.distance_to(c): best = p
 	return best
 
@@ -139,7 +147,7 @@ func shine() -> void:
 	if now < 0 or h.menu or b.planning or b.picked: return
 	var c := Color(Hud.GREEN, 0.45 + 0.55 * absf(sin(_t * 3.0)))
 	if now == SAIL:
-		h.draw_arc(h._to_map(nearest_zone()), Sim.ZONE_R * h._map.size.x / Sim.W + 3.0, 0, TAU, 32, c, 3.5)
+		if nearest_zone() != Vector2.INF: h.draw_arc(h._to_map(nearest_zone()), Sim.ZONE_R * h._map.size.x / Sim.W + 3.0, 0, TAU, 32, c, 3.5)
 	elif now == STRIKE and b.hud._plans.get(100, {"n": 0}).n < ENOUGH:
 		h.draw_arc(h._to_map(b.pos(b.target.lx, b.target.ly)), 16.0, 0, TAU, 32, c, 3.5)
 	else:
