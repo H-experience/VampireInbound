@@ -25,6 +25,7 @@ var _plan_at := -99.0
 var _sliders := Sliders.new()
 var _ship_pic := Node2D.new()  ## The picked ship in the damage panel, with its own material so it shows fire and water.
 var _pic_of := -1
+var _drawn := 1.0              ## Seconds since it was drawn.
 var salvo := {}                ## What the planner would do now.
 var _guns: Array = []
 var log_open := false
@@ -80,7 +81,11 @@ func _process(delta: float) -> void:
 				_plans[pct] = b.sim.plan_strike(b.me, b.target, pct)
 		_replan()
 	_sliders.visible = menu and over < 0.0
-	queue_redraw()
+	# Text and icons are the most expensive part of a frame, and thirty times a second is enough for them.
+	_drawn += delta
+	if _drawn >= 0.03 or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or over >= 0.0:
+		_drawn = 0.0
+		queue_redraw()
 
 
 func _replan() -> void:
@@ -101,6 +106,11 @@ func _drag_fire(at: Vector2) -> void:
 	var q: Rect2 = _slide.rect
 	var part := clampf((at.x - q.position.x) / q.size.x, 0.0, 1.0)
 	_set_fire(_slide.key, roundi(part * _slide.n / float(_slide.per)) * int(_slide.per), _slide.n)
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton or e is InputEventKey:
+		_drawn = 1.0
 
 
 func _gui_input(e: InputEvent) -> void:

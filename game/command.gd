@@ -32,6 +32,7 @@ var _next: Array = []
 var _drag := -1                ## The lane a pair of jets is being dragged out of.
 var _lanes: Array[Rect2] = [Rect2(), Rect2(), Rect2()]
 static var _crop := {}
+static var _wide := {}         ## How wide texts are, by size. Negative: bold.
 
 
 func _init(hud: Hud) -> void:
@@ -72,7 +73,15 @@ static func crop(n: String, team: int) -> Rect2:
 
 
 func wide(s: String, sz: int, f: Font = Hud.FONT) -> float:
-	return f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+	var k := sz if f == Hud.FONT else -sz
+	if not _wide.has(k):
+		_wide[k] = {}
+	var known: Dictionary = _wide[k]
+	if not known.has(s):
+		if known.size() > 400:      # Numbers that change all the time.
+			known.clear()
+		known[s] = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+	return known[s]
 
 
 ## Text that gets a little smaller if it has to, then thinner and narrower.
