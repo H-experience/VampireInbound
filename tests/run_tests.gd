@@ -178,14 +178,14 @@ func _checks() -> void:
 		check(n.strike_state(us).fired == us.stat.asm, "the count of fired missiles is right (%d)" % us.stat.asm)
 	check(late[1] > 0 and late[1] < 160 and (late[0] == 0 or late[0] > late[1]), "FIRE NOW does not wait (%.1f s, else %.1f s)" % [late[1] / 20.0, late[0] / 20.0])
 	var high := duel(7)
-	check(high.reach_of(high._add_plane(high.fleets[0], "b52g")) > high._weapon.harpoon.range, "a B-52 fires from further away than a ship")
+	check(high.reach_of(high._add_plane(high.fleets[0], "b52h")) > high._weapon.harpoon.range, "a B-52 fires from further away than a ship")
 
 	print("Aircraft")
 	var air := duel(9)
 	var left := [0, 0, 0]
 	for k in 200:
 		for c3 in 3:
-			var p: Sim.Jet = air._add_plane(air.fleets[0], ["f14b", "f14b", "b52g"][c3])
+			var p: Sim.Jet = air._add_plane(air.fleets[0], ["f14b", "f14b", "b52h"][c3])
 			p.st = Sim.P.AIR
 			air._hit_plane(p, air.fleets[1], c3 == 1)
 			if p.alive: left[c3] += 1

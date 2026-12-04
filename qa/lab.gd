@@ -38,7 +38,7 @@ func _ready() -> void:
 			_settings(m)
 		if clip == "arsenal":
 			m.arsenal.call_deferred()
-			var show := ["f14b", "phoenix", "amraam", "sidewinder", "b52g", "kuznetsov", "slava", "bazalt", "r73", "su33"]
+			var show := ["f14b", "phoenix", "amraam", "sidewinder", "b52h", "kuznetsov", "slava", "bazalt", "r73", "su33"]
 			for i in show.size():
 				at(i * 1.6, func() -> void:
 					var a: Arsenal = m.get_child(-1)
@@ -377,7 +377,7 @@ func _b52() -> void:
 	b.order({"t": "air", "scout": 20, "defend": 80})
 	b.sim.fleets[1].stance = 1
 	for i in 6:
-		var p := b.sim._add_plane(b.me, "b52g")
+		var p := b.sim._add_plane(b.me, "b52h")
 		p.x = (12 + i % 2 * 2) * Sim.U; p.y = (25 + i * 2) * Sim.U; p.px = p.x; p.py = p.y; p.gx = p.x + Sim.U * 4; p.gy = p.y
 	know(0)
 	look(20, 30)
@@ -784,7 +784,7 @@ func _slide() -> void:
 func _wounds() -> void:
 	_empty()
 	var now := [null]
-	var show := [["b52g", 0, 1], ["tu22m3", 1, 2], ["b52g", 0, 3], ["su33", 1, 4], ["f14b", 0, 2]]
+	var show := [["b52h", 0, 1], ["tu22m3", 1, 2], ["b52h", 0, 3], ["su33", 1, 4], ["f14b", 0, 2]]
 	for i in show.size():
 		at(0.1 + i * 5.8, func() -> void:
 			for p in b.sim.planes: p.alive = false
@@ -868,7 +868,7 @@ func _progress() -> void:
 	place(1, 56, 30)
 	b.sim.fleets[1].stance = 1
 	b.order({"t": "air", "scout": 0, "defend": 20})
-	for i in 2: b.sim._add_plane(b.me, "b52g")
+	for i in 2: b.sim._add_plane(b.me, "b52h")
 	_skip(45)
 	know(0)
 	look(30, 30)
@@ -951,7 +951,7 @@ func _eject() -> void:
 	Engine.time_scale = 0.8
 	# The last one: 0 normal, 1 too low, 2 upside down
 	var show := [["f14b", 0, H.BACK, 6.4, 0], ["su33", 1, H.WING, 6.4, 0], ["fa18c", 0, H.BURST, 5.6, 0], ["fa18c", 0, H.BACK, 3.6, 1], ["f14b", 0, H.BACK, 4.2, 2],
-		["tu22m3", 1, H.BACK, 7.0, 0], ["b52g", 0, H.WING, 7.2, 0], ["e2c", 0, H.WING, 5.0, 0], ["ka31", 1, H.BACK, 4.4, 0]]
+		["tu22m3", 1, H.BACK, 7.0, 0], ["b52h", 0, H.WING, 7.2, 0], ["e2c", 0, H.WING, 5.0, 0], ["ka31", 1, H.BACK, 4.4, 0]]
 	var now := [null]
 	var when := 0.1
 	for i in show.size():
@@ -961,7 +961,7 @@ func _eject() -> void:
 			for f in b.sim.fleets: f.planes.clear()
 			b.wrecks.all.clear()
 			b.pilots.all.clear()
-			b.cam.zoom = Vector2.ONE * (2.1 if s[0] in ["b52g", "tu22m3"] else 3.2)
+			b.cam.zoom = Vector2.ONE * (2.1 if s[0] in ["b52h", "tu22m3"] else 3.2)
 			now[0] = _solo(s[0], s[1], 47, 31 if s[1] == 0 else 30, 30 if s[1] == 0 else 980))
 		at(when + 0.7, func() -> void:
 			var p: Sim.Jet = now[0]
@@ -1112,7 +1112,7 @@ func _crash() -> void:
 	var H := Wrecks.How
 	Engine.time_scale = 0.8
 	var show := [["su33", 1, H.WING, 4.0], ["f14b", 0, H.BACK, 4.0], ["fa18c", 0, H.BURST, 4.0], ["su33", 1, H.BACK, 4.0], ["f14b", 0, H.WING, 4.0], ["e2c", 0, H.BURST, 4.6], ["ka31", 1, H.BACK, 3.4],
-		["b52g", 0, H.WING, 5.6], ["tu22m3", 1, H.BACK, 5.2]]
+		["b52h", 0, H.WING, 5.6], ["tu22m3", 1, H.BACK, 5.2]]
 	var now := [null]
 	var when := 0.1
 	for i in show.size():
@@ -1131,7 +1131,7 @@ func _crash() -> void:
 		when += s[3]
 	at(when, func() -> void:          # This one struggles on for a while.
 		b.wrecks.all.clear()
-		now[0] = _solo("b52g", 0, 49, 30.5, 0))
+		now[0] = _solo("b52h", 0, 49, 30.5, 0))
 	at(when + 0.8, func() -> void:
 		var p: Sim.Jet = now[0]
 		p.wound = Sim.W_.FIRE
@@ -1201,7 +1201,7 @@ func _altitude() -> void:
 	var lead := _solo("f14b", 0, 37, 30.0, 0)
 	lead.aams.clear()
 	_solo("f14b", 0, 36, 31.4, 0).aams.clear()
-	for i in 2: _solo("b52g", 0, 35.0 - i * 2.4, 26.6 + i * 2.2, 0)
+	for i in 2: _solo("b52h", 0, 35.0 - i * 2.4, 26.6 + i * 2.2, 0)
 	_solo("e2c", 0, 39, 33.8, 0)
 	_solo("tu22m3", 1, 59, 28.0, 512); _solo("tu22m3", 1, 61.5, 29.8, 512)
 	for i in 4:

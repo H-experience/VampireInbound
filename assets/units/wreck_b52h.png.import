@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cdjlxsi0kqsh8"
-path="res://.godot/imported/b52g_0.png-73020d7b33964d19e9ee071008050325.ctex"
+uid="uid://c3ls1c6ocalfe"
+path="res://.godot/imported/wreck_b52h.png-9d979cd3369f184bee7e963b802d9f65.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/b52g_0.png"
-dest_files=["res://.godot/imported/b52g_0.png-73020d7b33964d19e9ee071008050325.ctex"]
+source_file="res://assets/units/wreck_b52h.png"
+dest_files=["res://.godot/imported/wreck_b52h.png-9d979cd3369f184bee7e963b802d9f65.ctex"]
 
 [params]
 

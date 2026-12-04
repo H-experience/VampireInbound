@@ -6,7 +6,7 @@ const PX := 96.0                          ## Pixels for one map unit.
 const BIG := 1.3                          ## Ships are drawn larger than they are.
 const K := PX / Sim.U
 const SIZE := Vector2(Sim.W, Sim.H) * K
-const JET := {"f14b": 58.0, "fa18c": 50.0, "e2c": 58.0, "su33": 58.0, "ka31": 44.0, "ka27": 44.0, "sh60": 60.0, "tu22m3": 92.0, "b52g": 116.0}
+const JET := {"f14b": 58.0, "fa18c": 50.0, "e2c": 58.0, "su33": 58.0, "ka31": 44.0, "ka27": 44.0, "sh60": 60.0, "tu22m3": 92.0, "b52h": 116.0}
 const HELOS := ["ka31", "ka27", "sh60"]
 ## How every missile looks: smoke colour, width, seconds it hangs, seconds the motor burns, how high it climbs, flame.
 const LOOK := {
@@ -1043,8 +1043,8 @@ func _wanted_height(p: Sim.Jet) -> float:
 	match p.type:
 		"e2c": h = 185.0
 		"ka31": h = 78.0
-		"ka27", "sh60": h = 30.0 if p.dip > sim.tick and p.st == Sim.P.AIR else 62.0
-		"b52g": h = 178.0
+		"ka27", "sh60": h = 32.0 if p.st == Sim.P.AIR and _hunting(p) else 62.0
+		"b52h": h = 178.0
 		"tu22m3": h = 160.0
 	if p.limp > 0:
 		return clampf(float(p.limp - sim.tick) / Sim.TPS * 6.0, 26.0, 90.0)
@@ -1057,6 +1057,14 @@ func _wanted_height(p: Sim.Jet) -> float:
 	if p.st == Sim.P.HOME and p.fleet.carrier and p.fleet.carrier.alive:
 		return minf(h, 16.0 + 0.17 * maxf(0.0, at(p, alpha).distance_to(at(p.fleet.carrier, alpha)) - 90.0))
 	return h
+
+
+## Down at the waves: with the sonar in the water, or close to where a submarine was heard. It stays there until the hunt is over.
+func _hunting(p: Sim.Jet) -> bool:
+	if p.dip > sim.tick:
+		return true
+	var o := Deep._contact(sim, p)
+	return o != null and Vector2(o.lx - p.x, o.ly - p.y).length() < 9.0 * Sim.U
 
 
 func _jets(delta: float) -> void:
@@ -1077,7 +1085,10 @@ func _jets(delta: float) -> void:
 		v[6] += delta
 		var want := _wanted_height(p)
 		var was: float = v[3]
-		v[3] = move_toward(v[3], want, delta * minf(24.0 + 30.0 * minf(1.0, v[6]) if want > was else 105.0, 8.0 + absf(want - was) * 3.0))
+		var rate := minf(24.0 + 30.0 * minf(1.0, v[6]) if want > was else 105.0, 8.0 + absf(want - was) * 3.0)
+		if p.asw and p.st == Sim.P.AIR and p.limp == 0:      # A helicopter changes its height calmly.
+			rate = minf(rate, 3.0 + absf(want - was) * 0.8)
+		v[3] = move_toward(v[3], want, delta * rate)
 		if not paused and delta > 0.0:
 			_attitude(p, v, rot, (v[3] - was) / delta, delta)
 			v[0] = lerp_angle(v[0], rot, 0.3 if v[6] > 1.0 else 0.06)

@@ -319,7 +319,7 @@ func say(r: Dictionary) -> String:
 		"found": return "%s is in sight of the enemy and switches its radars on." % at
 		"heard": return "%s hears %s%s." % [nation(r.s), at, {"missiles": ": it fired missiles", "radar": ": it is at the surface"}.get(r.how, " (%s)" % (Data.PLANES[r.how].name.get_slice(" ", 0) if Data.PLANES.has(r.how) else r.how))]
 		"torpedo": return "%s hears a torpedo from %s." % [at, from]
-		"sub_up": return "%s blows her tanks and comes up." % by
+		"sub_up": return "Emergency blow: %s comes up." % by
 		"sub_down": return "%s dives again." % by
 		"sub_home": return "%s breaks off and heads home with damage." % by
 		"sub_fixed": return "%s is repaired and goes back to sea." % by

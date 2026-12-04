@@ -17,7 +17,7 @@ You never order a single ship or jet, you only decide where the fleet goes, what
 
 The unit pictures are rendered from models written in Python (`art/ships.py`, `planes.py`, `missiles.py`). After a change:
 
-    blender -b --python art/make.py -- b52g slava     without names it renders everything
+    blender -b --python art/make.py -- b52h slava     without names it renders everything
     python3 art/pack.py && godot --headless --import .
 
 Sounds and music are written by `tools/make_sounds.py` and `tools/make_music.py` (needs ffmpeg). The battle music is two layers that run in step, the game fades the hot one in.

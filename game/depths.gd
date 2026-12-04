@@ -9,6 +9,7 @@ const HELO := Color(0.45, 1.0, 0.85)
 var b: Battle
 var boats := {}                  ## id: Boat
 var _told := {}
+var _blown := {}               ## id: when it blew its tanks
 
 
 ## One submarine. Lives on for a while after it was lost.
@@ -177,7 +178,7 @@ func over(ci: CanvasItem) -> void:
 		if o.s.team != b.me.team:
 			b.label(under, Data.label(o.s.type).to_upper() + " SUBMARINE", 16, Color(1, 0.66, 0.5))
 		elif o.s.up:
-			b.label(under, "HAD TO COME UP", 16, Color(1, 0.55, 0.35, 0.6 + 0.4 * sin(b.now * 6.0)))
+			b.label(under, "EMERGENCY BLOW" if b.sim.tick - int(_blown.get(o.s.id, -9999)) < 12 * Sim.TPS else "SURFACED, FLOODING" if o.s.hull.flooded() > 30 else "SURFACED", 16, Color(1, 0.55, 0.35, 0.6 + 0.4 * sin(b.now * 6.0)))
 		elif o.s.wound:
 			b.label(under, "DAMAGED, GOING HOME", 16, Color(1, 0.75, 0.4))
 		elif b.sim.visible(o.s):
@@ -282,9 +283,10 @@ func event(e: Array) -> void:
 			if e[1].team == b.me.team and not e[1].up: b.say("%s is damaged and goes home for repairs." % e[1].name, Color(1, 0.75, 0.45))
 		"sub_up":
 			var s: Sim.Sub = e[1]
+			_blown[s.id] = b.sim.tick
 			var p := b.pos(s.x, s.y)
 			if sees(s):
-				b.say("%s blows its tanks and comes up!" % (s.name if s.team == b.me.team else "The enemy submarine"), Color(1, 0.6, 0.4) if s.team == b.me.team else Color(0.6, 1, 0.65))
+				b.say("Emergency blow! %s is coming up." % (s.name if s.team == b.me.team else "The enemy submarine"), Color(1, 0.6, 0.4) if s.team == b.me.team else Color(0.6, 1, 0.65))
 				b.hud.ping(p, Color(1, 0.7, 0.4))
 				var o := _boat(s)
 				for i in 16:

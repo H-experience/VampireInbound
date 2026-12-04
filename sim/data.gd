@@ -94,7 +94,7 @@ const PLANES := {
 	"sh60": {"name": "SH-60F Seahawk", "role": "Anti-submarine helicopter", "hp": 1, "cm": [3, 2], "speed": 0.5, "turn": 9, "aam": [], "asm": [], "torp": ["mk46", 2], "sonar": 6.0, "see": [5.0, 4.0, 2.0], "stay": 220.0, "cost": 45, "asw": true},
 	"ka27": {"name": "Ka-27PL", "role": "Anti-submarine helicopter", "hp": 1, "cm": [3, 2], "speed": 0.5, "turn": 9, "aam": [], "asm": [], "torp": ["umgt", 2], "sonar": 5.0, "see": [5.0, 4.0, 2.0], "stay": 220.0, "cost": 45, "asw": true},
 	"tu22m3": {"name": "Tu-22M3", "role": "Long-range bomber", "hp": 2, "speed": 1.35, "turn": 5, "aam": [], "asm": ["kh22", 2], "cm": [6, 8], "see": [12.0, 10.0, 4.0], "stay": 9999.0, "cost": 55, "raid": true},
-	"b52g": {"name": "B-52G Stratofortress", "role": "Heavy bomber", "hp": 2, "speed": 0.95, "turn": 4, "aam": [], "asm": ["harpoon", 8], "reach": 21.0, "cm": [8, 10], "see": [12.0, 10.0, 4.0], "stay": 9999.0, "cost": 115, "raid": true},
+	"b52h": {"name": "B-52H Stratofortress", "role": "Heavy bomber", "hp": 2, "speed": 0.95, "turn": 4, "aam": [], "asm": ["harpoon", 8], "reach": 21.0, "cm": [8, 10], "see": [12.0, 10.0, 4.0], "stay": 9999.0, "cost": 115, "raid": true},
 }
 
 ## Places for jets on deck: metres forward, metres to starboard, which way they face.
@@ -113,7 +113,7 @@ const NATIONS := {
 		"name": "USA", "carrier": "nimitz", "escorts": ["ticonderoga", "burke", "burke"], "subs": ["losangeles"],
 		"wing": [["f14b", 10], ["fa18c", 16], ["e2c", 2], ["sh60", 4]],
 		"shop": [
-			{"id": "f14b", "n": 2, "cost": 110}, {"id": "fa18c", "n": 2, "cost": 100}, {"id": "b52g", "n": 2, "cost": 230}, {"id": "e2c", "n": 1, "cost": 120}, {"id": "sh60", "n": 2, "cost": 90},
+			{"id": "f14b", "n": 2, "cost": 110}, {"id": "fa18c", "n": 2, "cost": 100}, {"id": "b52h", "n": 2, "cost": 230}, {"id": "e2c", "n": 1, "cost": 120}, {"id": "sh60", "n": 2, "cost": 90},
 			{"id": "burke", "n": 1, "cost": 450}, {"id": "ticonderoga", "n": 1, "cost": 650}, {"id": "losangeles", "n": 1, "cost": 600},
 		]},
 	"russia": {

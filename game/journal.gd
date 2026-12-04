@@ -625,7 +625,7 @@ static func read(file: String) -> Journal:
 
 
 static func _parse(line: String) -> Variant:
-	return _whole(JSON.parse_string(line)) if line.begins_with("{") else null
+	return _whole(JSON.parse_string(line.replace("b52g", "b52h"))) if line.begins_with("{") else null      # Battles from before round 9 know the B-52G.
 
 
 ## JSON only knows numbers with a point. Everything here is whole.

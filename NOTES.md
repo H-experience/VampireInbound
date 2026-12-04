@@ -11,10 +11,11 @@
 - 1 against 1 and up to 8 against 8 stay possible: `sim/` is deterministic, whole numbers only, everything goes through `Sim.order()`.
 - Run the game silently in tests (`PULSE_SERVER=/nonexistent`) and never touch the saved settings.
 
-# Open questions
+# Decided
 
-- The B-52G was retired in 1994, the game plays in the late 1990s. A B-52H would be right.
-- The player's side is always blue in battle, also as Russia, although the menu shows Russia red.
+- The colours belong to the nations: Russia is red, also for the player. Own ships are round symbols, enemy ships diamonds.
+- The bomber is the B-52H (five people, no tail gun), because the game plays in the late 1990s.
+- Polish first, then 1 against 1 over the network.
 
 # Known and left
 
