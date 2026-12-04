@@ -611,6 +611,11 @@ func _kill_log(w: float, y: float) -> void:
 	txt(tab.position + Vector2(14, 19), "LOG", LOW, INK, BOLD)
 	command.cap(tab.position + Vector2(84, 3), "L")
 	_cover.append(tab)
+	var eye := Rect2(w - 216, 8, 112, 26)
+	button("watch", eye, Color(0.45, 0.75, 0.8), false, true, func() -> void: b.director.turn(true), Callable(), "Looks for the action by itself, and the panels go away. Your orders with keys still work. K comes back.")
+	txt(eye.position + Vector2(12, 19), "WATCH", LOW, INK, BOLD)
+	command.cap(eye.position + Vector2(106, 3), "K")
+	_cover.append(eye)
 	var rows := b.kills.filter(func(o: Dictionary) -> bool:
 		return Sfx.level["log_" + o.kind] > 0.0 and Sfx.level["log_ours" if o.lost == b.me.team else "log_theirs"] > 0.0)
 	var top := 42.0

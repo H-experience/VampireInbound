@@ -110,6 +110,7 @@ var air := Node2D.new()
 var over := Node2D.new()
 var cam := Camera2D.new()
 var hud: Hud
+var director: Director                    ## Finds the action by itself.
 var screen: ColorRect
 
 var _acc := 0.0
@@ -184,6 +185,10 @@ func _ready() -> void:
 		Art.nations([config])
 		admirals = [Admiral.new(sim, 1, config.level, seed_)]
 		journal = Journal.new(sim, 0, config.level, seed_)
+		if config.get("watch", false):      # Nobody commands, and everything is in view.
+			admirals.append(Admiral.new(sim, 0, config.level, seed_ + 1))
+			reveal = true
+			journal.watched()
 		sim.order(0, {"t": "air", "scout": 30, "defend": 35})
 	water = ColorRect.new()
 	water.position = -Vector2(2500, 2500)
@@ -250,10 +255,13 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.b = self
 	top.add_child(hud)
+	director = Director.new(self)
+	top.add_child(director)
 	add_child(top)
 	mood = Mood.new().setup(self, config.get("mood", "day" if config.get("first", false) else Mood.pick(seed_)) if not link else Mood.pick(link.seed_))
 	light.add_sibling(mood)
 	if not link and config.get("first", false): hud.guide = Guide.new(self)
+	if director.watch: director.turn(true)
 	Sfx.battle(0.0)
 	for s in sim.ships:
 		_add_ship(s)
@@ -348,6 +356,7 @@ func _heard() -> void:
 	journal.take()
 	for e: Array in sim.events:
 		_event(e)
+		director.event(e)
 	sim.events.clear()
 
 
@@ -483,7 +492,9 @@ func _process(delta: float) -> void:
 	_fall(game)
 	_music(delta)
 	_water()
-	_follow()
+	if director.on: _stay = false
+	else: _follow()
+	director.step(delta)
 	mood.step(delta)
 	_screen(delta)
 	if target and (not target.alive or not sim.known(target)):
@@ -569,7 +580,7 @@ func _screen(delta: float) -> void:
 	while list.size() < 8:
 		list.append(Vector4.ZERO)
 	_flash = move_toward(_flash, 0.0, delta * 1.6)
-	_danger = move_toward(_danger, (0.55 + 0.3 * sin(now * 5.0)) if inbound > 0 else 0.0, delta * 2.0)
+	_danger = move_toward(_danger, (0.55 + 0.3 * sin(now * 5.0)) if inbound > 0 and not director.on else 0.0, delta * 2.0)
 	var m: ShaderMaterial = screen.material
 	m.set_shader_parameter("waves", list)
 	m.set_shader_parameter("aspect", vp.x / vp.y)
@@ -938,6 +949,7 @@ func _ship_sunk(s: Sim.Ship, how: int) -> void:
 	hud.ping(p, Color(1, 1, 1))
 	if s.slot < 0 and (sim.winner >= 0 or not link):
 		_slow = 3.0
+		if director.on: return      # It is there already.
 		cam.position = p + Vector2(0, BOTTOM / 2 / cam.zoom.x)
 		if cam.zoom.x < 0.9 and not frozen_hud:      # From far away nobody would see the end of her.
 			create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT).tween_method(func(z: float) -> void:
@@ -1742,7 +1754,8 @@ func _camera(delta: float) -> void:
 	var d := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
 		float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
-	if d == Vector2.ZERO and not _drag and get_window().has_focus():
+	if d != Vector2.ZERO: director.touched()
+	if d == Vector2.ZERO and not _drag and not director.on and get_window().has_focus():
 		var m := get_viewport().get_mouse_position()
 		var vp := get_viewport_rect().size
 		if Rect2(Vector2.ZERO, vp).has_point(m):
@@ -1782,6 +1795,7 @@ func look_at_map(p: Vector2) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if frozen_hud:
 		return
+	if director.input(e): return
 	if e is InputEventMouseButton:
 		if e.button_index == MOUSE_BUTTON_MIDDLE:
 			_drag = e.pressed
@@ -1920,7 +1934,13 @@ func buy(id: String) -> void:
 		Sfx.play("deny", -6.0, 0.0)
 
 
+## Everybody on this side can see it, or everything is in view.
+func sees(o: Object) -> bool:
+	return reveal or o.team == me.team or sim.visible(o)
+
+
 func _key(k: int) -> void:
+	if director.watch and not k in [KEY_SPACE, KEY_TAB, KEY_ESCAPE, KEY_F11, KEY_ALT]: return
 	match k:
 		KEY_SPACE:
 			if linked():
@@ -1942,6 +1962,7 @@ func _key(k: int) -> void:
 		KEY_T: plan(not planning)
 		KEY_G: hunt(not me.hunt)
 		KEY_U, KEY_I, KEY_O, KEY_P: hud.command.preset([KEY_U, KEY_I, KEY_O, KEY_P].find(k))
+		KEY_K: director.turn(not director.on and sim.winner < 0)
 		KEY_L: hud.log_open = not hud.log_open
 		KEY_F: look_at_map(pos(me.carrier.x, me.carrier.y))
 		KEY_H:
@@ -1957,7 +1978,9 @@ func _key(k: int) -> void:
 		KEY_M: cam.zoom = Vector2.ONE * (0.2 if cam.zoom.x > 0.3 else 0.8); look_at_map(SIZE / 2 if cam.zoom.x < 0.3 else get_global_mouse_position())
 		KEY_F11: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		KEY_ESCAPE:
-			if hud.over >= 0.0: hud.result()
+			if director.watch: leave()
+			elif director.on: director.turn(false)
+			elif hud.over >= 0.0: hud.result()
 			elif planning and not hud.menu: planning = false
 			else:
 				hud.menu = not hud.menu

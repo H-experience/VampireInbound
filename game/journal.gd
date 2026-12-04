@@ -562,6 +562,11 @@ func finish(end := "left") -> void:
 
 
 ## Writes the file once and throws away the oldest ones. JSON lines: the head, every unit, the samples, the strikes, every row.
+## Two computers fought, so it does not belong to the battles of the player.
+func watched() -> void:
+	_saved = true
+
+
 func save() -> void:
 	if _saved or not head.end or (head.end == "left" and head.tick < SHORT) or not keep or (folder == HOME and not Sfx.keep):
 		return
