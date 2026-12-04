@@ -3,6 +3,7 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
+	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
 	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
 	"passing": [62.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
@@ -567,17 +568,22 @@ func _flares() -> void:
 
 
 ## Uses the panel the way a player would, with a drawn pointer.
-func _controls() -> void:
+var _goal := [Vector2(900, 500)]
+var _dot: Node2D
+
+
+## A mouse pointer that goes to a button, by its explanation, and presses it: press.call(when, explanation, right button)
+func _hand() -> Callable:
 	place(0, 25, 30)
 	place(1, 58, 30)
 	b.sim.fleets[1].stance = 1
 	b.me.points = 700000
 	look(33, 30)
-	var p := Sprite2D.new()
 	var dot := pointer()
+	_dot = dot
 	b.hud.add_child(dot)
 	dot.position = Vector2(900, 500)
-	var goal := [Vector2(900, 500)]
+	var goal := _goal
 	follow = func() -> void:
 		dot.position = dot.position.lerp(goal[0], 0.07)
 		b.hud.mouse = dot.position
@@ -588,6 +594,34 @@ func _controls() -> void:
 	var press := func(time: float, tip: String, right := false) -> void:
 		at(time, func() -> void: goal[0] = hot.call(tip)[0].get_center())
 		at(time + 1.7, func() -> void: hot.call(tip)[2 if right else 1].call())
+	return press
+
+
+## A battle as Russia: own ships red, the enemy blue. Near, then the whole map.
+func _reds() -> void:
+	_battle()
+	at(22.0, func() -> void: b.cam.zoom = Vector2.ONE * 0.3)
+	at(33.0, func() -> void: b.cam.zoom = Vector2.ONE * 0.2)
+
+
+## Orders while the battle stands still.
+func _paused() -> void:
+	var press := _hand()
+	at(0.8, func() -> void: b.paused = true)
+	press.call(2.0, "Radars on. You see")
+	press.call(4.6, "Many defenders")
+	press.call(7.2, "Two more jets for STRIKE")
+	press.call(9.8, "Strike fighter")
+	press.call(12.4, "Strike fighter", true)
+	press.call(15.0, "Radars off. The enemy")
+	at(18.5, func() -> void: b.paused = false)
+	cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+
+
+func _controls() -> void:
+	var press := _hand()
+	var goal := _goal
+	var dot := _dot
 	press.call(1.0, "Radars on. You see")
 	at(4.0, func() -> void: goal[0] = b.hud.command._lanes[2].get_center())
 	at(5.3, func() -> void: b.hud.command._drag = 2)
