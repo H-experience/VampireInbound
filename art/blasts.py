@@ -23,16 +23,19 @@ def hit(r, way, up=1.0, seed=1):
     """A warhead goes off inside a hull: first the flash through the hole, then the burning fuel of the missile is blown out the same way and upwards."""
     from fluid import src
     w = np.array([*way, 0.0]); e = []
-    e.append(src(w * 0.05 + [0, 0, 0.10], 0.13, w * 4 + [0, 0, 3.2 * up], 4.0, 2.2, 1.2, 0.6, t=(0, 0.06), expand=46, rough=1.1, seed=seed))
-    for i in range(7):      # Tongues in all directions, most of them out of the hole.
-        d = r.normal(0, 0.55, 3) + w * 0.9 + [0, 0, 0.75 * up]; d[2] = abs(d[2]); d /= np.linalg.norm(d)
-        e.append(src(d * 0.12 + [0, 0, 0.09], r.uniform(0.035, 0.06), d * r.uniform(5, 9), 0.5, 1.8, 1.1, 1.2, t=(0.01, r.uniform(0.05, 0.1)), expand=15, rough=1.2, seed=seed + i * 3.1))
+    e.append(src(w * 0.04 + [0, 0, 0.10], 0.12, w * 2.6 + [0, 0, 3.4 * up], 4.0, 1.7, 1.2, 1.0, t=(0, 0.05), expand=40, rough=1.4, seed=seed))
+    for i in range(6):      # Lumps of their own, so that it is torn from the start.
+        d = r.normal(0, 1, 3) * [1, 1, 0.6] + [0, 0, 0.5]; d /= np.linalg.norm(d)
+        e.append(src(d * 0.09 + [0, 0, 0.10], r.uniform(0.03, 0.06), d * r.uniform(4, 8), 1.0, r.uniform(0.5, 1.9), 1.15, 2.0, t=(0.015, 0.06), expand=20, rough=1.5, seed=seed + 90 + i))
+    for i in range(11):      # Tongues in all directions, most of them out of the hole.
+        d = r.normal(0, 0.55, 3) + w * 0.65 + [0, 0, 0.7 * up]; d[2] = abs(d[2]); d /= np.linalg.norm(d)
+        e.append(src(d * 0.12 + [0, 0, 0.09], r.uniform(0.022, 0.05), d * r.uniform(5, 10), 0.5, r.uniform(0.9, 1.8), 1.1, 1.8, t=(0.01, r.uniform(0.05, 0.1)), expand=15, rough=1.2, seed=seed + i * 3.1))
     for i in range(3):      # It goes on burning inside.
         e.append(src((r.uniform(-.06, .06), r.uniform(-.05, .05), 0.07), 0.06, (0, 0, 1.2), 0.4, 1.1, 0.9, 1.2, t=(0.15 + 0.12 * i, 0.3 + 0.25 * i), expand=6, rough=1.2, seed=seed + 40 + i))
     return e
 
 
-for n, way, seed in (("hit_side", (0.94, 0.1), 11), ("hit_near", (0.25, -0.9), 23), ("hit_far", (-0.2, 0.95), 37)):
+for n, way, seed in (("hit_side", (0.94, 0.1), 14), ("hit_near", (0.25, -0.9), 23), ("hit_far", (-0.2, 0.95), 38), ("hit_up", (0.05, 0.1), 18)):
     @film(n, seed=seed, way=way, size=(2.0, 2.0, 1.6), res=104, cell=(236, 247), win=(-0.9 + 0.2 * way[0], -0.48 + 0.14 * max(way[1], -0.2), 1.8, 1.882), frames=30, secs=2.6, bend=1.6, fine=0.5, k=(19.0, 6.0, 5.0), hot=(0.10, 0.62, 1.0),
           fire=dict(burn=3.4, rad=3.0, lift=5.5, sooty=1.5, gone=0.55, drag=0.9, swirl=11.0))
     def _(seed, way=way): return hit(rnd(seed), way, 1.0, seed)
@@ -45,10 +48,10 @@ for n, way, seed in (("hit_side", (0.94, 0.1), 11), ("hit_near", (0.25, -0.9), 2
 def burst(seed):
     """High in the air: a hard flash, and fingers of smoke where the pieces fly."""
     from fluid import src
-    r = rnd(seed); m = np.array([0, 0, 0.6]); e = [src(m, 0.09, (0, 0, 0), 5.5, 1.3, 1.2, 0.9, t=(0, 0.035), expand=60, rough=1.1, seed=seed)]
-    for i in range(20):
+    r = rnd(seed); m = np.array([0, 0, 0.6]); e = [src(m, 0.1, (0, 0, 0), 6.5, 1.2, 1.2, 1.3, t=(0, 0.035), expand=66, rough=1.1, seed=seed)]
+    for i in range(26):
         d = r.normal(0, 1, 3); d /= np.linalg.norm(d)
-        e.append(src(m + d * 0.08, r.uniform(0.014, 0.03), d * r.uniform(5, 13), 0, 0.5, 1.0, 1.5, t=(0.0, r.uniform(0.03, 0.07)), expand=4, rough=1.0, seed=seed + i))
+        e.append(src(m + d * 0.08, r.uniform(0.012, 0.022), d * r.uniform(4, 12), 0, 0.35, 1.0, 1.6, t=(0.0, r.uniform(0.02, 0.06)), expand=3, rough=1.0, seed=seed + i))
     return e
 
 
@@ -67,7 +70,7 @@ def fuel(seed):
     return e
 
 
-@film("magazine", size=(2.8, 2.8, 3.1), res=76, cell=(336, 407), win=(-1.2, -0.52, 2.4, 2.909), frames=52, secs=5.2, bend=1.3, fine=0.5, k=(19.0, 6.0, 5.0), hot=(0.10, 0.6, 1.0), seed=29,
+@film("magazine", size=(2.8, 2.8, 3.1), res=76, cell=(336, 407), win=(-1.2, -0.52, 2.4, 2.909), frames=52, secs=5.2, bend=1.3, fine=0.5, k=(19.0, 6.0, 5.0), hot=(0.10, 0.6, 1.0), seed=31,
       fire=dict(burn=1.5, rad=2.0, lift=6.0, sooty=1.2, gone=0.35, drag=0.5, swirl=13.0))
 def magazine(seed):
     """Everything she has on board at once. A white ball, a pillar of fire, then a mushroom, and it goes on banging below it."""
@@ -107,22 +110,22 @@ def mist(r, n, speed, high, t, part=0.5, drag=3.0, weight=0.5, ring=0.1, life=(1
     return out
 
 
-COLUMN = dict(water=True, size=(1.3, 1.3, 1.9), res=144, cell=(140, 230), win=(-0.55, -0.24, 1.1, 1.807), frames=28, secs=2.1, bend=1.25, soft=0.3, k=(0.0, 10.0, 0.0), grav=3.2, mass=0.30)
+COLUMN = dict(water=True, size=(1.3, 1.3, 1.9), res=144, cell=(140, 230), win=(-0.55, -0.24, 1.1, 1.807), frames=28, secs=2.1, bend=1.25, soft=0.42, fine=1.0, k=(0.0, 10.0, 0.0), grav=3.2, mass=0.30)
 @film("column_a", seed=4, **COLUMN)
 @film("column_b", seed=15, **COLUMN)
 def column(seed): r = rnd(seed); return spikes(r, 30, 3.7, 9, 150, part=0.085) + spikes(r, 34, 2.3, 28, 80, part=0.06) + mist(r, 700, 0.9, 0.5, (0.0, 0.3), part=0.2) + mist(r, 400, 0.2, 2.8, (0.0, 0.2), ring=0.05, weight=0.5, part=0.25)
 
 
-@film("deep", seed=6, water=True, size=(2.0, 2.0, 2.1), res=112, cell=(228, 270), win=(-0.9, -0.6, 1.8, 2.131), frames=36, secs=2.9, bend=1.15, soft=0.3, k=(0.0, 8.0, 0.0), grav=3.0, mass=0.75)
+@film("deep", seed=6, water=True, size=(2.0, 2.0, 2.1), res=112, cell=(228, 270), win=(-0.9, -0.6, 1.8, 2.131), frames=36, secs=2.9, bend=1.15, soft=0.45, fine=1.1, k=(0.0, 8.0, 0.0), grav=3.0, mass=0.5)
 def deep(seed):
     """Below the surface: a white dome swells up, then the gas breaks through in plumes, and a ring of mist rolls outwards."""
     from fluid import clump
     r = rnd(seed); out = []; ph = r.uniform(0, 6.283, 12)
     for i in range(9000):
         a = r.uniform(0, 6.283); q = np.sqrt(r.uniform(0, 1)); d = np.array([np.cos(a), np.sin(a), 0]); v = (1 - q * q) ** 0.8
-        lump = sum(np.sin(a * (k + 2) + ph[k]) * np.sin(q * (3 + k * 2.2) + ph[k + 6]) / (k + 2) ** 0.4 for k in range(6)); R = 0.34 * (1 + 0.16 * np.sin(a * 3 + ph[0]) + 0.1 * np.sin(a * 7 + ph[1]))
+        lump = sum(np.sin(a * (k + 2) + ph[k]) * np.sin(q * (3 + k * 2.2) + ph[k + 6]) / (k + 2) ** 0.4 for k in range(6)); R = 0.28 * (1 + 0.16 * np.sin(a * 3 + ph[0]) + 0.1 * np.sin(a * 7 + ph[1]))
         out.append(clump(d * q * R + [0, 0, 0.005], 0.05 * q + r.uniform(0, 0.06), d * q * r.uniform(0.3, 1.1) + [0, 0, (0.1 + 1.9 * v) * max(0.15, 1 + 0.38 * lump) * r.uniform(0.3, 1.0) ** 0.6], 0.6, 0.09, r.uniform(0.9, 1.7), 0.8))
-    return (out + spikes(r, 48, 3.9, 12, 150, t=(0.10, 0.36), wide=0.13, part=0.09) + spikes(r, 60, 2.5, 36, 80, t=(0.08, 0.3), wide=0.2, part=0.07)
+    return (out + spikes(r, 48, 4.3, 12, 190, t=(0.10, 0.36), wide=0.1, part=0.09) + spikes(r, 60, 2.5, 36, 80, t=(0.08, 0.3), wide=0.2, part=0.07)
             + mist(r, 2600, 1.9, 0.7, (0.25, 1.0), ring=0.3, part=0.2, weight=0.5, life=(1.6, 3.4)) + mist(r, 700, 0.3, 2.6, (0.2, 0.5), ring=0.12, part=0.25))
 
 

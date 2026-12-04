@@ -155,8 +155,8 @@ func film(name: String, p: Vector2, px: float, wait := 0.0, flip := 1.0, turn :=
 
 
 ## Light on the water and on everything above it. The colder the sky, the more there is to see of it.
-func shine(p: Vector2, r: float, secs: float, c := Color(1.0, 0.56, 0.2), wait := 0.0) -> void:
-	sea.add(wait, secs, Transform2D(0.0, Vector2(r * 2.0, r * 2.0 * Art.TILT), 0.0, p), Color(c, 0.42 + 0.5 * night), secs, SHINE, randf())
+func shine(p: Vector2, r: float, secs: float, c := Color(1.0, 0.47, 0.14), wait := 0.0) -> void:
+	sea.add(wait, secs, Transform2D(0.0, Vector2(r * 2.0, r * 2.0 * Art.TILT), 0.0, p), Color(c, 0.24 + 0.7 * night), secs, SHINE, randf())
 	if wait <= 0.0: b.light.add(p, r * 1.5, secs * 0.9, Puffs.GLOW, Color(c, 0.2 + 0.2 * night))
 
 
@@ -219,7 +219,7 @@ func smoulder(p: Vector2, size: float, secs: float, from := 0.8) -> void:
 
 ## Any blast on board or near it. side: the way it comes out, on the screen; none: upwards.
 func bang(p: Vector2, size: float, side := Vector2.ZERO, wait := 0.0) -> void:
-	var name := "hit_far"
+	var name: String = "hit_far" if side.y < -0.1 else ["hit_up", "hit_up", "hit_far", "hit_near"][randi() % 4]
 	var flip := 1.0 if randf() < 0.5 else -1.0
 	var turn := randf_range(-0.12, 0.12)
 	if side != Vector2.ZERO:
@@ -227,11 +227,10 @@ func bang(p: Vector2, size: float, side := Vector2.ZERO, wait := 0.0) -> void:
 			name = "hit_side"
 			flip = signf(side.x)
 			turn = clampf(atan2(side.y, absf(side.x)) * 0.45, -0.4, 0.4) * flip
-		elif side.y > 0.0: name = "hit_near"
-	elif randf() < 0.4: name = ["hit_near", "fuel_a", "fuel_b"][randi() % 3]
-	film(name, p, 200.0 * size, wait, flip, turn, Color(0.2, 0.185, 0.17), 1.0 / lerpf(1.0, sqrt(size), 0.6))
+		elif side.y > 0.1: name = "hit_near"
+	film(name, p, 240.0 * size, wait, flip, turn, Color(0.2, 0.185, 0.17), 1.0 / lerpf(1.0, sqrt(size), 0.6))
 	flash(p - Vector2(0, 14 * size), 330 * size, 0.1, wait)
-	shine(p, 330 * size, 0.9 * sqrt(size), Color(1.0, 0.56, 0.2), wait)
+	shine(p, 350 * size, 1.3 * sqrt(size), Color(1.0, 0.47, 0.14), wait)
 
 
 ## A missile through the side of a ship. out: the way back, where most of it comes out. more: how much there is on board that burns, 0 to 1.
@@ -241,8 +240,8 @@ func hit(p: Vector2, out: Vector2, size: float, view: ShipView, cell: int, side:
 	shock(sea_at, 300 * size, 0.9 * sqrt(size), 0.02)
 	spray(p, size, int(26 * size), int(11 * size), out)
 	if out != Vector2.ZERO:      # Through the other side as well.
-		film("air_a" if randf() < 0.5 else "air_b", p - out * 34 * size, 120 * size, 0.05, 1.0, randf() * TAU)
-		film("column_b" if randf() < 0.5 else "column_a", p + out * 46 * size + Vector2(0, 14), 85 * size, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.74, 0.77, 0.78))
+		film("air_a" if randf() < 0.5 else "air_b", p - out * 26 * size, 100 * size, 0.04, 1.0, randf() * TAU)
+		film("column_b" if randf() < 0.5 else "column_a", p + out * 46 * size + Vector2(0, 14), 85 * size, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.66, 0.7, 0.71))
 		foam(p + out * 56 * size, 62 * size, 5.0, 0.15)
 	smoulder(p, size, 3.0 + 3.0 * more)
 	# What it has set on fire goes off a moment later.
@@ -258,7 +257,7 @@ func hit(p: Vector2, out: Vector2, size: float, view: ShipView, cell: int, side:
 
 ## In the air: a warhead next to a missile or an aircraft. high: above the sea, in pixels.
 func air(p: Vector2, size: float, high: float, way := Vector2.ZERO) -> void:
-	film("air_a" if randf() < 0.5 else "air_b", p + Vector2(0, 70 * size), 200 * size, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.24, 0.23, 0.22), 1.0 / sqrt(maxf(size, 0.3)))
+	film("air_a" if randf() < 0.5 else "air_b", p + Vector2(0, 88 * size), 250 * size, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.24, 0.23, 0.22), 1.0 / sqrt(maxf(size, 0.3)))
 	flash(p, 210 * size, 0.08)
 	var below := p + Vector2(0, high)
 	shine(below, 190 * size + high * 0.3, 0.45)
@@ -298,16 +297,16 @@ func magazine(p: Vector2, size: float, way := Vector2.RIGHT) -> void:
 
 ## Something heavy falls into the sea, or a shell does: a tall white column.
 func column(p: Vector2, size: float, wait := 0.0) -> void:
-	film("column_a" if randf() < 0.5 else "column_b", p, 115 * size, wait, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.76, 0.8, 0.81), 1.0 / sqrt(clampf(size, 0.35, 2.0)))
+	film("column_a" if randf() < 0.5 else "column_b", p, 115 * size, wait, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.66, 0.7, 0.71), 1.0 / sqrt(clampf(size, 0.35, 2.0)))
 	shock(p, 125 * size, 1.0, wait + 0.03, 0.7)
 	foam(p, 48 * size, 3.0 + 2.5 * size, wait + 0.2)
 
 
 ## Below the surface: the sea rises in a dome, then the gas breaks through.
 func deep(p: Vector2, size: float) -> void:
-	film("deep", p, 190 * size, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.76, 0.8, 0.81), 1.0 / sqrt(clampf(size, 0.5, 2.0)))
+	film("deep", p, 165 * size, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.66, 0.7, 0.71), 1.0 / sqrt(clampf(size, 0.5, 2.0)))
 	b.light.add(p, 240 * size, 0.2, Puffs.GLOW, Color(0.5, 0.9, 1.0, 0.55))
 	shock(p, 330 * size, 1.3, 0.0, 0.9)
 	shock(p, 250 * size, 1.8, 0.3, 0.6)
-	foam(p, 120 * size, 10.0, 0.1, 0.85)
-	for i in 5: foam(p + Vector2.from_angle(randf() * TAU) * randf_range(40, 120) * size, randf_range(26, 60) * size, randf_range(5.0, 9.0), randf_range(0.4, 1.1), 0.6)
+	foam(p, 85 * size, 9.0, 0.1, 0.66)
+	for i in 5: foam(p + Vector2.from_angle(randf() * TAU) * randf_range(40, 100) * size, randf_range(20, 45) * size, randf_range(5.0, 9.0), randf_range(0.4, 1.1), 0.6)
