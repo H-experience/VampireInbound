@@ -48,6 +48,7 @@ func _ready() -> void:
 	var i := get_viewport().get_texture().get_image() if DisplayServer.get_name() != "headless" else null
 	if i: _still = ImageTexture.create_from_image(i)
 	var tips: Array = TIPS + OWN[Battle.config.nation]
+	if _tip < 0 and Sfx.level.first > 0.0: _tip = 1      # The sea zones, the first thing to do.
 	_tip = randi() % tips.size() if _tip < 0 else (_tip + 1) % tips.size()
 	_text = tips[_tip]
 	_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -234,7 +235,7 @@ func _draw_page() -> void:
 	for i in row.size():
 		_unit(row[i], me, Rect2(r.position + Vector2(20 + i * cw, 285), Vector2(cw, 100)), (d.escorts + d.subs).count(row[i]))
 	if _what: _t(Vector2(0, y + 628), _what, 20, Hud.GOLD, Hud.BOLD, size.x)
-	var what: String = {"online": " against ".join([0, 1].map(func(team: int) -> String: return ", ".join(range(Net.link.seats.size()).filter(func(i: int) -> bool: return Net.link.seats[i].team == team).map(Net.link.called)))) if Net.link else "", "easy": "The enemy is slow to react and slow to buy.", "normal": "The enemy strikes when it can and spends what it has.", "hard": "The enemy reacts at once and spends every point at once."}[Battle.config.level]
+	var what: String = {"online": " against ".join([0, 1].map(func(team: int) -> String: return ", ".join(range(Net.link.seats.size()).filter(func(i: int) -> bool: return Net.link.seats[i].team == team).map(Net.link.called)))) if Net.link else "", "easy": "For your first battles. The enemy is slow and holds back.", "normal": "The enemy strikes when it can and spends what it has.", "hard": "The enemy reacts at once and spends every point at once."}[Battle.config.level]
 	var lw := Hud.BOLD.get_string_size(str(Battle.config.level).capitalize(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	_t(Vector2(x, r.end.y + 46), str(Battle.config.level).capitalize(), 20, Hud.GOLD, Hud.BOLD)
 	_t(Vector2(x + lw + 14, r.end.y + 46), what, 20, Hud.INK)

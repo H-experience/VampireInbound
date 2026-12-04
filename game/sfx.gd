@@ -5,7 +5,8 @@ const GAP := {"asm": 70, "sam": 60, "pop": 70, "fox": 60, "fox2": 60, "phoenix":
 const FILE := "user://settings.cfg"
 const VOLUME := {"music": 0.45, "sfx": 0.55}      ## What a new player starts with, and what the lab records.
 var level := {"music": VOLUME.music, "sfx": VOLUME.sfx, "shake": 0.5,      ## 0 to 1. Half is the normal amount of shaking.
-	"names": 0.0, "log_kill": 1.0, "log_damage": 0.0, "log_stop": 0.0, "log_ours": 1.0, "log_theirs": 1.0}      # Only on or off.
+	"names": 0.0, "log_kill": 1.0, "log_damage": 0.0, "log_stop": 0.0, "log_ours": 1.0, "log_theirs": 1.0, "first": 1.0}      # Only on or off.
+var last := {"side": "usa", "level": "easy"}      ## What was played last. A new player starts with the easy level.
 var keep := true           ## Off in the lab and the tests: they must not touch the settings of the player.
 var _sounds := {}
 var _last := {}
@@ -25,6 +26,10 @@ func _ready() -> void:
 	if cfg.load(FILE) == OK:
 		for k: String in level:
 			level[k] = clampf(float(cfg.get_value("settings", k, level[k])), 0.0, 1.0)
+		var side: String = str(cfg.get_value("last", "side", last.side))
+		var hard: String = str(cfg.get_value("last", "level", last.level))
+		if Data.NATIONS.has(side): last.side = side
+		if Admiral.LEVELS.has(hard): last.level = hard
 	_apply()
 	for n: String in ["asm_1", "asm_2", "asm_3", "sam_1", "sam_2", "sam_3", "pop_1", "pop_2", "pop_3", "hit_1", "hit_2", "hit_3", "sunk",
 			"fox_1", "fox_2", "fox_3", "fox2_1", "fox2_2", "phoenix", "flare_1", "flare_2", "chaff_1", "chaff_2", "ciws", "jet", "gun_1", "gun_2", "fireball_1", "fireball_2", "splash_1", "splash_2", "snap_1", "snap_2",
@@ -59,6 +64,7 @@ func save() -> void:
 	var cfg := ConfigFile.new()
 	for k: String in level:
 		cfg.set_value("settings", k, level[k])
+	for k: String in last: cfg.set_value("last", k, last[k])
 	cfg.save(FILE)
 
 

@@ -55,6 +55,8 @@ The bar at the bottom is `game/command.gd`. FLEET: what the fleet does (Z silent
 
 The loading screen: `game/loading.gd` goes from the menu to the battle. It loads pictures in threads and lets the driver compile one shader after the other; it only shows a page if that takes longer than 0.3 s. A battle works without it, so tests, the lab and "Fight again" start `battle.tscn` directly. `user://shaders.txt` remembers which shaders were compiled before.
 
+The first steps: `game/guide.gd` shows a new player six things to do once, in any order, in one row above the line with the tips (`Hud._hint`), and the view stays with the fleet until the player looks somewhere else. Only a battle from the main menu has them (`Battle.config.first`), never one over the network. Once done or closed they stay away (`Sfx.level.first`), a box beside the sliders brings them back. The last side and level are kept in the same file (`Sfx.last`); a new player starts with easy.
+
 The debrief: `game/journal.gd` reads the events after every tick and writes down every shot, hit, failure, loss, purchase and order, without touching the battle. `game/tally.gd` adds it up and puts it into words, `game/debrief.gd` shows it after the battle. The newest 20 battles stay in `user://battles/` as JSON lines (the format is explained at the top of `journal.gd`); the main menu opens them under "Last battles", and `Journal.read(file).replay()` plays one again from its seed and orders. Tests and the lab write nothing there (`Sfx.keep` or `Journal.keep`). A new event in `sim/` needs a line in `Journal._event` and one in `Tally.say`. Pictures of all pages:
 
     godot --resolution 1600x900 res://qa/debrief.tscn -- --side=usa --seed=501 --out=build/tmp

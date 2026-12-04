@@ -1,27 +1,26 @@
 extends Control
 ## Pick a side and a difficulty, then fight.
 
-const WHAT := {"easy": "The enemy is slow to react and slow to buy", "normal": "The enemy strikes when it can and spends what it has", "hard": "The enemy reacts at once and spends every point at once"}
-const KEYS := [[["Right-click", "sail there"], ["Click an enemy", "plan a strike"], ["Q", "fire 25%"], ["E", "50%"], ["R", "100%"], ["Space", "pause"], ["Tab", "speed"]],
-	[["W A S D", "look around"], ["Wheel", "zoom"], ["M", "whole map"], ["F", "carrier"], ["V", "last alarm"], ["H", "damaged ships"], ["L", "kill log"], ["Alt", "names"], ["F11", "full screen"]]]
+const WHAT := {"easy": "For your first battles. The enemy is slow and holds back", "normal": "The enemy strikes when it can and spends what it has", "hard": "The enemy reacts at once and spends every point at once"}
+## Only what the battle does not show on its own buttons.
+const KEYS := [["Right-click", "sail there"], ["Click an enemy", "plan a strike"], ["W A S D", "look around"], ["Wheel", "zoom"], ["Space", "pause"], ["Tab", "speed"], ["H", "damaged ships"], ["Alt", "names"], ["F11", "full screen"]]
 
 var _side := "usa"
-var _level := "normal"
+var _level := "easy"
 var _hot: Array = []
 var _t := 0.0
 var _sliders: Sliders
 var _units := {}
 var _page: Control               ## The arsenal or the last battles, on top of the menu.
 var _fought := false             ## There are battles to look at again.
-static var last := {"side": "usa", "level": "normal"}
 
 
 func _ready() -> void:
 	Art.swap = false
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_side = last.side
-	_level = last.level
+	_side = Sfx.last.side
+	_level = Sfx.last.level
 	_sliders = Sliders.new()
 	add_child(_sliders)
 	_fought = not Journal.files().is_empty()
@@ -76,8 +75,9 @@ func battles() -> void:
 
 
 func _start() -> void:
-	last = {"side": _side, "level": _level}
-	Battle.config = {"nation": _side, "level": _level, "seed": 0}
+	Sfx.last = {"side": _side, "level": _level}
+	Sfx.save()
+	Battle.config = {"nation": _side, "level": _level, "seed": 0, "first": true}
 	Loading.open(get_tree())
 
 
@@ -157,7 +157,7 @@ func _draw() -> void:
 	draw_rect(go, Color(1, 0.6, 0.5), false, 3)
 	_txt(go.position + Vector2(0, 49), "SET SAIL", 34, Color.WHITE, 360)
 	_hot.append([go, _start])
-	_sliders.position = Vector2(w / 2 - 846, 752)
+	_sliders.position = Vector2(w / 2 - 846, 745)
 	if _fought:
 		var lb := Rect2(w / 2 + 410, 828, 200, 54)
 		draw_rect(lb, Color(0.12, 0.24, 0.28) if lb.has_point(m) else Color(0.05, 0.11, 0.14))
@@ -177,24 +177,21 @@ func _draw() -> void:
 	var v := "Version %s" % ProjectSettings.get_setting("application/config/version")
 	_txt(Vector2(w - 24 - _wide(v, false), h - 18), v, 17, Color(0.45, 0.58, 0.6), 0.0, false)
 	_txt(Vector2(0, 798), WHAT[_level], 18, Color(0.6, 0.75, 0.76), w, false)
-	_keys(Vector2(w / 2, 938))
+	_keys(Vector2(w / 2, 978))
 
 
 ## The keys, as they are drawn in the battle.
 func _keys(p: Vector2) -> void:
-	for row: Array in KEYS:
-		var wide := -30.0
-		for k: Array in row:
-			wide += _wide(k[0], true) + 14 + 8 + _wide(k[1], false) + 30
-		var x := p.x - wide / 2
-		for k: Array in row:
-			var r := Rect2(x, p.y - 18, _wide(k[0], true) + 14, 25)
-			draw_rect(r, Color(0.03, 0.06, 0.08, 0.9))
-			draw_rect(r, Color(0.6, 0.8, 0.8, 0.45), false, 1.0)
-			_txt(Vector2(x + 7, p.y), k[0], 17, Color(0.85, 0.94, 0.94))
-			_txt(Vector2(r.end.x + 8, p.y), k[1], 17, Color(0.6, 0.75, 0.77), 0.0, false)
-			x += r.size.x + 8 + _wide(k[1], false) + 30
-		p.y += 38
+	var wide := -30.0
+	for k: Array in KEYS: wide += _wide(k[0], true) + 14 + 8 + _wide(k[1], false) + 30
+	var x := p.x - wide / 2
+	for k: Array in KEYS:
+		var r := Rect2(x, p.y - 18, _wide(k[0], true) + 14, 25)
+		draw_rect(r, Color(0.03, 0.06, 0.08, 0.9))
+		draw_rect(r, Color(0.6, 0.8, 0.8, 0.45), false, 1.0)
+		_txt(Vector2(x + 7, p.y), k[0], 17, Color(0.85, 0.94, 0.94))
+		_txt(Vector2(r.end.x + 8, p.y), k[1], 17, Color(0.6, 0.75, 0.77), 0.0, false)
+		x += r.size.x + 8 + _wide(k[1], false) + 30
 
 
 func _wide(s: String, bold: bool) -> float:
