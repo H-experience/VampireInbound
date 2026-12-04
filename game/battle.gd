@@ -930,7 +930,7 @@ func _ship_sunk(s: Sim.Ship, how: int) -> void:
 		_flash = maxf(_flash, 0.17)
 	else:
 		explode(p + (v.section(randi() % s.hull.n) if v else Vector2.ZERO), 1.1, true)
-	sound("magazine" if how == Hull.Fate.EXPLODED else "sunk", p, 4.0 if how == Hull.Fate.EXPLODED else (4.0 if s.slot < 0 else 0.0))
+	sound("magazine" if how == Hull.Fate.EXPLODED else "sunk", p, 4.0 if how == Hull.Fate.EXPLODED else (4.0 if s.slot < 0 else -1.0))
 	Sfx.play("radio", -9.0)
 	hud.ping(p, Color(1, 1, 1))
 	if s.slot < 0 and (sim.winner >= 0 or not link):

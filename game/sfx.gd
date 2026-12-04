@@ -234,7 +234,7 @@ func at(key: String, p: Vector2, volume := 0.0) -> void:
 		return
 	var d := far(p)
 	var db := volume + fade(p, KINDS[key][2])
-	var pan := clampf((p.x - _ear.x) / _half, -1.0, 1.0) * 0.5
+	var pan := clampf((p.x - _ear.x) / _half, -1.0, 1.0) * 0.42
 	var late := clampf((d - NEAR) / 9000.0, 0.0, 0.5) / maxf(1.0, _rate)
 	# From near the file with the crack, from afar the dull one. Big ones are a mixture of both on the way.
 	var dull := smoothstep(1300.0, 3300.0, d) if KINDS[key][1] else 0.0
@@ -249,7 +249,7 @@ func drone(key: String, volume: float, pan := 0.0) -> void:
 	var d: Array = _drones[key]
 	d[2] = db_to_linear(volume) if volume > -45.0 else 0.0
 	d[3] = 0.0
-	d[4] = clampf(pan, -1.0, 1.0) * 0.5
+	d[4] = clampf(pan, -1.0, 1.0) * 0.42
 
 
 func _pick(file: String) -> AudioStream:
