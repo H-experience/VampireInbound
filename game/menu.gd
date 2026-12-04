@@ -26,6 +26,7 @@ func _ready() -> void:
 	add_child(_sliders)
 	_fought = not Journal.files().is_empty()
 	Sfx.menu_music()
+	if Net.link: lobby()
 
 
 func _process(delta: float) -> void:
@@ -53,6 +54,15 @@ func arsenal() -> void:
 	a.pick = "f14b" if _side == "usa" else "su33"
 	_page = a
 	a.done = a.queue_free
+	a.z_index = 5
+	add_child(a)
+
+
+func lobby() -> void:
+	var a := Lobby.new()
+	_page = a
+	a.done = a.queue_free
+	a.side = _side
 	a.z_index = 5
 	add_child(a)
 
@@ -147,7 +157,7 @@ func _draw() -> void:
 	draw_rect(go, Color(1, 0.6, 0.5), false, 3)
 	_txt(go.position + Vector2(0, 49), "SET SAIL", 34, Color.WHITE, 360)
 	_hot.append([go, _start])
-	_sliders.position = Vector2(w / 2 - 736, 752)
+	_sliders.position = Vector2(w / 2 - 846, 752)
 	if _fought:
 		var lb := Rect2(w / 2 + 410, 828, 200, 54)
 		draw_rect(lb, Color(0.12, 0.24, 0.28) if lb.has_point(m) else Color(0.05, 0.11, 0.14))
@@ -159,6 +169,13 @@ func _draw() -> void:
 	draw_rect(ar, Color(1, 1, 1, 0.25), false, 2)
 	_txt(ar.position + Vector2(0, 35), "Arsenal", 21, Color.WHITE, 200)
 	_hot.append([ar, arsenal])
+	var mp := Rect2(w / 2 - 400, 828, 200, 54)
+	draw_rect(mp, Color(0.12, 0.24, 0.28) if mp.has_point(m) else Color(0.05, 0.11, 0.14))
+	draw_rect(mp, Color(1, 1, 1, 0.25), false, 2)
+	_txt(mp.position + Vector2(0, 35), "Multiplayer", 21, Color.WHITE, 200)
+	_hot.append([mp, lobby])
+	var v := "Version %s" % ProjectSettings.get_setting("application/config/version")
+	_txt(Vector2(w - 24 - _wide(v, false), h - 18), v, 17, Color(0.45, 0.58, 0.6), 0.0, false)
 	_txt(Vector2(0, 798), WHAT[_level], 18, Color(0.6, 0.75, 0.76), w, false)
 	_keys(Vector2(w / 2, 938))
 

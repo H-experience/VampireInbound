@@ -38,6 +38,8 @@ const BOTTOM := 292.0                     ## Height of the panel.
 static var config := {"nation": "usa", "level": "normal", "seed": 0}
 
 var sim: Sim
+var link: Match                           ## Other people play too. Null: alone against the computer.
+static var past: Array = []               ## [Sim, Journal] of a battle that had already begun when this computer came to it.
 var journal: Journal                      ## Everything that happens, for the debrief.
 var me: Sim.Fleet
 var admirals: Array = []
@@ -46,6 +48,7 @@ var ticked := false                       ## The battle went on in this frame.
 var now := 0.0
 var paused := false
 var speed := 0
+var wish := 0                             ## The speed this player would like, with others.
 var reveal := false
 var target: Sim.Ship                      ## What STRIKE points at.
 var _chosen := false                      ## The player has picked it, so it stays.
@@ -154,13 +157,28 @@ func _shot(m: Sim.Missile) -> Shot:
 
 func _ready() -> void:
 	var seed_: int = config.seed if config.seed else randi() % 100000 + 1
-	var other: String = "russia" if config.nation == "usa" else "usa"
-	sim = Sim.new([{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}], seed_)
-	me = sim.fleets[0]
-	Art.nations([config])
-	admirals = [Admiral.new(sim, 1, config.level, seed_)]
-	journal = Journal.new(sim, 0, config.level, seed_)
-	sim.order(0, {"t": "air", "scout": 30, "defend": 35})
+	if Net.link and Net.link.on:
+		link = Net.link
+		link.told.connect(_told_by)
+		if past:
+			sim = past[0]
+			journal = past[1]
+		else:
+			sim = Sim.new(link.players(), link.seed_)
+			link.played = 0
+		past = []
+		me = sim.fleets[link.you]
+		Art.nations(link.players())
+		if not journal: journal = new_journal(sim, link)
+		if sim.tick == 0: order({"t": "air", "scout": 30, "defend": 35})
+	else:
+		var other: String = "russia" if config.nation == "usa" else "usa"
+		sim = Sim.new([{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}], seed_)
+		me = sim.fleets[0]
+		Art.nations([config])
+		admirals = [Admiral.new(sim, 1, config.level, seed_)]
+		journal = Journal.new(sim, 0, config.level, seed_)
+		sim.order(0, {"t": "air", "scout": 30, "defend": 35})
 	water = ColorRect.new()
 	water.position = -Vector2(2500, 2500)
 	water.size = SIZE + Vector2(5000, 5000)
@@ -209,7 +227,7 @@ func _ready() -> void:
 	air.draw.connect(_draw_air)
 	over.draw.connect(_draw_over)
 	add_child(cam)
-	cam.position = pos(me.carrier.x, me.carrier.y) + Vector2(400, 100)
+	cam.position = pos(me.carrier.x, me.carrier.y) + Vector2(400 * me.face, 100)
 	cam.zoom = Vector2.ONE * 0.8
 	cam.make_current()
 	var fx := CanvasLayer.new()
@@ -231,7 +249,15 @@ func _ready() -> void:
 	for s in sim.ships:
 		_add_ship(s)
 	Sinking.warm(over, cam.position, JET.keys().filter(func(n: String) -> bool: return ResourceLoader.exists("res://assets/jets/%s.glb" % n)))
-	announce("SINK THE ENEMY CARRIER", "Your scouts are already searching for her", false, 5.0)
+	var more := sim.fleets.size() > 2
+	announce("SINK THE ENEMY CARRIER%s" % ("S" if more else ""), "Your scouts are already searching for %s" % ("them" if more else "her"), false, 5.0)
+
+
+static func new_journal(sim_: Sim, m: Match) -> Journal:
+	var j := Journal.new(sim_, sim_.fleets[m.you].team, "online", m.seed_)
+	j.head.names = range(m.seats.size()).map(m.called)
+	j.head.you = m.you
+	return j
 
 
 func pos(x: int, y: int) -> Vector2:
@@ -243,7 +269,11 @@ func at(o, a: float) -> Vector2:
 
 
 func order(o: Dictionary) -> void:
+	if linked() and not link.hosting:
+		link.order(o)
+		return
 	sim.order(me.id, o)
+	if linked(): return      # With the next turn, see _guests().
 	if paused and hud.over < 0.0:      # You can plan in peace and see at once what you ordered.
 		sim.order_now()
 		_heard()
@@ -311,28 +341,124 @@ func _heard() -> void:
 	sim.events.clear()
 
 
+## Is an order of this kind still on its way to the battle?
+func waits(kind: String) -> bool:
+	return link.waits(kind) if linked() and not link.hosting else not sim._orders.is_empty()
+
+
+## Other computers play the same battle. Once it is decided every computer lets it run on for itself.
+func linked() -> bool:
+	return link != null and sim.winner < 0
+
+
+func _told_by(from: String, text: String) -> void:
+	if from:
+		say("%s: %s" % [from, text], Color(1.0, 0.95, 0.7))
+		Sfx.play("radio", -8.0)
+	else: say(text + ".", Color(0.65, 0.85, 1.0))
+
+
+## Nobody is there any more. The computer leads all other fleets, and nothing is lost.
+func alone(why: String) -> void:
+	if not link: return
+	link.told.disconnect(_told_by)
+	link = null
+	Net.leave()
+	paused = false
+	for f in sim.fleets:
+		if f != me: admirals.append(Admiral.new(sim, f.id, "normal", f.id + 1))
+	if sim.winner < 0: announce("YOU SAIL ON ALONE", "%s. The computer takes command of the other fleets" % why, false, 6.0)
+
+
+## One tick of the battle.
+func _step() -> void:
+	for a: Admiral in admirals:
+		a.step()
+	if linked() and link.hosting: link.turn(sim)
+	sim.step()
+	if link and sim.winner < 0: link.stepped(sim)
+	_heard()
+	_trails()
+
+
+## The battle together with others: how far it goes in this frame. Gives back the seconds.
+func _together(delta: float) -> float:
+	if link.error:
+		alone(link.error)
+		return 0.0
+	if link.reload:
+		link.reload = false
+		journal = null      # Nothing of this one is right.
+		Loading.open(get_tree())
+		set_process(false)
+		return 0.0
+	speed = link.speed
+	var k: float = SPEEDS[speed]
+	if link.hosting:
+		link.here = true
+		paused = link.halt != ""
+		if paused:
+			if link.idle(sim):
+				link.turn(sim, false)
+				sim.order_now()
+				_heard()
+			return 0.0
+		# Whoever is missing is replaced by the computer.
+		var bots := link.bots()
+		admirals = admirals.filter(func(a: Admiral) -> bool: return a.f.id in bots)
+		for i: int in bots:
+			if not admirals.any(func(a: Admiral) -> bool: return a.f.id == i): admirals.append(Admiral.new(sim, i, link.seats[i].level, link.seed_ + i))
+		_acc += delta * k * Sim.TPS
+		return delta * k
+	if not link.here and link.stream.size() >= link.total and link.store() < Sim.TPS: link.here = true
+	# Orders given during a pause.
+	while link.store() > 0 and not link.stream[link.played][0]:
+		link.next(sim)
+		sim.order_now()
+		_heard()
+	paused = link.halt != "" and link.store() == 0
+	if paused:
+		_acc = minf(_acc, 1.0)
+		return 0.0
+	_acc += delta * k * link.pace(k) * Sim.TPS
+	return delta * k
+
+
+## A guest takes over the turns up to the next step. False if there is none yet.
+func _next_turn() -> bool:
+	while link.store() > 0:
+		if link.next(sim): return true
+		sim.order_now()
+		_heard()
+	return false
+
+
 func _process(delta: float) -> void:
 	_camera(delta)
 	var game := 0.0
-	if not paused:
+	if linked() and delta > 0.0:
+		game = _together(delta)
+		if not journal: return
+	elif not paused and not linked():
 		game = delta * SPEEDS[speed]
 		if _slow > 0.0:
 			_slow -= delta
 			game = delta * 0.3
-	_acc += game * Sim.TPS
+		_acc += game * Sim.TPS
 	ticked = _acc >= 1.0
 	var steps := 0
 	while _acc >= 1.0:
+		if linked() and not link.hosting and not _next_turn():
+			if link.here: link.starved()
+			_acc = 1.0
+			break
 		_acc -= 1.0
 		steps += 1
-		for a: Admiral in admirals:
-			a.step()
-		sim.step()
-		_heard()
-		_trails()
+		_step()
 		if steps >= 12:
 			_acc = 0.0
-	alpha = _acc
+	if link: link.over = sim.winner >= 0
+	alpha = minf(_acc, 1.0)
 	now += game
 	for p: Puffs in [foam, smoke, light]:
 		p.advance(now)
@@ -788,7 +914,7 @@ func _ship_sunk(s: Sim.Ship, how: int) -> void:
 	sound("sunk", p, 0.0)
 	Sfx.play("radio", -9.0)
 	hud.ping(p, Color(1, 1, 1))
-	if s.slot < 0:
+	if s.slot < 0 and (sim.winner >= 0 or not link):
 		_slow = 3.0
 		cam.position = p + Vector2(0, BOTTOM / 2 / cam.zoom.x)
 		if cam.zoom.x < 0.9 and not frozen_hud:      # From far away nobody would see the end of her.
@@ -1589,7 +1715,7 @@ func _draw_over() -> void:
 func _camera(delta: float) -> void:
 	_kick = _kick.lerp(Vector2.ZERO, minf(1.0, delta * 9.0))
 	cam.offset = _kick * Sfx.level.shake * 2.0
-	if frozen_hud:
+	if frozen_hud or hud.talking():
 		return
 	var d := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
@@ -1756,8 +1882,13 @@ func buy(id: String) -> void:
 func _key(k: int) -> void:
 	match k:
 		KEY_SPACE:
-			if hud.over < 0.0: paused = not paused
-		KEY_TAB: speed = (speed + 1) % SPEEDS.size()
+			if linked():
+				if link.lost_at: alone("The connection is lost")
+				else: link.ask({"t": "pause", "on": link.halt == ""})
+			elif hud.over < 0.0: paused = not paused
+		KEY_TAB: faster()
+		KEY_ENTER, KEY_KP_ENTER:
+			if link: hud.talk()
 		KEY_Z: order({"t": "stance", "v": 0})
 		KEY_X: order({"t": "stance", "v": 1})
 		KEY_C: order({"t": "stance", "v": 2})
@@ -1787,14 +1918,25 @@ func _key(k: int) -> void:
 		KEY_ESCAPE:
 			if hud.over >= 0.0: hud.result()
 			elif planning and not hud.menu: planning = false
-			else: hud.menu = not hud.menu; paused = hud.menu
+			else:
+				hud.menu = not hud.menu
+				if not linked(): paused = hud.menu
 		_:
 			if k >= KEY_1 and k < KEY_1 + Data.NATIONS[me.nation].shop.size():
 				buy(Data.NATIONS[me.nation].shop[k - KEY_1].id)
 
 
+## The next speed. With others it is only a wish, and the slowest wish counts.
+func faster() -> void:
+	if linked():
+		wish = (wish + 1) % SPEEDS.size()
+		link.ask({"t": "speed", "v": wish})
+	else: speed = (speed + 1) % SPEEDS.size()
+
+
 ## Also when the window is closed in the middle of a battle.
 func _exit_tree() -> void:
+	if not journal: return
 	journal.finish()
 	journal.save()
 
@@ -1802,10 +1944,18 @@ func _exit_tree() -> void:
 func leave() -> void:
 	journal.finish()
 	sim.dispose()
+	Net.leave()
 	get_tree().change_scene_to_file("res://game/menu.tscn")
 
 
+## With others: back to the lobby.
 func again() -> void:
 	journal.finish()
+	if link and Net.link:
+		if link.hosting: link.stop()
+		else: link.give_up()
+		sim.dispose()
+		get_tree().change_scene_to_file("res://game/menu.tscn")
+		return
 	sim.dispose()
 	get_tree().reload_current_scene()

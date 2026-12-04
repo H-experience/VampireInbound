@@ -36,6 +36,7 @@ var _drawn := 1.0              ## Seconds since it was drawn.
 var salvo := {}                ## What the planner would do now.
 var _guns: Array = []
 var log_open := false
+var _chat: LineEdit            ## Only with other people.
 var _log_from := 0             ## How far the log is scrolled back.
 var _log_at := Rect2()
 var _slide := {}               ## The bar being dragged: {rect, key, n, per}
@@ -58,10 +59,38 @@ func _ready() -> void:
 	add_child(steel)
 	_sliders.visible = false
 	add_child(_sliders)
+	if b.link:
+		_chat = Lobby.entry("Message, Enter sends it", 120)
+		_chat.visible = false
+		_chat.text_submitted.connect(func(t: String) -> void:
+			if b.link and t.strip_edges(): b.link.ask({"t": "say", "text": t})
+			_hush())
+		_chat.focus_exited.connect(_hush)
+		add_child(_chat)
 	_ship_pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_ship_pic.draw.connect(func() -> void:
 		if b.picked: Art.draw(_ship_pic, b.picked.type, Vector2.ZERO, 0.0, 940.0 if b.picked.hull.n > 12 else 680.0))
 	add_child(_ship_pic)
+
+
+## The line for messages to the other players.
+func talk() -> void:
+	if not _chat: return
+	_chat.visible = true
+	_chat.position = Vector2(10, size.y - Battle.BOTTOM - 48)
+	_chat.size = Vector2(560, 38)
+	_chat.grab_focus()
+
+
+func talking() -> bool:
+	return _chat != null and _chat.visible
+
+
+func _hush() -> void:
+	_chat.text = ""
+	if _chat.visible:
+		_chat.visible = false
+		_chat.release_focus()
 
 
 func ping(p: Vector2, c: Color) -> void:
@@ -119,6 +148,11 @@ func _drag_fire(at: Vector2) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if talking():
+		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+			_hush()
+			get_viewport().set_input_as_handled()
+		return
 	if e is InputEventMouseButton or e is InputEventKey:
 		_drawn = 1.0
 
@@ -667,7 +701,29 @@ func _top(w: float) -> void:
 		txt(q.position + Vector2(0, 18), str(n), LOW, Color(0.03, 0.05, 0.06) if n == d else DIM, BOLD, 1, 24)
 	txt(Vector2(r.position.x + 243, 29), "%02d:%02d" % [b.sim.tick / 1200, b.sim.tick / Sim.TPS % 60], 19, INK, BOLD)
 	txt(Vector2(r.position.x, 29), "PAUSED" if b.paused else "%dx" % Battle.SPEEDS[b.speed], LOW, GOLD if b.paused or b.speed else DIM, BOLD, 2, 382)
-	_hot.append([r, func() -> void: b.speed = (b.speed + 1) % 3, Callable(), "The lower the DEFCON, the faster points, launchers and jets. At DEFCON 1 no ships arrive, nothing is repaired and air defence missiles are not refilled.\nSpace pauses, Tab or a click changes the speed."])
+	if b.linked(): _others(r)
+	_hot.append([r, b.faster, Callable(), "The lower the DEFCON, the faster points, launchers and jets. At DEFCON 1 no ships arrive, nothing is repaired and air defence missiles are not refilled.\nSpace pauses, Tab or a click changes the speed.%s" % ("\nThe speed changes once all players want it. Enter: write to them." if b.linked() else "")])
+
+
+## Beside the clock: who else is in the battle, and how far away.
+func _others(r: Rect2) -> void:
+	var m := b.link
+	if b.wish > b.speed: txt(Vector2(r.position.x, 64), "You want %dx, the others do not yet" % Battle.SPEEDS[b.wish], LOW, DIM, FONT, 1, r.size.x)
+	for side in 2:
+		var x := r.position.x - 12 if side == 0 else r.end.x + 12
+		for i in m.seats.size():
+			var s: Dictionary = m.seats[i]
+			if (s.team == b.me.team) != (side == 0): continue
+			var ms: int = m.ping if not m.hosting and i == 0 else (s.ping if m.hosting else 0)
+			var bad: bool = s.who == Match.Who.HUMAN and s.away or i == 0 and m.lost_at > 0
+			var t := m.called(i) + ("  no connection" if bad else ("  %d ms" % ms if ms and s.who == Match.Who.HUMAN else ""))
+			var tw := command.wide(t, LOW, BOLD) + 30
+			var q := Rect2(x - tw if side == 0 else x, 8, tw, 28)
+			draw_rect(q, Color(0.04, 0.07, 0.085, 0.85))
+			draw_rect(Rect2(q.position if side else Vector2(q.end.x - 4, 8), Vector2(4, 28)), Art.paint(s.team))
+			txt(q.position + Vector2(13, 20), t, LOW, ALARM if bad else (GOLD if ms > 250 else INK), BOLD)
+			_cover.append(q)
+			x += (-tw - 8) if side == 0 else tw + 8
 
 
 func _feed(y: float) -> void:
@@ -764,11 +820,15 @@ func _banner(w: float) -> void:
 	if over >= 0.0:
 		if over > 1.2 and over <= _watched:
 			var won := b.sim.winner == b.me.team
-			var foe: Sim.Fleet = b.sim.fleets[1 if won else 0]
+			var foe: Sim.Fleet = b.sim.fleets.filter(func(f: Sim.Fleet) -> bool: return f.team != b.sim.winner)[0]
 			headline(w, "VICTORY" if won else "DEFEAT", "%s is lost" % foe.carrier.name if foe.carrier else "", GREEN if won else ALARM, clampf(over - 1.2, 0.0, 1.0))
 		return
 	if b.banner_t > 0.0:
 		headline(w, b.banner, b.banner_sub, Color.WHITE if b.banner_bad and fmod(b.banner_t, 0.5) < 0.12 else (ALARM if b.banner_bad else GOLD), minf(1.0, b.banner_t * 1.5))
+	elif b.linked() and b.link.lost_at and not menu:
+		headline(w, "CONNECTION LOST", "Trying to reach the host again. Space: sail on against the computer", ALARM, 1.0)
+	elif b.linked() and b.paused and not menu and b.link.halt:
+		headline(w, b.link.halt.to_upper(), "Look around and give orders. Space: go on" if b.link.paused_by else ("Space: go on without them" if b.sim.tick else "The battle starts when everybody is there"), INK, 1.0)
 	elif b.paused and not menu:
 		headline(w, "PAUSED", "Look around and give orders. Space: go on", INK, 1.0)
 	if b.inbound > 0:
@@ -823,14 +883,14 @@ func _menu(w: float, h: float) -> void:
 	draw_rect(Rect2(0, 0, w, h), Color(0, 0.02, 0.04, 0.65))
 	var r := Rect2(w / 2 - 250, h / 2 - 270, 500, 476)
 	plate(r)
-	txt(r.position + Vector2(0, 50), "PAUSED", 30, GREEN, BOLD, 1, 500)
+	txt(r.position + Vector2(0, 50), "THE BATTLE GOES ON" if b.linked() else "PAUSED", 30, GREEN, BOLD, 1, 500)
 	_sliders.position = r.position + Vector2(40, 308)
 	_hot.clear()
 	_box(Rect2(r.position + Vector2(100, 80), Vector2(300, 56)), "Continue", func() -> void:
 		menu = false
 		b.paused = false)
-	_box(Rect2(r.position + Vector2(100, 146), Vector2(300, 56)), "New battle", b.again)
-	_box(Rect2(r.position + Vector2(100, 212), Vector2(300, 56)), "Main menu", b.leave)
+	_box(Rect2(r.position + Vector2(100, 146), Vector2(300, 56)), "Back to the lobby" if b.link else "New battle", b.again)
+	_box(Rect2(r.position + Vector2(100, 212), Vector2(300, 56)), "Leave the game" if b.link else "Main menu", b.leave)
 
 
 var _watched := 5.0     ## How long the debrief waits for the carrier.
@@ -858,7 +918,7 @@ func _end(w: float, h: float) -> void:
 	if not debrief:
 		b.journal.save()
 		debrief = Debrief.open(b.journal, get_parent())
-		debrief.buttons = [["Main menu", b.leave], ["Fight again", b.again]]
+		debrief.buttons = [["Main menu", b.leave], ["Back to the lobby" if b.link else "Fight again", b.again]]
 		debrief.esc = b.leave
 		# Once it covers everything, the battle behind it can stop.
 		create_tween().tween_callback(func() -> void:

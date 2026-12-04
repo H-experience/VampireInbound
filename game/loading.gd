@@ -28,6 +28,7 @@ var _still: Texture2D            ## What was on the screen.
 var _shown := false
 var _part := 0.0
 var _text := ""
+var _what := ""                  ## What takes so long.
 var _begun := Time.get_ticks_msec()
 var _worst := 0
 var _stage: Sinking
@@ -95,6 +96,7 @@ func _run() -> void:
 			mark = ""
 		steps.append_array(_models())
 	await _work(steps, 0.3, 0.55)
+	if Net.link and Net.link.on and not Net.link.hosting: await _catch_up()
 	await _work([_put_up], 0.55, 0.6)
 	if _still:
 		await _work(_parts.map(func(n: CanvasItem) -> Callable: return _show.bind(n)), 0.6, 1.0)
@@ -153,6 +155,29 @@ func _models() -> Array[Callable]:
 	return out
 
 
+## The battle has already begun, or this computer had to leave it. Everything that happened since is played without pictures.
+func _catch_up() -> void:
+	var m: Match = Net.link
+	m.played = 0
+	if m.stream.size() < 100 and m.total < 100: return
+	_what = "Catching up with the battle"
+	_worst = SLOW + 1
+	var sim := Sim.new(m.players(), m.seed_)
+	var j := Battle.new_journal(sim, m)
+	while sim.winner < 0 and m.on and not m.error and (m.store() > Sim.TPS or m.stream.size() < m.total - Sim.TPS):
+		var t := Time.get_ticks_msec()
+		while m.store() > 0 and sim.winner < 0 and Time.get_ticks_msec() - t < 40:
+			if m.next(sim):
+				sim.step()
+				if sim.winner < 0: m.stepped(sim)
+			else: sim.order_now()
+			j.take()
+			sim.events.clear()
+		_part = 0.55 * m.played / maxf(1.0, m.total)
+		await _breathe()
+	Battle.past = [sim, j]
+
+
 ## The battle takes the place of the menu. It stands still, and nothing of it is drawn yet.
 func _put_up() -> void:
 	var tree := get_tree()
@@ -208,7 +233,8 @@ func _draw_page() -> void:
 	var cw := (w - 40) / row.size()
 	for i in row.size():
 		_unit(row[i], me, Rect2(r.position + Vector2(20 + i * cw, 285), Vector2(cw, 100)), (d.escorts + d.subs).count(row[i]))
-	var what: String = {"easy": "The enemy is slow to react and slow to buy.", "normal": "The enemy strikes when it can and spends what it has.", "hard": "The enemy reacts at once and spends every point at once."}[Battle.config.level]
+	if _what: _t(Vector2(0, y + 628), _what, 20, Hud.GOLD, Hud.BOLD, size.x)
+	var what: String = {"online": " against ".join([0, 1].map(func(team: int) -> String: return ", ".join(range(Net.link.seats.size()).filter(func(i: int) -> bool: return Net.link.seats[i].team == team).map(Net.link.called)))) if Net.link else "", "easy": "The enemy is slow to react and slow to buy.", "normal": "The enemy strikes when it can and spends what it has.", "hard": "The enemy reacts at once and spends every point at once."}[Battle.config.level]
 	var lw := Hud.BOLD.get_string_size(str(Battle.config.level).capitalize(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	_t(Vector2(x, r.end.y + 46), str(Battle.config.level).capitalize(), 20, Hud.GOLD, Hud.BOLD)
 	_t(Vector2(x + lw + 14, r.end.y + 46), what, 20, Hud.INK)

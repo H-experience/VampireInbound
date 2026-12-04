@@ -383,7 +383,7 @@ func _sub(s: Sim.Sub, q: Rect2) -> void:
 
 ## The shares in percent: what was ordered last, or what the battle has.
 func plan() -> Array:
-	return _want if _want and not b.sim._orders.is_empty() else b.me.air
+	return _want if _want and b.waits("air") else b.me.air
 
 
 ## How many fighters share the jobs. Without any the plan still counts for those to come.
