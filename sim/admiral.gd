@@ -3,7 +3,7 @@ extends RefCounted
 ## The computer player. It uses the same orders as a human and only looks at what its own side has spotted.
 
 const LEVELS := {
-	"easy": {"think": 9.0, "patience": 0.9, "buy": 24.0, "back": 0.7, "pct": 70},
+	"easy": {"think": 14.0, "patience": 0.5, "buy": 120.0, "back": 0.7, "pct": 40},
 	"normal": {"think": 5.0, "patience": 0.75, "buy": 11.0, "back": 0.7, "pct": 95},
 	"hard": {"think": 3.0, "patience": 0.75, "buy": 2.0, "back": 0.7, "pct": 95},
 }
