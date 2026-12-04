@@ -3,6 +3,7 @@ extends Node
 ##   godot --disable-vsync --fixed-fps 60 --resolution 1920x1080 res://tests/fps.tscn                  0, 300 and 1000 missiles at every zoom
 ##   godot --disable-vsync --fixed-fps 60 --resolution 1920x1080 res://tests/fps.tscn -- --play=90     a battle as it is played, for so many seconds, and what its slowest frames did
 ## "work" is the time this program had the processor (only on Linux). The rest is waiting, also for other programs on the same machine.
+## --blasts=40 lets so many things blow up every second, in the first form.
 ## --times=file writes down every frame in microseconds and its work, --names=1 switches the nameplates on, --speed=2 plays at four times the speed.
 
 const WARM := 60             ## Frames after each change that don't count.
@@ -13,7 +14,7 @@ var _proc := 0               ## and the part of it in scripts.
 var _work := 0
 var _had := 0
 var _all := PackedStringArray()
-var _a := {"play": "0", "times": "", "names": "0", "speed": "0", "seed": "3", "frames": "240", "zoom": "0.5"}
+var _a := {"play": "0", "times": "", "names": "0", "speed": "0", "seed": "3", "blasts": "0", "frames": "240", "zoom": "0.5"}
 
 
 func _ready() -> void:
@@ -67,6 +68,12 @@ func _stage(b: Battle, z: float, n: int) -> void:
 			to.lx = to.x; to.ly = to.y; to.seen = b.sim.tick
 			b.sim._launch_asm(f, "granit", to, b.sim._fan(), f.dir)
 			b.sim.missiles[-1].x = b.sim.rnd(100) * Sim.U; b.sim.missiles[-1].y = b.sim.rnd(60) * Sim.U; b.sim.missiles[-1].evade = 100
+		for k in int(_a.blasts) * (i + 1) / 60 - int(_a.blasts) * i / 60:
+			var p := b.pos(b.me.carrier.x, b.me.carrier.y) + Vector2(randf_range(-900, 900), randf_range(-500, 500))
+			match k % 4 + i % 3:
+				0: b.explode(p, 1.0, true)
+				1: b._splash(p, 1.0)
+				_: b.blasts.air(p, 0.5, 12.0)
 		b.look_at_map(b.pos(b.me.carrier.x, b.me.carrier.y))
 		await RenderingServer.frame_post_draw
 		if i < WARM:

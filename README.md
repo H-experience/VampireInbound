@@ -48,6 +48,12 @@ Wrecks: `art/wrecks.py` cuts the aircraft models into pieces and films them tumb
 
 Aircraft pictures come in poses (nose up or down, rolled); `poses()` in `art/planes.py` says which, `_attitude` in `game/battle.gd` picks one.
 
+Blasts: fireballs, water columns and the dome above a torpedo are filmed from simulated gas and water. `art/fluid.py` is the solver and the camera, it runs on the graphics card without a window (`art/gpu.py`, OpenGL 4.5 through EGL, no Blender); `art/blasts.py` says what burns and where it is thrown. All of it takes half a minute, so trying another seed is cheap. Sunlight, skylight, heat and cover are separate channels, so `shaders/blast.gdshader` can light the smoke by the time of day while the fire keeps its brightness, and stored motion makes 30 frames look smooth in slow motion. `game/blasts.gd` puts the layers together (flash, fireball, pieces, spray, light on the waves, what cooks off later) in three draw calls. 384 frames: about 54 MB on the graphics card, 10 MB to download. After a change:
+
+    python3 art/blasts.py --look hit_side      without names it films everything; --look also writes the frames on water into build/art
+    python3 art/pack_blasts.py && godot --headless --import .
+    godot --resolution 1600x900 res://qa/lab.tscn -- --clip=blasts --mood=night      or --clip=magazine
+
 `game/wrecks.gd` decides how an aircraft comes apart (a wing, the back, or everything) and lets the pieces fall. `game/pilots.gd` gets the crew out: seats that fire up or down, doors where there are no seats, and how well that goes.
 
 The kill log is `_log` in `game/battle.gd` and `_kill_log` in `game/hud.gd`. Nameplates are `_names` in `game/battle.gd`. Both only tell what the player can know.

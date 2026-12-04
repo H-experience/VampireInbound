@@ -235,12 +235,13 @@ func bang(p: Vector2, size: float, side := Vector2.ZERO, wait := 0.0) -> void:
 
 ## A missile through the side of a ship. out: the way back, where most of it comes out. more: how much there is on board that burns, 0 to 1.
 func hit(p: Vector2, out: Vector2, size: float, view: ShipView, cell: int, side: int, more: float) -> void:
+	if out != Vector2.ZERO:      # Through the other side as well. First, so that it lies below the rest.
+		film("air_a" if randf() < 0.5 else "air_b", p - out * 26 * size, 100 * size, 0.0, 1.0, randf() * TAU)
 	bang(p, size, out)
 	var sea_at := p + Vector2(0, 10)
 	shock(sea_at, 300 * size, 0.9 * sqrt(size), 0.02)
 	spray(p, size, int(26 * size), int(11 * size), out)
-	if out != Vector2.ZERO:      # Through the other side as well.
-		film("air_a" if randf() < 0.5 else "air_b", p - out * 26 * size, 100 * size, 0.04, 1.0, randf() * TAU)
+	if out != Vector2.ZERO:
 		film("column_b" if randf() < 0.5 else "column_a", p + out * 46 * size + Vector2(0, 14), 85 * size, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.66, 0.7, 0.71))
 		foam(p + out * 56 * size, 62 * size, 5.0, 0.15)
 	smoulder(p, size, 3.0 + 3.0 * more)
@@ -257,7 +258,7 @@ func hit(p: Vector2, out: Vector2, size: float, view: ShipView, cell: int, side:
 
 ## In the air: a warhead next to a missile or an aircraft. high: above the sea, in pixels.
 func air(p: Vector2, size: float, high: float, way := Vector2.ZERO) -> void:
-	film("air_a" if randf() < 0.5 else "air_b", p + Vector2(0, 88 * size), 250 * size, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.24, 0.23, 0.22), 1.0 / sqrt(maxf(size, 0.3)))
+	film("air_a" if randf() < 0.5 else "air_b", p, 250 * size, 0.0, 1.0 if randf() < 0.5 else -1.0, randf_range(-0.7, 0.7), Color(0.24, 0.23, 0.22), 1.0 / sqrt(maxf(size, 0.3)))
 	flash(p, 210 * size, 0.08)
 	var below := p + Vector2(0, high)
 	shine(below, 190 * size + high * 0.3, 0.45)

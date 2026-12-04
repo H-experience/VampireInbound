@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Explosions filmed from simulated fire and water: hits, bursts in the air, burning fuel, magazines, near misses and torpedoes, with pieces that fall into the sea, shockwaves on the water and light on the waves
+
 ## [0.10.0] - 2026-12-04
 
 ### Added

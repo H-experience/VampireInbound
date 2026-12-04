@@ -830,7 +830,7 @@ func _event(e: Array) -> void:
 				if m.notched:      # Blows itself up far away.
 					return
 				if m.kind == 0:
-					foam.add(pos(m.x, m.y), 130, 1.2, Puffs.RING, Color(0.9, 0.95, 1, 0.9))
+					blasts.column(pos(m.x, m.y), 0.8)
 				if _tags.size() < 12 and cam.zoom.x > 0.4:
 					_tags.append([p, "DECOYED", Color(0.6, 1.0, 0.85), 0.0])
 				sound("pop", p, -14.0)
@@ -839,7 +839,7 @@ func _event(e: Array) -> void:
 				smoke.add(pos(e[1].x, e[1].y) - Vector2(0, height(e[1])), 34, 1.0, Puffs.SMOKE, Color(0.55, 0.55, 0.55, 0.6))
 		"splash":
 			if e[1].kind == 0 and _can_see(e[1]):
-				foam.add(pos(e[1].x, e[1].y), 80, 1.0, Puffs.RING, Color(0.9, 0.95, 1, 0.8))
+				blasts.column(pos(e[1].x, e[1].y), 0.65)
 		"hit":
 			_ship_hit(e[1], e[2], e[3], e[4])
 		"sunk":
@@ -1485,8 +1485,8 @@ func _decoys(delta: float) -> void:
 				var long := q.distance_to(f[1])
 				smoke.add((q + f[1]) / 2 - f[2].normalized() * MSL_PX[f[5]] * 0.3, look[1], look[2] * 0.7, Puffs.SMOKE, Color(look[0], 0.2), Vector2(maxf(1.0, long * 4.0 / look[1]), 1.0), f[2].angle())
 				if t >= 1.0:
-					light.add(f[1], 60, 0.18, Puffs.GLOW, Color(1, 0.85, 0.6, 0.8))
-					smoke.add(f[1], 40, 1.1, Puffs.SMOKE, Color(0.5, 0.5, 0.5, 0.65))
+					blasts.flash(f[1], 90)
+					blasts.film("air_a", f[1], 75, 0.0, 1.0 if randf() < 0.5 else -1.0, 0.0, Color(0.4, 0.4, 0.4), 1.3)
 			"tracer":
 				if step:
 					light.add((f[1] as Vector2).lerp(f[2], t), 34, 0.07, Puffs.GLOW, Color(1.0, 0.85, 0.4), Vector2(1.0, 0.13), f[5])

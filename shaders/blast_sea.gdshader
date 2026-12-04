@@ -30,12 +30,12 @@ void fragment() {
 	vec2 q = UV * 2.0 - 1.0; float d = length(q), a = 0.0; vec3 c = tint.rgb * light;
 	vec2 px = floor(map / 2.0) * 2.0;
 	if (kind < 0.5) {                 // The blast runs over the water and tears spray off it.
-		float r = 0.96 * (1.0 - pow(1.0 - age, 2.2)) + 0.02, w = atan(q.y, q.x);
+		float r = 0.88 * (1.0 - pow(1.0 - age, 2.2)) + 0.02, w = atan(q.y, q.x);
 		float ray = noise(vec2(w * 5.0 + seed * 50.0, age * 1.5)) * 0.5 + noise(px / 13.0) * 0.5;
 		float in_ = r - d * (1.0 + 0.07 * (noise(px / 40.0 + seed * 20.0) - 0.5) + 0.05 * (noise(px / 11.0) - 0.5));
 		float edge = smoothstep(-0.012, 0.004, in_) * smoothstep(0.03 + 0.08 * ray, 0.0, in_) * smoothstep(0.2, 0.75, ray);
 		float tail = smoothstep(0.0, 0.02, in_) * smoothstep(0.42, 0.0, in_) * smoothstep(0.5, 0.85, noise(px / vec2(8.0, 5.0)) * 0.6 + ray * 0.45);
-		a = (edge * 0.75 + tail * 0.42) * (1.0 - age) * (1.0 - age * 0.5);
+		a = (edge * 0.75 + tail * 0.34) * (1.0 - age) * (1.0 - age * 0.5);
 		c *= 0.9 + 0.2 * ray;
 	} else if (kind < 1.5) {          // Its light on the waves.
 		vec2 u = vec2(px.x * 0.8 + px.y * 0.6, px.y * 0.8 - px.x * 0.6);                          // Along the swell.
@@ -45,7 +45,7 @@ void fragment() {
 	} else if (kind < 2.5) {          // White water that stays and falls apart.
 		float n = noise(px / 11.0 + seed * 60.0) * 0.5 + noise(px / 5.0 - seed * 30.0 + age) * 0.3 + noise(px / 29.0) * 0.4;
 		a = smoothstep(0.25, 0.55, n + 0.75 - d * (0.95 + 0.2 * n) - age * 0.95) * (1.0 - age * 0.7);
-		a *= smoothstep(0.0, 0.06, age) * (0.45 + 0.75 * smoothstep(0.3, 0.75, noise(px / vec2(7.0, 4.0) + age * 2.0) * 0.6 + noise(px / 17.0) * 0.4 + 0.25 * (1.0 - age) * (1.0 - d)));
+		a *= smoothstep(0.0, 0.06, age) * smoothstep(1.0, 0.8, d) * (0.45 + 0.75 * smoothstep(0.3, 0.75, noise(px / vec2(7.0, 4.0) + age * 2.0) * 0.6 + noise(px / 17.0) * 0.4 + 0.25 * (1.0 - age) * (1.0 - d)));
 	} else if (kind < 3.5) {          // A piece falls in: a little crown and a ring.
 		float up = smoothstep(0.12 + 0.06 * noise(vec2(q.y * 9.0, seed * 50.0)), 0.02, abs(q.x + 0.05 * sin(seed * 90.0) * q.y)) * step(q.y, 0.05) * step(-0.95 * sin(min(1.0, age * 1.4) * 3.14), q.y);
 		float r = length(q * vec2(1.0, 1.25));
