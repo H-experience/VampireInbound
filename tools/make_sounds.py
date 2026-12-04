@@ -75,3 +75,9 @@ x = t(2.0); f = np.where((x % 0.4) < 0.28, 610 + 500 * (x % 0.4), 0)  # Torpedo 
 save("torpedo", (np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.35 * np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR))) * ((x % 0.4) < 0.28) * np.minimum(1, (2.0 - x) / 0.2), gain=0.45, drive=1)
 for i in (1, 2):  # An explosion under water: dull and heavy, then tonnes of water coming down.
     x = t(3.0); save(f"deep_{i}", 1.6 * sweep(x, 85 + 12 * i, 24, 0.12) * env(x, 0.5, 0.004) + 0.8 * noise(x, 260) * env(x, 0.5) + 0.35 * (noise(x, 3000) + 0.6 * noise(x, 8000)) * np.exp(-((x - 0.9) / 0.6) ** 2), gain=0.85, drive=2.2)
+for i in (1, 2):  # Thunder far away: a tear, then it rolls over the sea.
+    x = t(5.0); roll = np.clip(noise(x, 5) * 1.3 + 0.35, 0, 1)
+    save(f"thunder_{i}", 0.5 * noise(x, 1500) * env(x, 0.25, 0.03) + (noise(x, 160 + 40 * i) + 0.3 * noise(x, 420)) * (0.25 + roll) * env(x, 1.5, 0.12), gain=0.7, drive=1.7)
+x = t(7.0); y = 0.5 * noise(x, 5000) + 0.9 * (noise(x, 1300) - noise(x, 300)) * (0.8 + 0.2 * noise(x, 2)); k = SR  # Rain on the sea, without a seam.
+y[:k] = y[:k] * np.sqrt(np.linspace(0, 1, k)) + y[-k:] * np.sqrt(np.linspace(1, 0, k)); y = y[:-k] / np.abs(y).max() * 0.5
+with wave.open(str(OUT / "rain.wav"), "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((y * 32767).astype("<i2").tobytes())

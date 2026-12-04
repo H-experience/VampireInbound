@@ -51,7 +51,7 @@ func _ready() -> void:
 	if clip == "debrief":
 		_debrief()
 		return
-	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11}
+	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": "day"}
 	b = load("res://game/battle.tscn").instantiate()
 	add_child(b)
 	b.frozen_hud = true
@@ -59,6 +59,18 @@ func _ready() -> void:
 	b.cam.zoom = Vector2.ONE * CLIPS[clip][2]
 	b.admirals.clear()
 	call("_" + clip)
+	# Pictures for the page of the game: --still=12.5,20 saves them at these seconds, --bare leaves out everything written.
+	for a in OS.get_cmdline_user_args():
+		if a == "--bare":
+			b.hud.visible = false
+			b.over.visible = false
+		if a.begins_with("--still="):
+			for x in a.trim_prefix("--still=").split(","):
+				cue.append([float(x), func() -> void:
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_png("res://build/tmp/still_%s_%s.png" % [clip, x])])
+			cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+			left = cue[-1][0] + 0.5
 
 
 func _process(delta: float) -> void:
@@ -1297,7 +1309,7 @@ func _settings(m: Control) -> void:
 		elif t > 11.8: Sfx.level = was
 	at(5.4, func() -> void:
 		m.queue_free()
-		Battle.config = {"nation": "usa", "level": "normal", "seed": 11}
+		Battle.config = {"nation": "usa", "level": "normal", "seed": 11, "mood": "day"}
 		b = load("res://game/battle.tscn").instantiate()
 		add_child(b)
 		b.frozen_hud = true

@@ -84,7 +84,7 @@ func _ready() -> void:
 	await click(m._hot[0][0].get_center())
 	await click(m._hot[2][0].get_center())
 	check(m._side == "usa" and m._level == "easy", "USA and easy can be picked")
-	await click(m._hot[-1][0].get_center())
+	await click(m._hot.filter(func(h: Array) -> bool: return h[1] == m.arsenal)[0][0].get_center())
 	var a: Node = m.get_child(-1)
 	check(a is Arsenal, "the arsenal opens")
 	await click(a._hot[9][0].get_center())

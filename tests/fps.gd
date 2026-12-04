@@ -24,7 +24,7 @@ func _ready() -> void:
 	Sfx.keep = false
 	Sfx.level.names = float(_a.names)
 	seed(7)
-	Battle.config = {"nation": "usa", "level": "normal", "seed": int(_a.seed)}
+	Battle.config = {"nation": "usa", "level": "normal", "seed": int(_a.seed), "mood": _a.get("mood", "day")}
 	var b: Battle = load("res://game/battle.tscn").instantiate()
 	add_child(b)
 	b.frozen_hud = true
