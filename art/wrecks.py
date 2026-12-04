@@ -84,11 +84,12 @@ def parts(t):
         out["dome"] = ([[((0, 0, 2.3), (0, 0, 1), .1)]], 1, 16, (.6, 1, 0))
     return out
 
-args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-for t in args or [*CUT, "junk"]:
-    if t == "junk":
-        for n, b, ax in (("engine", engine, (.2, 1, .1)), ("pod", pod, (.2, 1, .3))): clear(); o = b(); film(f"junk_{n}", o, Vector((0, 0, 0)), 1, 16, ax, 0.31)
-        continue
-    for n, (blocks, heads, turns, ax) in parts(t).items():
-        clear(); whole = CUT[t][0](); ps = [cut(whole, p, f"{n}{i}") for i, p in enumerate(blocks)]; bpy.data.objects.remove(whole); o = join(n, ps)
-        film(f"{t}_{n}", o, middle(o), heads, turns, ax, CUT[t][1] / CUT[t][2])
+if __name__ == "__main__":
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    for t in args or [*CUT, "junk"]:
+        if t == "junk":
+            for n, b, ax in (("engine", engine, (.2, 1, .1)), ("pod", pod, (.2, 1, .3))): clear(); o = b(); film(f"junk_{n}", o, Vector((0, 0, 0)), 1, 16, ax, 0.31)
+            continue
+        for n, (blocks, heads, turns, ax) in parts(t).items():
+            clear(); whole = CUT[t][0](); ps = [cut(whole, p, f"{n}{i}") for i, p in enumerate(blocks)]; bpy.data.objects.remove(whole); o = join(n, ps)
+            film(f"{t}_{n}", o, middle(o), heads, turns, ax, CUT[t][1] / CUT[t][2])

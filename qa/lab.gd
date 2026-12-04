@@ -4,6 +4,7 @@ extends Node
 
 const CLIPS := {   # seconds, side, zoom
 	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5],
+	"passing": [58.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
@@ -668,6 +669,65 @@ func _endings() -> void:
 			h[0].x = h[1]; h[0].y = h[2]; h[0].px = h[1]; h[0].py = h[2]
 			h[0].dir = h[3]
 			h[0].speed = 0
+
+
+## A fleet under way. Two wrecks lie in front of it, then one of its own goes down, and it turns around.
+func _passing() -> void:
+	place(0, 24, 30)
+	place(1, 92, 30)
+	b.reveal = true
+	b.hud.visible = false
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	for f in b.sim.fleets:
+		f.planes.clear()
+		f.subs.clear()
+	b.sim.planes.clear()
+	b.sim.subs.clear()
+	b.order({"t": "marker", "x": 60 * Sim.U, "y": 30 * Sim.U})
+	var c := b.me.carrier
+	var foe := b.sim.fleets[1]
+	var down := func(s: Sim.Ship, how: int) -> void:
+		for k in 2: _strike_at(s, "harpoon", 3 + k, 1)
+		s.hull.fate = Hull.Fate.SUNK
+		Sinking.next = how
+		b.sim._fate(s)
+	at(2.0, func() -> void:
+		for q: Array in [["kirov", 36.5, 30.6, 300, Sinking.How.PLUNGE], ["slava", 33.5, 34.6, 900, Sinking.How.CLASSIC]]:
+			var s := b.sim._add_ship(foe, q[0], int(q[1] * Sim.U), int(q[2] * Sim.U), 4)
+			s.dir = q[3]
+			down.call(s, q[4]))
+	at(27.0, func() -> void: down.call(b.me.ships[1], Sinking.How.LATE))
+	at(40.0, func() -> void: b.order({"t": "marker", "x": 24 * Sim.U, "y": 33 * Sim.U}))
+	eye = Vector2(30, 30)
+	follow = func() -> void:
+		eye = eye.lerp(Vector2(c.x, c.y) / Sim.U + Vector2(4.5, 0.5), 0.02)
+		b.cam.position = eye * Battle.PX
+
+
+## The same end as in sink, but for an American carrier, close enough to see every jet.
+func _slide() -> void:
+	place(0, 50, 30)
+	place(1, 92, 30)
+	b.hud.visible = false
+	var c := b.me.carrier
+	for s in b.me.ships:
+		if s != c:
+			s.x -= 40 * Sim.U
+			s.px = s.x
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	b.sim.planes = b.sim.planes.filter(func(p: Sim.Jet) -> bool: return p.team == 0)
+	c.dir = 70
+	at(0.5, func() -> void: _strike_at(c, "granit", 5, 1))
+	at(2.0, func() -> void:
+		c.hull.trim = 60
+		c.hull.list = 50
+		c.hull.fate = Hull.Fate.SUNK
+		Sinking.next = Sinking.How.GRAND_ROLL
+		b.sim._fate(c))
+	follow = func() -> void:
+		b.hud.over = minf(b.hud.over, 3.0)
+		b.cam.position = b.pos(c.x, c.y)
 
 
 ## What can go wrong on an aircraft that is hit and still flies.

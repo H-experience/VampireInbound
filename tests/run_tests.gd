@@ -2,6 +2,7 @@ extends Node
 ## godot --headless res://tests/run_tests.tscn                  quick checks
 ## godot --headless res://tests/run_tests.tscn -- --bots=20     AI battles for balance
 ## godot --headless res://tests/run_tests.tscn -- --load        how many missiles it can handle
+## godot --headless res://tests/run_tests.tscn -- --sail        only how ships keep clear of each other
 
 var _fails := 0
 
@@ -15,6 +16,8 @@ func _ready() -> void:
 		_bots(int(args.bots), args.get("a", "normal"), args.get("b", "normal"), int(args.get("from", 0)))
 	elif args.has("load"):
 		_load()
+	elif args.has("sail"):
+		preload("res://tests/sailing.gd").new().run(self)
 	else:
 		_checks()
 	get_tree().quit(1 if _fails else 0)
@@ -270,6 +273,8 @@ func _checks() -> void:
 	for k in 200:
 		hit.step(); hit.events.clear()
 	check(not dd.alive or dd.hull.trouble() > 20, "two Mk 48 are bad for a destroyer")
+
+	preload("res://tests/sailing.gd").new().run(self)
 
 	print("Damage")
 	var sim := duel(3)

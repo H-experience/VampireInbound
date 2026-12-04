@@ -675,11 +675,7 @@ func _fall(delta: float) -> void:
 	if delta <= 0.0:
 		return
 	wrecks.step(delta)
-	for q: Array in rafts:
-		q[2] += delta
-		q[0] += q[1] * delta
-		q[1] *= exp(-0.12 * delta)
-	rafts = rafts.filter(func(q: Array) -> bool: return q[2] < 70.0)
+	Rafts.step(self, delta)
 	pilots.step(delta)
 
 
@@ -1239,13 +1235,6 @@ func _draw_air() -> void:
 			var t: float = f[3] / f[4]
 			Art.draw(air, "mk46" if f[5] == "umgt" else f[5], (f[1] as Vector2).lerp(f[2], t * t), PI / 2 * t, 24.0)
 	pilots.draw(air)
-	for q: Array in rafts:
-		var a: float = clampf((70.0 - q[2]) / 10.0, 0.0, 1.0) * minf(1.0, q[2])
-		var at_: Vector2 = q[0] + Vector2(0, sin(q[2] * 2.0 + q[0].x) * 1.5)
-		var rs: float = q[3] if q.size() > 3 else 1.0
-		air.draw_circle(at_ + Vector2(1, 2) * rs, 5.5 * rs, Color(0, 0.05, 0.08, 0.4 * a))
-		air.draw_circle(at_, 5.0 * rs, Color(1.0, 0.45, 0.1, a))
-		air.draw_circle(at_ - Vector2(0, 1), 2.6 * rs, Color(1.0, 0.72, 0.35, a))
 	if _tp:
 		RenderingServer.canvas_item_add_triangle_array(air.get_canvas_item(), PackedInt32Array(range(_tp.size())), _tp, _tc)
 
@@ -1263,6 +1252,7 @@ func _tri(p: Vector2, d: Vector2, long: float, wide: float, c: Color) -> void:
 
 
 func _draw_ground() -> void:
+	Rafts.draw(self, ground)
 	var z1 := 1.0 / cam.zoom.x
 	for z: Dictionary in sim.zones:
 		var c: Color = Color(0.7, 0.8, 0.8) if z.owner < 0 else Art.TEAM[z.owner]
