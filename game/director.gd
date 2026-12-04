@@ -236,7 +236,7 @@ func _shots() -> Array[Dictionary]:
 				n += 1
 				mid += b.over_sea(j)
 				if n >= 6: break
-		if n >= 2: out.append({"key": "strike%d" % f.id, "p": mid / n, "zoom": 1.0, "score": 11.0, "text": "Strike aircraft, %s" % Data.NATIONS[f.nation].name})
+		if n >= 2 and Rect2(Vector2.ZERO, Battle.SIZE).grow(-300).has_point(mid / n): out.append({"key": "strike%d" % f.id, "p": mid / n, "zoom": 1.0, "score": 11.0, "text": "Strike aircraft, %s" % Data.NATIONS[f.nation].name})
 	return out
 
 

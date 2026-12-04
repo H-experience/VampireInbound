@@ -771,11 +771,11 @@ func _event(e: Array) -> void:
 			_let_go(e[1], e[2])
 		"ciws":
 			var s: Sim.Ship = e[1]
-			if s.team == me.team or sim.visible(s):
+			if sees(s):
 				_tracers(s, e[2])
 				sound("ciws", pos(s.x, s.y), -9.0)
 		"gun":
-			if e[1].team == me.team or sim.visible(e[1]) or reveal:
+			if sees(e[1]):
 				var from: ShipView = ship_views.get(e[1].id)
 				var to: ShipView = ship_views.get(e[2].id)
 				if from and e[2] is Sim.Sub and depths.boats.has(e[2].id):      # A boat that had to come up.
@@ -790,11 +790,11 @@ func _event(e: Array) -> void:
 			_burst(e[1], e[2])
 		"notched":
 			var j: Sim.Jet = e[2]
-			if (j.team == me.team or sim.visible(j) or reveal) and _tags.size() < 12 and cam.zoom.x > 0.4:
+			if sees(j) and _tags.size() < 12 and cam.zoom.x > 0.4:
 				_tags.append([over_sea(j) - Vector2(0, 26), "NOTCHED", Color(0.55, 0.95, 1.0), 0.0])
 		"burning":
 			var j: Sim.Jet = e[1]
-			if j.team == me.team or sim.visible(j) or reveal:
+			if sees(j):
 				explode(over_sea(j), 0.8 if j.raid else 0.4, false)
 				_tags.append([over_sea(j) - Vector2(0, 40), ["", "ENGINE OUT, RTB", "LOSING FUEL, RTB", "EMERGENCY, RTB", "CONTROLS HIT, RTB"][j.wound], Color(1.0, 0.6, 0.3), 0.0])
 				sound("pop", over_sea(j), -4.0)
@@ -819,10 +819,10 @@ func _event(e: Array) -> void:
 				_sparks.append(["past", from, way * m.speed * K * Sim.TPS, 0.0, randf_range(0.35, 0.6), m.type])
 		"flares", "chaff":
 			var j: Sim.Jet = e[1]
-			if j.team == me.team or sim.visible(j) or reveal:
+			if sees(j):
 				_drop(j, e[0] == "flares")
 		"ship_chaff":
-			if e[1].team == me.team or sim.visible(e[1]) or reveal:
+			if sees(e[1]):
 				_mortars(e[1])
 		"fooled":
 			var m: Sim.Missile = e[1]
@@ -949,7 +949,7 @@ func _ship_hit(s: Sim.Ship, cell: int, from: int, weapon: String) -> void:
 	var v: ShipView = ship_views.get(s.id)
 	if not v:
 		return
-	var see: bool = s.team == me.team or sim.visible(s)
+	var see: bool = sees(s)
 	var p := v.position + v.section(cell, from * 0.05)
 	var size: float = {"harpoon": 0.9, "moskit": 1.05, "granit": 1.5}.get(weapon, 1.2)
 	v.hit(v.spot(0, -from).normalized() if from else Vector2.DOWN, size * 0.4)
@@ -1051,7 +1051,7 @@ func _carrier_lost(s: Sim.Ship) -> void:
 
 ## how: which way it comes apart, see Wrecks.How. Usually chance decides.
 func _jet_down(j: Sim.Jet, how := -1, out := -1.0) -> void:
-	if j.team != me.team and not sim.visible(j) and not reveal:
+	if not sees(j):
 		return
 	var p := over_sea(j)
 	wrecks.down(j, how, out)
@@ -1085,7 +1085,7 @@ func _splash(p: Vector2, size: float) -> void:
 
 ## The gun of a jet: a stream of tracers into the other one.
 func _burst(j: Sim.Jet, o: Sim.Jet) -> void:
-	if j.team != me.team and not sim.visible(j) and not reveal:
+	if not sees(j):
 		return
 	var p := over_sea(j)
 	var q := over_sea(o)
@@ -1692,7 +1692,7 @@ func _draw_ground() -> void:
 				ground.draw_arc(Vector2.ZERO, v.l * 0.56, 0, TAU, 48, Color(0.4, 1.0, 0.62, 0.55), 4.0 * z1)
 		ground.draw_set_transform(Vector2.ZERO)
 	# The fleet marker.
-	if leads() and me.stance != Sim.Stance.BACK:
+	if leads() and me.stance != Sim.Stance.BACK and not director.on:
 		var p := pos(me.mx, me.my)
 		var here := at(flag(), alpha)
 		if p.distance_to(here) > 150:
@@ -1842,13 +1842,13 @@ func _draw_over() -> void:
 				var l: float = Data.SHIPS[o.type].size * PX * BIG * 0.62
 				over.draw_arc(q, l, 0, TAU, 40, Color(AIM, 0.9), 2.5 * z1)
 				label(q + Vector2(0, l + 24 * maxf(1.0, z1)), "%d missiles" % hud.salvo.get("given", {}).get(o.id, 0), 18, Color(1, 0.8, 0.45))
-	if target:
+	if target and not director.on:
 		var p := at(target, alpha) if sim.visible(target) or reveal else pos(target.lx, target.ly)
 		var r: float = Data.SHIPS[target.type].size * PX * BIG * 0.58 + 6 * sin(now * 4.0)
 		for i in 4:
 			over.draw_arc(p, r, i * PI / 2 + now * 0.4, i * PI / 2 + 0.9 + now * 0.4, 12, Color(AIM, 0.95), 4.0 * z1)
 		label(p - Vector2(0, r + 18 * maxf(1.0, z1)), target.name, 18, Art.paint(target.team).lightened(0.55))
-	if hovered:
+	if hovered and not director.on:
 		var o: Node2D = depths.boats.get(hovered.id) if hovered is Sim.Sub else ship_views.get(hovered.id)
 		var mine := hovered.team == me.team
 		var q := o.position if mine or sim.visible(hovered) or reveal else pos(hovered.lx, hovered.ly)
