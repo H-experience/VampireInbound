@@ -99,8 +99,11 @@ func step(delta: float) -> void:
 
 
 func draw(ci: CanvasItem) -> void:
+	var tp := PackedVector2Array()      # The cloth of all parachutes.
+	var tc := PackedColorArray()
 	for m in all:
 		var q := m.at()
+		if not b.on_screen.has_point(q): continue
 		ci.draw_circle(m.p + Vector2(m.h, m.h * 0.8) * 0.62, 2.0 + 6.0 * m.open, Color(0, 0.04, 0.06, 0.28))
 		if m.open <= 0.0:
 			ci.draw_set_transform(q, m.t * m.spin)
@@ -118,7 +121,7 @@ func draw(ci: CanvasItem) -> void:
 		var r := lerpf(2.5, 10.5, m.open)
 		var swing := sin(m.t * 1.9 + m.spin) * 5.0 * m.open
 		var top := q - Vector2(swing, 17.0)
-		for x: float in [-1.0, -0.4, 0.4, 1.0]:
+		for x: float in [-1.0, -0.4, 0.4, 1.0] if b.cam.zoom.x > 0.35 else [0.0]:
 			ci.draw_line(top + Vector2(r * x, 0), q, Color(0.92, 0.92, 0.88, 0.45), 0.8)
 		ci.draw_rect(Rect2(q - Vector2(1.4, 1), Vector2(2.8, 5)), Color(0.3, 0.34, 0.26))
 		ci.draw_circle(q - Vector2(0, 1.5), 1.7, Color(0.95, 0.95, 0.92))
@@ -126,4 +129,8 @@ func draw(ci: CanvasItem) -> void:
 			var a0 := PI + i * PI / 6.0
 			var a1 := a0 + PI / 6.0
 			var c := (m.stripe if i % 2 else Color(0.97, 0.97, 0.94)).darkened(0.05 * i)
-			ci.draw_colored_polygon(PackedVector2Array([top + Vector2(0, r * 0.12), top + Vector2(cos(a0) * r, sin(a0) * r * 0.85), top + Vector2(cos((a0 + a1) / 2), sin((a0 + a1) / 2)) * Vector2(r, r * 0.92), top + Vector2(cos(a1) * r, sin(a1) * r * 0.85)]), c)
+			var low := top + Vector2(0, r * 0.12)
+			var mid := top + Vector2(cos((a0 + a1) / 2), sin((a0 + a1) / 2)) * Vector2(r, r * 0.92)
+			tp.append_array([low, top + Vector2(cos(a0) * r, sin(a0) * r * 0.85), mid, low, mid, top + Vector2(cos(a1) * r, sin(a1) * r * 0.85)])
+			for k in 6: tc.append(c)
+	if tp: RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), PackedInt32Array(), tp, tc)

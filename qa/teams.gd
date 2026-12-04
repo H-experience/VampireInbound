@@ -77,15 +77,24 @@ func _quick(to: int) -> void:
 
 func _measure(z: String) -> void:
 	var took := []
+	for i in 600: await get_tree().process_frame      # Smoke and wrecks of the time that was skipped have to go first.
+	var work := []               # The time this program had the processor, see tests/fps.gd.
+	var had := 0
 	var last := Time.get_ticks_usec()
 	for i in int(_a.frames):
 		await RenderingServer.frame_post_draw
 		took.append(Time.get_ticks_usec() - last)
 		last = Time.get_ticks_usec()
+		var f := FileAccess.open("/proc/self/schedstat", FileAccess.READ)
+		var n := int(f.get_line().get_slice(" ", 0)) / 1000 if f else 0
+		work.append(n - had)
+		had = n
 	took = took.slice(30)
+	work = work.slice(30)
+	work.sort()
 	took.sort()
 	var sum: int = took.reduce(func(x: int, y: int) -> int: return x + y, 0)
-	print("tick %d, zoom %s, %d ships, %d aircraft, %d missiles: %.1f ms a frame, one in 20 takes %.1f, the worst %.1f" % [b.sim.tick, z, b.sim.ships.size(), b.sim.planes.size(), b.sim.missiles.size(), sum / 1000.0 / took.size(), took[took.size() * 95 / 100] / 1000.0, took[-1] / 1000.0])
+	print("tick %d, zoom %s, %d ships, %d aircraft, %d missiles: %.1f ms of work, one in 20 has %.1f, the worst %.1f; %.1f ms a frame, one in 20 takes %.1f, the worst %.1f" % [b.sim.tick, z, b.sim.ships.size(), b.sim.planes.size(), b.sim.missiles.size(), work.reduce(func(x: int, y: int) -> int: return x + y, 0) / 1000.0 / work.size(), work[work.size() * 95 / 100] / 1000.0, work[-1] / 1000.0, sum / 1000.0 / took.size(), took[took.size() * 95 / 100] / 1000.0, took[-1] / 1000.0])
 
 
 func _pic(n: String) -> void:

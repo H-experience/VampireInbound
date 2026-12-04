@@ -30,6 +30,7 @@ var down := {}             ## Systems that were out when we last looked.
 var model: Sinking         ## Takes over from the sprite when she leans, and shows how she goes down.
 var _raw := 0.0
 var _drift := Vector2.ZERO
+var _painted := false      ## Her damage has been shown at least once.
 var parked: Array = []     ## What stood on deck when we last looked: [type, spot, id]. The sim forgets them when she sinks.
 var husks: Array = []      ## Burnt-out jets: [type, spot, tick, broke behind the cockpit, id, what the model made of it]
 var rolling := {}          ## Jets on the catapults and in the wires: {id: [type, metres forward, to starboard, direction]}
@@ -112,10 +113,12 @@ func update(delta: float, alpha: float) -> void:
 	# Riding the swell a little.
 	hull.position = jolt + Vector2(0, sin(b.now * 1.1 + s.id) * (0.8 if s.slot < 0 else 1.6))
 	deck.position = hull.position
-	hull.material.set_shader_parameter("white", white)
-	hull.material.set_shader_parameter("heading", heading)
 	lean = lean.lerp(_settled(s.hull), 1.0 - exp(-0.8 * delta))
-	_scorch(hull.material)
+	if visible or not _painted:
+		hull.material.set_shader_parameter("white", white)
+		hull.material.set_shader_parameter("heading", heading)
+		if b.ticked or not _painted: _scorch(hull.material)
+		_painted = true
 	var see: bool = s.team == b.me.team or b.reveal or b.sim.visible(s)
 	shown = move_toward(shown, 1.0 if see else 0.0, delta * 3.0)
 	modulate.a = shown

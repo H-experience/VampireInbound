@@ -72,6 +72,7 @@ var _care := -1
 var _watched := -1
 var _look := 0.0
 var _told := {}
+var on_screen := Rect2()                  ## The part of the sea that can be seen, and a bit more. Nothing else has to be drawn.
 var rafts: Array = []                     ## [place, drift, age, size if not 1]
 var _rafts := 0                           ## How many are drawn.
 var mood := 0.0                           ## How hot the music is.
@@ -543,6 +544,7 @@ func _process(delta: float) -> void:
 	if not hud.menu and hud.over < 0.0 and hud.on_sea():
 		hovered = _ship_at(get_canvas_transform().affine_inverse() * hud.mouse)
 	banner_t -= delta
+	on_screen = get_canvas_transform().affine_inverse() * Rect2(Vector2(-250, -250), get_viewport_rect().size + Vector2(500, 500))
 	for n: Array in _tags:
 		n[3] += game
 	_tags = _tags.filter(func(n: Array) -> bool: return n[3] < 1.5)
@@ -580,9 +582,17 @@ func _water() -> void:
 		a = [SIZE.x / K / 2, SIZE.y / K / 2, 99999 / K, 0, 0]
 	if a != _lit:
 		_lit = a
+		# With many fleets there are more than the shader takes. Those that see nothing that another one doesn't are left out.
 		var v: Array[Vector4] = []
-		for i in range(0, mini(a.size(), 96 * 5), 5):
-			v.append(Vector4(a[i] * K, a[i + 1] * K, a[i + 2] * K, 0))
+		for i in range(0, a.size(), 5):
+			var n := Vector4(a[i] * K, a[i + 1] * K, a[i + 2] * K, 0)
+			if a.size() > 40 * 5:
+				for o in v:
+					if o.z >= n.z and Vector2(o.x - n.x, o.y - n.y).length_squared() <= (o.z - n.z + 16.0) * (o.z - n.z + 16.0):
+						n.z = 0.0
+						break
+			if n.z > 0.0: v.append(n)
+		v = v.slice(0, 96)
 		water.material.set_shader_parameter("sensor_count", v.size())
 		v.resize(96)
 		water.material.set_shader_parameter("sensors", v)
@@ -1348,7 +1358,7 @@ func _jet_pic(p: Sim.Jet) -> String:
 func _draw_shades() -> void:
 	for p in sim.planes:
 		var v: Array = jet_looks.get(p.id, [])
-		if v and v[2] > 0.01:
+		if v and v[2] > 0.01 and on_screen.has_point(Vector2(p.x, p.y) * K):
 			Art.draw(shades, _jet_pic(p), _jet_at(p, v) + Vector2(0, v[3]) + Vector2(v[3], v[3] * 0.8) * 0.62, Art.true_dir(v[0]), JET[p.type] * 0.92, Color(0, 0, 0, clampf(0.46 - v[3] * 0.0014, 0.16, 0.42) * v[2]), v[1] - v[8], v[7])
 	wrecks.shades(shades)
 
@@ -1369,7 +1379,7 @@ func _draw_jets(team: int) -> void:
 		if p.team != team:
 			continue
 		var v: Array = jet_looks.get(p.id, [])
-		if v.is_empty() or v[2] <= 0.01:
+		if v.is_empty() or v[2] <= 0.01 or not on_screen.has_point(Vector2(p.x, p.y) * K):
 			continue
 		var q := _jet_at(p, v)
 		var l := _jet_size(p, v) * maxf(1.0, 0.42 / cam.zoom.x)
