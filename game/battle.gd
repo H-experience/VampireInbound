@@ -247,8 +247,9 @@ func _ready() -> void:
 	hud.b = self
 	top.add_child(hud)
 	add_child(top)
-	mood = Mood.new().setup(self, config.get("mood", Mood.pick(seed_)) if not link else Mood.pick(link.seed_))
+	mood = Mood.new().setup(self, config.get("mood", "day" if config.get("first", false) else Mood.pick(seed_)) if not link else Mood.pick(link.seed_))
 	light.add_sibling(mood)
+	if not link and config.get("first", false): hud.guide = Guide.new(self)
 	Sfx.battle(0.0)
 	for s in sim.ships:
 		_add_ship(s)
@@ -505,6 +506,7 @@ func _process(delta: float) -> void:
 	_tags = _tags.filter(func(n: Array) -> bool: return n[3] < 1.5)
 	_decoys(game)
 	zones.step()
+	if hud.guide: hud.guide.step(delta)
 	if not rafts.is_empty() or _rafts > 0:
 		floats.queue_redraw()
 	_rafts = rafts.size()
@@ -828,7 +830,7 @@ func _event(e: Array) -> void:
 			say("Sea zone %s." % ("secured, more points coming in" if mine else "lost to the enemy"), Color(0.6, 1.0, 0.7) if mine else Color(1, 0.7, 0.45))
 			hud.ping(pos(e[1].x, e[1].y), Art.paint(e[2]))
 		"defcon":
-			announce("DEFCON %d" % e[1], "No more new ships, repairs or air defence missiles" if e[1] == 1 else "Points, launchers and jets are now %d%% faster than at the start" % (sim.heat() - 100), false, 7.0 if e[1] == 1 else 4.5)
+			announce("DEFCON %d" % e[1], "No more new ships, repairs or air defence missiles" if e[1] == 1 else "Everything speeds up: points, reloading and jets are %d%% faster than at the start" % (sim.heat() - 100), false, 7.0 if e[1] == 1 else 4.5)
 			Sfx.play("defcon", -5.0, 0.0)
 		"over":
 			hud.over = 0.0

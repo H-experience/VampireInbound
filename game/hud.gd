@@ -36,6 +36,7 @@ var _drawn := 1.0              ## Seconds since it was drawn.
 var salvo := {}                ## What the planner would do now.
 var _guns: Array = []
 var log_open := false
+var guide: Guide               ## The first steps of a new player.
 var _chat: LineEdit            ## Only with other people.
 var _log_from := 0             ## How far the log is scrolled back.
 var _log_at := Rect2()
@@ -734,7 +735,7 @@ func _feed(y: float) -> void:
 		if a <= 0.0:
 			break
 		var c: Color = f[1]
-		var r := Rect2(10, y - 84 - n * 28, FONT.get_string_size(f[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 24, 26)      # Above the line where the tips are.
+		var r := Rect2(10, y - (114 if guide and guide.on() else 84) - n * 28, FONT.get_string_size(f[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 24, 26)      # Above the line where the tips are.
 		draw_rect(r, Color(0.02, 0.05, 0.07, 0.72 * a))
 		draw_rect(Rect2(r.position, Vector2(4, r.size.y)), Color(c, a).lerp(Color(1, 1, 1, a), clampf(1.0 - (b.now - f[2]) * 2.0, 0.0, 1.0)))
 		txt(r.position + Vector2(14, 19), f[0], 18, Color(c, a))
@@ -748,10 +749,14 @@ func _hint(w: float, y: float) -> void:
 	var me := b.me
 	if not me.alive or over >= 0.0:
 		return
+	if guide and guide.on(): guide.shine()
 	if mouse.y > y and _hot.any(func(h: Array) -> bool: return h[3] != "" and h[0].has_point(mouse)):      # The explanation comes up in the same place.
 		return
 	var hurt: Array = b.hurt().filter(func(o: Sim.Ship) -> bool: return o.hull.trouble() > 12)
-	if hurt and not b.picked:
+	var first := guide and guide.on()
+	if first: s = guide.line()
+	if s: pass
+	elif hurt and not b.picked:
 		s = "%s is damaged. Press H to look after her: her crew then works three times as fast." % hurt[0].name
 	elif holding() and me.stat.strikes < 4 and not me.op.get("now", false) and me.op.fire - b.sim.tick > 10 * Sim.TPS:
 		s = "The strike waits until everything can arrive together. Press R if you can't wait."
@@ -777,7 +782,10 @@ func _hint(w: float, y: float) -> void:
 		s = "You have points to spend. Right-click a unit to keep buying it automatically."
 	elif me.stat.strikes > 0 and me.stance != Sim.Stance.BACK and _asm_left() < 0.15 and b.now < 600.0:
 		s = "Launchers almost empty. GO HOME reloads them four times as fast."
-	if s == "" or b.planning or b.picked:      # The panels need the room.
+	if b.planning or b.picked:      # The panels need the room.
+		return
+	if first: guide.draw(w, y, s)
+	if s == "" or first:
 		return
 	var tw := FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	var r := Rect2(w / 2 - tw / 2 - 18, y - 46, tw + 36, 34)
@@ -881,7 +889,7 @@ func _box(r: Rect2, label: String, f: Callable) -> void:
 
 func _menu(w: float, h: float) -> void:
 	draw_rect(Rect2(0, 0, w, h), Color(0, 0.02, 0.04, 0.65))
-	var r := Rect2(w / 2 - 250, h / 2 - 270, 500, 476)
+	var r := Rect2(w / 2 - 250, h / 2 - 287, 500, 510)
 	plate(r)
 	txt(r.position + Vector2(0, 50), "THE BATTLE GOES ON" if b.linked() else "PAUSED", 30, GREEN, BOLD, 1, 500)
 	_sliders.position = r.position + Vector2(40, 308)

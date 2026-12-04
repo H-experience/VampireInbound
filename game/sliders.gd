@@ -1,6 +1,6 @@
 class_name Sliders
 extends Control
-## Music, sounds, screen shake and nameplates. The same panel sits in the main menu and in the pause menu.
+## Music, sounds, screen shake, nameplates and the first steps. The same panel sits in the main menu and in the pause menu.
 
 const ROWS := [["music", "Music"], ["sfx", "Sounds"], ["shake", "Screen shake"]]
 const ROW := 34.0
@@ -8,7 +8,7 @@ var _drag := -1
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(420, ROW * 4)
+	custom_minimum_size = Vector2(420, ROW * 5)
 	size = custom_minimum_size
 
 
@@ -19,7 +19,8 @@ func _bar(i: int) -> Rect2:
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed and e.position.y > ROW * 3:
-			Sfx.set_level("names", 1.0 - Sfx.level.names)
+			var k := "names" if e.position.y < ROW * 4 else "first"
+			Sfx.set_level(k, 1.0 - Sfx.level[k])
 			Sfx.save()
 			Sfx.play("click", -4.0, 0.0)
 			queue_redraw()
@@ -53,14 +54,18 @@ func _draw() -> void:
 		draw_rect(b, Color(1, 1, 1, 0.2), false, 1.0)
 		draw_rect(Rect2(b.position + Vector2(b.size.x * v - 5, -6), Vector2(10, 24)), Color(0.85, 0.95, 0.92))
 		draw_string(Hud.BOLD, Vector2(b.end.x + 14, b.position.y + 12), "Off" if v <= 0.0 else "%d%%" % roundi(v * 100), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.GOLD if v > 0.0 else Hud.DIM)
-	var q := tick_box()
-	draw_string(Hud.FONT, Vector2(0, q.position.y + 16), "Nameplates", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Hud.INK)
+	_tick("names", tick_box(), "Nameplates", "or hold Alt. Alt twice keeps them")
+	_tick("first", tick_box(1), "First steps", "what to do in your first battle")
+
+
+func _tick(key: String, q: Rect2, what: String, more: String) -> void:
+	draw_string(Hud.FONT, Vector2(0, q.position.y + 16), what, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Hud.INK)
 	draw_rect(q, Color(0, 0, 0, 0.5))
 	draw_rect(q, Color(1, 1, 1, 0.35), false, 1.5)
-	if Sfx.level.names > 0.0:
+	if Sfx.level[key] > 0.0:
 		draw_polyline(PackedVector2Array([q.position + Vector2(4, 10), q.position + Vector2(9, 15), q.position + Vector2(17, 4)]), Color(0.4, 1.0, 0.62), 3.5)
-	draw_string(Hud.FONT, Vector2(q.end.x + 12, q.position.y + 16), "or hold Alt. Alt twice keeps them", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.DIM)
+	draw_string(Hud.FONT, Vector2(q.end.x + 12, q.position.y + 16), more, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.DIM)
 
 
-func tick_box() -> Rect2:
-	return Rect2(140, ROW * 3 + 7, 20, 20)
+func tick_box(i := 0) -> Rect2:
+	return Rect2(140, ROW * (3 + i) + 7, 20, 20)
