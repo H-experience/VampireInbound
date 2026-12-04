@@ -178,7 +178,7 @@ static func _around(sim: Sim, s: Sim.Ship) -> void:
 	for o: Sim.Sub in sim.subs:
 		if o.up and o.alive and o != s and absi(o.x - x) <= FAR and absi(o.y - y) <= FAR:
 			_nudge(s, o.x - x, o.y - y, o.dir, o.half, o.beam)
-			_moving(s, o, SOON if o.want >= 40 and _yields(o, s) else AHEAD, a, d, mid, wide)
+			_moving(s, o, AHEAD, a, d, mid, wide)
 	s.late = maxi(0, s.late + (EVERY if s.veer and s.want else -2 * EVERY))
 	if mid.is_empty():
 		s.veer = 0

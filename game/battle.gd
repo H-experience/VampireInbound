@@ -1022,16 +1022,17 @@ func _trails() -> void:
 			var f := h.fire[i] / 1000.0
 			if f > 0.0 and randf() < 0.1 + f * 0.55:
 				var o := p + v.section(i, randf_range(-0.03, 0.03))
-				smoke.add(o + Vector2(randf_range(0, 10), randf_range(-24, -4)), randf_range(40, 80) * (0.6 + f), randf_range(2.2, 5.0), Puffs.SMOKE, Color(0.1, 0.1, 0.1, 0.35 + 0.35 * f))
+				smoke.add(o + Vector2(randf_range(0, 10), randf_range(-24, -4)), randf_range(40, 80) * (0.6 + f), randf_range(2.2, 5.0), Puffs.PLUME, Color(0.1, 0.1, 0.1, 0.35 + 0.35 * f))
 				if f > 0.12:
 					smoke.add(o, randf_range(18, 36) * (0.6 + f), 0.6, Puffs.FIRE, Color.WHITE)
 					if randf() < 0.5: light.add(o, 60 + 50 * f, 0.4, Puffs.GLOW, Color(1, 0.45, 0.15, 0.3))
 			elif h.burnt[i] > 250 and randf() < 0.04:           # Still smouldering.
-				smoke.add(p + v.section(i), randf_range(34, 60), 3.0, Puffs.SMOKE, Color(0.2, 0.2, 0.2, 0.3))
+				smoke.add(p + v.section(i), randf_range(34, 60), 3.0, Puffs.PLUME, Color(0.2, 0.2, 0.2, 0.3))
 			# What the pumps throw overboard.
 			if h.water[i] > 2500 and (_fx_tick + i * 7) % 5 == 0 and h.works("power") > 0:
 				var side := -1.0 if h.side[i] > 0 else 1.0
 				foam.add(p + v.spot((0.46 - 0.92 * (i + 0.5) / h.n) * v.l / v.m1, side * 0.075 * v.l / v.m1), 20, 1.1, Puffs.SMOKE, Color(0.92, 0.98, 1.0, 0.7))
+		v.wash()
 		if h.flooded() > 20 and _fx_tick % 12 == s.id % 12:     # Oil.
 			foam.add(p + Vector2(randf_range(-30, 30), randf_range(-12, 12)), randf_range(70, 120), 9.0, Puffs.SMOKE, Color(0.02, 0.03, 0.04, 0.3))
 

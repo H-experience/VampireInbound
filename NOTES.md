@@ -18,5 +18,4 @@
 
 # Known and left
 
-- Surfaced submarines don't steer around ships themselves, ships steer around them.
-- Jets on a carrier that only lists, without sinking, are still flat pictures.
+- A submarine at the surface is still a flat picture until it sinks, only ships lean.
