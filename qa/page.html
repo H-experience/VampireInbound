@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 8</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 9</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -55,24 +55,26 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 </section></div>
 <div id="groups"></div>
 <h3><label for="overall">After playing a whole battle: is it fun, is it too long, and what did you miss?</label></h3>
-<textarea id="overall" placeholder="What should come next: 1 against 1 over the network, more ships and aircraft, or more polish?"></textarea>
+<textarea id="overall" placeholder="Is it polished enough for 1 against 1 over the network now? What still bothers you?"></textarea>
 </main><script>
 {
-const ROUND=8;
-const CLIPS=[["Submarines",[
-["subhunt","Helicopters hunt an Oscar","They fly ahead of the fleet, lower their sonar into the water, and drop small torpedoes where they hear something."],
-["torpedo","Torpedoes from nowhere","A destroyer and then the carrier are the target. Decoys save some ships. A heavy torpedo can break a ship's back."],
-["subloss","How a submarine is lost","The first one takes a hit, water comes in, systems fail and the panel shows it. She blows her tanks and comes up, so the crew can get out. The second one never comes up."],
-["oscarfire","24 Granits out of the sea","An Oscar is a row of its own in the strike plan. Firing shows everybody where it is."],
-["rbu","The ships defend themselves","Rocket launchers and decoys against torpedoes, then a Vodopad carries a small torpedo to the submarine."],
-["subwar","A whole battle around the submarines","AI against AI. Too much going on under water, or just right?"]]],
-["The new command bar",[
-["controls","Fleet and air commands","Posture as three big buttons, ships as cards with damage and ammunition, your real jets in three lanes. Drag them, use plus and minus or the wheel, or take a ready-made plan (U, I, O, P). Is it clear without reading anything?"]]],
-["After the battle",[
-["debrief","The breakdown after every match","How it was decided, timeline, every strike missile by missile, weapons, ships, aircraft, and the full log of everything that happened. Old battles are under Last battles in the main menu. What is missing?"]]],
-["Old flaws, fixed",[
-["passing","Ships sail around wrecks","They also keep clear of each other, and rafts drift away from the hulls."],
-["slide","Jets on a sinking deck","They are real 3D models now, tilt with the deck, slide and fall off the edge."]]]];
+const ROUND=9;
+const CLIPS=[["From your notes",[
+	["subhunt","Helicopters stay low","They fly low for the whole hunt and only sink a little when they dip the sonar. Calm enough now?"],
+	["subloss","Emergency blow","That is the real call when a boat blows its ballast tanks. At the surface the label then says SURFACED, or SURFACED, FLOODING."]]],
+["Your two decisions",[
+	["reds","You play Russia, you are red","Your ships, zones, names and the small map are red, the enemy is blue. Your ships are round symbols, theirs are diamonds. Is it always clear who is who?"],
+	["b52","B-52H instead of B-52G","Wide fan engines, no tail gun, a crew of five."]]],
+["Damage you can see",[
+	["lean","A leaning carrier","The ship leans as she takes on water, and the parked jets lean with the deck, are chained down or slip. Sinking starts from exactly that position."],
+	["lean_rus","The Kuznetsov leans","The same on the Russian side."],
+	["low","Low in the water","Every type of ship sits deeper and leans when it floods."],
+	["slide","Jets on a sinking deck","From the last round, drawn anew. Still as good as before?"],
+	["surfaced","Submarines at the surface","They steer around ships and wrecks, ships steer around them, and a boat waits for clear water before it comes up."]]],
+["Controls and screens",[
+	["controls","Larger texts in the command bar","Nothing is smaller than 14 pixels at 1600 x 900, and names stay readable with nine ships."],
+	["paused","Orders during a pause","They count at once now, and you can take them back."],
+	["debrief","A more honest debrief","The turning point counts real losses, all pages agree on the numbers, and clumsy sentences are gone."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});
