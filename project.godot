@@ -4,6 +4,8 @@ config_version=5
 [application]
 
 config/name="Vampire Inbound"
+config/version="0.10.0"
+config/relay=""
 run/main_scene="res://game/menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.02, 0.05, 0.08, 1)
@@ -20,11 +22,13 @@ window/stretch/aspect="expand"
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.03, 0.1, 0.16, 1)
 
 [autoload]
 
 Sfx="*res://game/sfx.gd"
+Net="*res://net/net.gd"
 
 [importer_defaults]
 

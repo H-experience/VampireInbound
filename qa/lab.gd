@@ -3,6 +3,8 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
+	"night": [44.0, "usa", 0.6], "storm": [34.0, "russia", 0.6], "dusk": [18.0, "usa", 0.8],
+	"first": [60.0, "usa", 0.8],
 	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
 	"lean": [66.0, "usa", 2.6], "lean_rus": [44.0, "russia", 2.6], "low": [40.0, "usa", 0.78], "surfaced": [56.0, "usa", 1.3],
 	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
@@ -33,12 +35,16 @@ func _ready() -> void:
 	for k: String in Sfx.VOLUME: Sfx.set_level(k, Sfx.VOLUME[k])      # Not what the player has set.
 	for k: String in Sfx.level:
 		if k == "names" or k.begins_with("log_"): Sfx.level[k] = 1.0 if k in ["log_kill", "log_ours", "log_theirs"] else 0.0
+	Sfx.level.first = float(clip == "first")
+	Sfx.last = {"side": "usa", "level": "easy"}
 	left = CLIPS[clip][0]
-	if clip in ["menu", "arsenal", "settings"]:
+	if clip in ["menu", "arsenal", "settings", "first"]:
 		var m: Control = load("res://game/menu.tscn").instantiate()
 		add_child(m)
 		if clip == "settings":
 			_settings(m)
+		if clip == "first":
+			_first(m)
 		if clip == "arsenal":
 			m.arsenal.call_deferred()
 			var show := ["f14b", "phoenix", "amraam", "sidewinder", "b52h", "kuznetsov", "slava", "bazalt", "r73", "su33"]
@@ -51,7 +57,7 @@ func _ready() -> void:
 	if clip == "debrief":
 		_debrief()
 		return
-	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11}
+	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": clip if clip in Mood.ALL else "day"}
 	b = load("res://game/battle.tscn").instantiate()
 	add_child(b)
 	b.frozen_hud = true
@@ -59,6 +65,18 @@ func _ready() -> void:
 	b.cam.zoom = Vector2.ONE * CLIPS[clip][2]
 	b.admirals.clear()
 	call("_" + clip)
+	# Pictures for the page of the game: --still=12.5,20 saves them at these seconds, --bare leaves out everything written.
+	for a in OS.get_cmdline_user_args():
+		if a == "--bare":
+			b.hud.visible = false
+			b.over.visible = false
+		if a.begins_with("--still="):
+			for x in a.trim_prefix("--still=").split(","):
+				cue.append([float(x), func() -> void:
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_png("res://build/tmp/still_%s_%s.png" % [clip, x])])
+			cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+			left = cue[-1][0] + 0.5
 
 
 func _process(delta: float) -> void:
@@ -365,6 +383,18 @@ func _strike_rus() -> void:
 		if far > 0.0:
 			var c: float = (b.cam.position.x) / Battle.PX
 			look(lerpf(c, clampf(far - 4.0, 27, 58), 0.05), 30)
+
+
+func _night() -> void:
+	_strike_usa()
+
+
+func _storm() -> void:
+	_strike_rus()
+
+
+func _dusk() -> void:
+	_dogfight()
 
 
 func _strike_usa() -> void:
@@ -1297,13 +1327,67 @@ func _settings(m: Control) -> void:
 		elif t > 11.8: Sfx.level = was
 	at(5.4, func() -> void:
 		m.queue_free()
-		Battle.config = {"nation": "usa", "level": "normal", "seed": 11}
+		Battle.config = {"nation": "usa", "level": "normal", "seed": 11, "mood": "day"}
 		b = load("res://game/battle.tscn").instantiate()
 		add_child(b)
 		b.frozen_hud = true
 		b.hud.menu = true
 		b.paused = true
 		part[0] = b.hud._sliders)
+
+
+## A new player: from the menu through the six first steps. The pointer does what the line says, some seconds after it says so.
+func _first(m: Control) -> void:
+	var top := CanvasLayer.new()
+	top.layer = 9
+	add_child(top)
+	var dot := pointer()
+	top.add_child(dot)
+	dot.position = Vector2(1300, 620)
+	var goal := [dot.position]
+	var todo := [[], 0.0, Callable()]      # The step and whether it was done before, when, what.
+	at(0.8, func() -> void: goal[0] = m._hot[5][0].get_center())
+	at(2.6, func() -> void:
+		m.queue_free()
+		Battle.config = {"nation": "usa", "level": "easy", "seed": 3, "first": true}
+		b = load("res://game/battle.tscn").instantiate()
+		add_child(b)
+		b.frozen_hud = true
+		goal[0] = Vector2(1180, 560))
+	var hot := func(tip: String, what: int) -> void:
+		for h: Array in b.hud._hot:
+			if h[3].contains(tip) and h[0].position.y > b.hud.size.y - Battle.BOTTOM:
+				goal[0] = h[0].get_center()
+				todo[2] = h[what]
+				return
+	follow = func() -> void:
+		dot.position = dot.position.lerp(goal[0], 0.08)
+		if not b: return
+		b.hud.mouse = dot.position
+		var g := b.hud.guide
+		if todo[2].is_valid():
+			if t < todo[1]: return
+			todo[2].call()
+			todo[2] = Callable()
+			goal[0] = Vector2(1180, 560)
+			return
+		b.speed = 2 if g.done.has(Guide.BUY) and not g.done.has(Guide.FIND) or g.done.has(Guide.STRIKE) and not g.done.has(Guide.WATCH) and g.now != Guide.WATCH else 0
+		if g.done.has(Guide.BUY) and not g.done.has(Guide.FIND): b._process(1.0 / 60.0)      # The search takes a minute and a half.
+		if g.done.has(Guide.WATCH) and not g.done.has(Guide.REPAIR) and t > todo[1] + 7.0 and not b.hurt():
+			_strike_at(b.me.ships[1], "granit", 4, 1)
+		if g.done.size() == 6 and t > todo[1] + 5.0: b.picked = null
+		if g.now < 0 or g._end > 0.0 or [g.now, g.done.has(g.now)] == todo[0] or g.now == Guide.BUY and g.done.has(g.now): return
+		todo[0] = [g.now, g.done.has(g.now)]
+		todo[1] = t + 2.4
+		match g.now:
+			Guide.SAIL:
+				var z := g.nearest_zone()
+				goal[0] = b.hud._to_map(z)
+				todo[2] = b.set_marker.bind(z)
+			Guide.BUY: hot.call("Strike fighter", 1)
+			Guide.STRIKE: hot.call("Fires all of everything", 1)
+			Guide.WATCH: hot.call("Click: look there", 1)
+			Guide.REPAIR: todo[2] = b._key.bind(KEY_H)
 
 
 ## A carrier takes hits on one side and leans more and more. The crew gets her back up, then she is hit again and goes down.

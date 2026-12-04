@@ -64,6 +64,33 @@ func _tab(d: Debrief, i: int) -> void:
 func _on(d: Debrief, label: String) -> Vector2:
 	return d._hot[9 + ["Both", "Us", "Them", "Everything", "Highlights"].find(label)][0].get_center()
 
+## The first steps of a new player, in a wrong order.
+func _steps() -> void:
+	var g := b.hud.guide
+	check(g != null and g.on() and g.done.is_empty() and Sfx.last == {"side": "usa", "level": "easy"}, "the first battle shows the first steps")
+	if not g: return
+	await wait(4.2)
+	check(g.line().contains("small map") and g.now == Guide.SAIL, "first: sail (%s)" % g.line())
+	await key(KEY_2)
+	await wait(0.2)
+	check(g.done.keys() == [Guide.BUY], "buying counts, whenever it happens %s" % [g.done])
+	var at := b.cam.position
+	var z: Dictionary = b.sim.zones[0]
+	await click(b.hud._to_map(b.pos(z.x, z.y)), MOUSE_BUTTON_RIGHT)
+	await wait(1.5)
+	check(g.done.has(Guide.SAIL), "a right-click on a circle of the small map")
+	check(b.cam.position != at, "the view stays with the fleet")
+	b.look_at_map(Battle.SIZE * 0.7); await wait(0.1)
+	at = b.cam.position; await wait(0.5)
+	check(b.cam.position == at, "until the player looks somewhere else")
+	check(g.line().contains("Press F"), "and then it says how to get back (%s)" % g.line())
+	await key(KEY_F); await wait(0.2)
+	check(b._stay and g.line().contains("scouts"), "F goes back to the fleet (%s)" % g.line())
+	await click(b.hud.size / 2.0)
+	await click(hot("No more first steps")); await wait()
+	check(not g.on() and hot("No more first steps").x < 0, "one click closes them")
+
+
 func scene() -> Node:
 	return get_tree().current_scene
 
@@ -72,6 +99,8 @@ func _ready() -> void:
 	Journal.folder = "user://test_battles_%d" % OS.get_process_id()
 	for f: String in Journal.files(): DirAccess.remove_absolute(f)
 	Sfx.level.names = 0.0
+	Sfx.level.first = 1.0
+	Sfx.last = {"side": "russia", "level": "hard"}
 	# Step aside, so the game can change scenes as usual.
 	await get_tree().process_frame
 	get_tree().current_scene = null
@@ -79,12 +108,13 @@ func _ready() -> void:
 	await wait(0.4)
 	var m := scene()
 	check(m._hot.size() >= 7, "the menu is there")
+	check(m._side == "russia" and m._level == "hard", "with what was played last")
 	await click(m._hot[1][0].get_center())
 	check(m._side == "russia", "Russia can be picked")
 	await click(m._hot[0][0].get_center())
 	await click(m._hot[2][0].get_center())
 	check(m._side == "usa" and m._level == "easy", "USA and easy can be picked")
-	await click(m._hot[-1][0].get_center())
+	await click(m._hot.filter(func(h: Array) -> bool: return h[1] == m.arsenal)[0][0].get_center())
 	var a: Node = m.get_child(-1)
 	check(a is Arsenal, "the arsenal opens")
 	await click(a._hot[9][0].get_center())
@@ -103,6 +133,7 @@ func _ready() -> void:
 	b = scene() as Battle
 	check(b != null and b.me.nation == "usa", "SET SAIL starts the battle")
 	if not b: return _end()
+	await _steps()
 	var mid := Vector2(1200, 300)
 	await click(mid, MOUSE_BUTTON_RIGHT)
 	check(absi(b.me.mx - b.me.hx) > 10000, "right-click moves the fleet marker")
@@ -238,6 +269,9 @@ func _ready() -> void:
 	await key(KEY_ESCAPE)
 	check(b.hud.menu and b.paused, "Escape opens the menu")
 	var tick_: Rect2 = b.hud._sliders.tick_box()
+	await click(b.hud._sliders.get_global_transform() * b.hud._sliders.tick_box(1).get_center())
+	check(Sfx.level.first == 1.0, "the box for the first steps")
+	await click(b.hud._sliders.get_global_transform() * b.hud._sliders.tick_box(1).get_center())
 	await click(b.hud._sliders.get_global_transform() * tick_.get_center())
 	check(Sfx.level.names == 1.0, "the box for nameplates")
 	var lv: Dictionary = Sfx.level.duplicate()
