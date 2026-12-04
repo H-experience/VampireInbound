@@ -3,7 +3,7 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
-	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5],
+	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
@@ -44,6 +44,9 @@ func _ready() -> void:
 					a.side = "usa" if i < 5 else "russia"
 					a.pick = show[i])
 		return
+	if clip == "debrief":
+		_debrief()
+		return
 	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11}
 	b = load("res://game/battle.tscn").instantiate()
 	add_child(b)
@@ -71,6 +74,54 @@ func at(time: float, f: Callable) -> void:
 
 func look(x: float, y: float) -> void:
 	b.look_at_map(Vector2(x, y) * Battle.PX)
+
+
+## A pointer that can be seen in the recording.
+func pointer() -> Node2D:
+	var dot := Node2D.new()
+	dot.draw.connect(func() -> void:
+		dot.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(0, 30), Vector2(8, 23), Vector2(21, 22)]), Color.WHITE)
+		dot.draw_polyline(PackedVector2Array([Vector2.ZERO, Vector2(0, 30), Vector2(8, 23), Vector2(21, 22), Vector2.ZERO]), Color.BLACK, 2.0))
+	return dot
+
+
+## Every page after a battle that two computers have fought before the recording starts.
+func _debrief() -> void:
+	var s := Sim.new([{"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}], 507)
+	var ai := [Admiral.new(s, 0, "hard", 9), Admiral.new(s, 1, "normal", 507)]
+	var j := Journal.new(s, 0, "normal", 507)
+	while s.winner < 0 and s.tick < 30000:
+		for x: Admiral in ai: x.step()
+		s.step()
+		j.take()
+		s.events.clear()
+	j.finish()
+	s.dispose()
+	var d := Debrief.open(j, self)
+	d.buttons = [["Main menu", func() -> void: pass], ["Fight again", func() -> void: pass]]
+	d.frozen = true
+	var dot := pointer()
+	d.add_child(dot)
+	var size := get_viewport().get_visible_rect().size
+	var goal := [size * Vector2(0.5, 0.6)]
+	dot.position = goal[0]
+	follow = func() -> void:
+		dot.position = dot.position.lerp(goal[0], 0.07)
+		d.mouse = dot.position
+	var to := func(time: float, x: float, y: float) -> void: at(time, func() -> void: goal[0] = size * Vector2(x, y))
+	for i in range(1, 7):
+		to.call(5.0 * i + 0.4, 0.085 + 0.139 * i, 0.107)
+		at(5.0 * i + 1.6, func() -> void: d._go(i))
+	to.call(7.2, 0.3, 0.35)
+	to.call(8.4, 0.75, 0.35)
+	to.call(12.2, 0.15, 0.34)
+	at(13.4, func() -> void: d._click(dot.position))
+	to.call(17.4, 0.25, 0.4)
+	to.call(22.2, 0.15, 0.4)
+	at(23.4, func() -> void: d._click(dot.position))
+	to.call(32.4, 0.4, 0.5)
+	for i in 30: at(33.5 + i * 0.22, func() -> void: d._roll["log"] = int(d._roll.get("log", 0)) + 3)
+	cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 
 
 ## Puts a whole fleet somewhere, in formation.
@@ -194,7 +245,9 @@ func _subloss() -> void:
 			if p.kind == "tanks": p.broken = 0; p.wreck = false
 		one.hull._runs.clear()
 		one.hull.hole[4] = 420)
-	at(16.0, func() -> void: one.hull.fate = Hull.Fate.SUNK; Deep.lost(b.sim, one))
+	at(4.5, func() -> void: b.picked = one)
+	at(17.0, func() -> void: b.picked = null)
+	at(18.0, func() -> void: one.hull.fate = Hull.Fate.SUNK; Deep.lost(b.sim, one))
 	at(31.0, func() -> void:
 		Deep._hurt_sub(b.sim, two, foe, "ka27", "umgt", 360, two.dir + 256)
 		two.hull.fate = Hull.Fate.SUNK
@@ -516,10 +569,7 @@ func _controls() -> void:
 	b.me.points = 700000
 	look(33, 30)
 	var p := Sprite2D.new()
-	var dot := Node2D.new()
-	dot.draw.connect(func() -> void:
-		dot.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(0, 30), Vector2(8, 23), Vector2(21, 22)]), Color.WHITE)
-		dot.draw_polyline(PackedVector2Array([Vector2.ZERO, Vector2(0, 30), Vector2(8, 23), Vector2(21, 22), Vector2.ZERO]), Color.BLACK, 2.0))
+	var dot := pointer()
 	b.hud.add_child(dot)
 	dot.position = Vector2(900, 500)
 	var goal := [Vector2(900, 500)]
