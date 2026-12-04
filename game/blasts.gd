@@ -160,7 +160,7 @@ func film(name: String, p: Vector2, px: float, wait := 0.0, flip := 1.0, turn :=
 
 ## Light on the water and on everything above it. The colder the sky, the more there is to see of it.
 func shine(p: Vector2, r: float, secs: float, c := Color(1.0, 0.47, 0.14), wait := 0.0) -> void:
-	sea.add(wait, secs, Transform2D(0.0, Vector2(r * 2.0, r * 2.0 * Art.TILT), 0.0, p), Color(c, 0.24 + 0.7 * night), secs, SHINE, randf())
+	sea.add(wait, secs, Transform2D(0.0, Vector2(r * 2.0, r * 2.0 * Art.TILT), 0.0, p), Color(c, (0.24 + 0.7 * night) / (1.0 + 0.7 * maxf(0.0, _dazzled(p) - 1.0))), secs, SHINE, randf())
 	if wait <= 0.0: b.light.add(p, r * 1.5, secs * 0.6, Puffs.GLOW, Color(c, (0.12 + 0.24 * night) / (1.0 + 0.5 * _dazzled(p))))
 
 
