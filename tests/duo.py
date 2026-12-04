@@ -1,5 +1,5 @@
 """Several real games play against each other on this computer. Compares their battles.
-python3 tests/duo.py [plain|pause|crash|back|twice|alone|spoil|many|find] [secs]
+python3 tests/duo.py [plain|pause|crash|back|twice|alone|spoil|many|find|film] [secs]
 back: the guest crashes and is started again.  twice: two battles in a row, the first to the end.  alone: the host closes the game."""
 import os, re, subprocess, sys, time
 
@@ -32,6 +32,11 @@ elif what == "twice":
     games = [run("host", secs=secs, then=what, seed=5), run("guest", secs=secs, then=what, seed=5)]
 elif what == "alone":
     games = [run("host", secs=10), run("guest", secs=10, then=what)]
+elif what == "film":
+    for f in os.listdir(out):
+        if re.search(r"_f\d+\.jpg$", f): os.remove(f"{out}/{f}")
+    at = time.time() + 2.5
+    games = [run(r, secs=secs, film=at, seed=sys.argv[3] if len(sys.argv) > 3 else 3) for r in ("host", "guest")]
 else:
     games = [run("host", secs=secs), run("guest", secs=secs, then=what)]
 for p, _ in games: p.wait()
@@ -50,4 +55,15 @@ for i, p in enumerate(prints[1:]):
     off = [k for k in both if prints[0][k] != p[k]]
     print(f"guest {i + 1}: {len(both)} ticks compared, {len(off)} differ {off[:3]}")
     bad += (len(off) > 1 if what == "spoil" else len(off)) + (len(both) < 3)      # The spoilt one differs once, then it is repaired.
+if what == "film":          # Both next to each other, a picture that is missing is the one before.
+    for r in ("host", "guest"):
+        have = {int(f[-9:-4]) for f in os.listdir(out) if re.fullmatch(r + r"_f\d+\.jpg", f)}
+        was = min(have)
+        with open(f"{out}/{r}.txt", "w") as l:
+            for i in range(max(have) + 1):
+                was = i if i in have else was
+                l.write(f"file {r}_f{was:05}.jpg\nduration 0.0333333\n")
+        print(r, len(have), "pictures")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-i", f"{out}/host.txt", "-f", "concat", "-i", f"{out}/guest.txt", "-filter_complex",
+                    "[0]scale=960:540:flags=lanczos,pad=966:540[a];[1]scale=960:540:flags=lanczos[b];[a][b]hstack=shortest=1,fps=30", "-c:v", "libx264", "-crf", "25", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "build/qa/online.mp4"], check=True)
 print("All good" if not bad else "FAILED")

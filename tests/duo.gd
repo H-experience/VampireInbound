@@ -3,12 +3,13 @@ extends Node
 ## Started by tests/duo.py, which compares what they print.
 ## godot res://tests/duo.tscn -- --role=host --secs=60 --out=build/tmp/duo [--guests=1 --size=1 --seed=3]
 
-var _a := {"role": "host", "secs": "40", "out": "", "guests": "1", "size": "1", "seed": "3", "then": "", "name": "", "keep": "", "at": "127.0.0.1"}
+var _a := {"role": "host", "secs": "40", "out": "", "guests": "1", "size": "1", "seed": "3", "then": "", "name": "", "keep": "", "at": "127.0.0.1", "film": ""}
 var _last := -1
 var _rng := RandomNumberGenerator.new()
 var _click_at := 0.0
 var _seen := {}
 var _round := 1
+var _shot := -1
 var _mate: Mate                  ## Plays seriously instead of clicking around.
 
 
@@ -28,6 +29,9 @@ func _ready() -> void:
 		Net.keep = true
 		Sfx.keep = true
 	_rng.seed = hash(_a.role + _a.name)
+	if _a.film:
+		seed(1)
+		RenderingServer.frame_post_draw.connect(_frame)
 	get_parent().remove_child.call_deferred(self)
 	get_tree().root.add_child.call_deferred(self)
 	_go.call_deferred()
@@ -41,6 +45,16 @@ func _pic(n: String) -> void:
 	if not _a.out or DisplayServer.get_name() == "headless": return
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s%s_%s.png" % [_a.out, _a.role, _a.name, n])
+
+
+## 30 pictures a second, as they really came. They count from the same moment (film) in both games.
+func _frame() -> void:
+	var i := floori((Time.get_unix_time_from_system() - float(_a.film)) * 30.0)
+	if i < 0 or i == _shot: return
+	_shot = i
+	var img := get_viewport().get_texture().get_image()
+	var f := "%s/%s%s_f%05d.jpg" % [_a.out, _a.role, _a.name, i]
+	WorkerThreadPool.add_task(func() -> void: img.save_jpg(f, 0.92))
 
 
 func _wait(s: float) -> void: await get_tree().create_timer(s).timeout
@@ -57,7 +71,7 @@ func _process(d: float) -> void:
 		if _last % 100 == 0 and not _seen.has([_round, _last]):
 			_seen[[_round, _last]] = true
 			_say("battle %d tick %d print %d" % [_round, _last, b.sim.fingerprint()])
-		if _a.then == "twice":
+		if _a.then == "twice" or _a.film:
 			if not _mate or _mate.b != b:
 				_mate = Mate.new(b.sim, b.me.id, "hard", b.me.id)
 				_mate.b = b
@@ -126,6 +140,10 @@ func _go() -> void:
 	if _a.then == "twice":
 		await _twice(m)
 		return
+	if _a.film:
+		for i in 2:
+			battle().faster()
+			await _wait(0.2)
 	if _a.role == "guest" and _a.then == "alone":
 		while battle().link: await _wait(0.1)
 		_say("alone at tick %d: %s" % [battle().sim.tick, battle().banner_sub])
