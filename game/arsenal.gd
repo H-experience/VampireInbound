@@ -60,6 +60,9 @@ static func units(n: String) -> Array:
 const BY_ROCKET := {"mk46": "asroc", "umgt": "rpk6"}
 
 
+static var _texts := {}
+
+
 ## [[weapon, how many], ...]
 static func loadout(id: String) -> Array:
 	var d: Dictionary = Data.SHIPS[id] if Data.SHIPS.has(id) else Data.PLANES[id]
@@ -72,8 +75,10 @@ static func loadout(id: String) -> Array:
 
 
 static func load_text(id: String) -> String:
-	var a: Array = loadout(id).map(func(w: Array) -> String: return "%d %s" % [w[1], Data.WEAPONS[w[0]].name])
-	return "Carries %s." % ", ".join(a) if a else "Unarmed, but sees far."
+	if not _texts.has(id):
+		var a: Array = loadout(id).map(func(w: Array) -> String: return "%d %s" % [w[1], Data.WEAPONS[w[0]].name])
+		_texts[id] = "Carries %s." % ", ".join(a) if a else "Unarmed, but sees far."
+	return _texts[id]
 
 
 func _ready() -> void:
