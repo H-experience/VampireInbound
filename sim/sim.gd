@@ -2201,6 +2201,7 @@ func _second() -> void:
 			if z.owner == f.team and f.alive:
 				gain += int(Data.ZONE_INCOME * 1000)
 		gain = gain * heat() / 100
+		if fleets.size() > 2: gain = gain * Data.TEAM_INCOME[f.nation] / 100
 		f.points += gain
 		f.earned = gain
 		if not f.repeat.is_empty() and f.alive:

@@ -72,7 +72,7 @@ func _draw() -> void:
 	_t(back.position + Vector2(52, 31), "Back", 20, Color.WHITE, Hud.BOLD)
 	_hot.append([back, func() -> void: done.call()])
 	var cols := [130, 312, 520, 720, 840, 940, 1170]
-	var heads := ["Date", "You were", "Level", "Result", "Length", "You lost", "Enemy lost"]
+	var heads := ["Date", "You were", "Level", "Result", "Length", "Your side lost", "Enemy lost"]
 	for i in heads.size():
 		_t(Vector2(x + cols[i], 144), heads[i], 17, Debrief.DIM)
 	var step := minf(48.0, (size.y - 190) / Journal.KEEP)

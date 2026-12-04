@@ -151,6 +151,7 @@ const MAX_BOMBERS := 12
 const START_POINTS := 200
 const INCOME := 6.0        ## Points a second, always.
 const ZONE_INCOME := 2.0   ## More for each sea zone held.
+const TEAM_INCOME := {"usa": 100, "russia": 109}      ## Percent, only with several fleets on each side: there the many American missiles and jets are worth more than in a duel.
 
 
 static func label(id: String) -> String:
