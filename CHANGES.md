@@ -9,6 +9,9 @@
 - Team battles: every player has their own alarms, kills and ships, friends are marked with their names, and losing your carrier no longer ends your battle
 - Explosions filmed from simulated fire and water: hits, bursts in the air, burning fuel, magazines, near misses and torpedoes, with pieces that fall into the sea, shockwaves on the water and light on the waves
 - Best moments: a button in the debrief shows the biggest hits of the battle again
+- Pictures from battles behind the main menu
+- New sounds: every weapon has its own, far away they are dull and late, ships groan, jets fly past, and there is sea, wind and rain
+- Flames, smoke, launches, exhausts, tracers, flares and chaff are new, and fires light the water at night
 
 ### Fixed
 - Friends in team battles no longer sail into each other
