@@ -1,0 +1,198 @@
+# A pushed version tag (v0.10.0, made by tools/release.sh) tests and builds the game
+# and puts it on the repo's Releases page for Windows, Linux and macOS.
+#
+# It also goes to itch.io, browser version included, once these are set in the repo's settings
+# under Secrets and variables > Actions:
+#   variable ITCH_GAME        your-itch-name/your-game, as in the page's address
+#   secret   BUTLER_API_KEY   from https://itch.io/user/settings/api-keys
+#
+# Butler only uploads files, so after the first push make the game playable on its itch.io edit page, once:
+#   Kind of project   HTML
+#   Uploads           tick "This file will be played in the browser" on the web build, then save
+#   Embed options     1280x720, with the fullscreen button, without SharedArrayBuffer support
+# Reload the edit page and check the uploads: the first save may make the Windows build the browser file.
+# If so, tick the web build again, save, reload, tick Windows on the Windows build and save.
+# Later pushes to the web channel keep these settings.
+#
+# To put a version that is already released on itch.io, such as the first one:
+#   gh workflow run release.yml -f version=0.10.0
+name: Release
+run-name: >-
+  ${{ github.ref_type == 'tag' && format('Release {0}', github.ref_name)
+   || inputs.version && format('Put {0} on itch.io', inputs.version)
+   || github.event.head_commit.message || 'Tests' }}
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to put on itch.io, such as 0.10.0. Empty only runs the tests.
+        default: ''
+
+permissions:
+  contents: write  # To create the release.
+
+concurrency:
+  group: release-${{ inputs.version || github.ref }}
+
+env:
+  GODOT: 4.7.2
+  GODOT_SHA: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+  TEMPLATES_SHA: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+  BUTLER: 15.32.0
+  # The version tag to build. Empty when there is nothing to build.
+  TAG: ${{ inputs.version && format('v{0}', inputs.version) || github.ref_type == 'tag' && github.ref_name || '' }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # To check that a tag is on main.
+          ref: ${{ inputs.version && format('refs/tags/v{0}', inputs.version) || github.ref }}
+
+      # Before the long build, so a bad tag or a missing changelog section fails within seconds.
+      - name: Check the tag and the changelog
+        if: env.TAG != ''
+        env:
+          ITCH_ONLY: ${{ inputs.version != '' }}
+          ITCH_GAME: ${{ vars.ITCH_GAME }}
+        run: |
+          if [ "$ITCH_ONLY" = true ] && [ -z "$ITCH_GAME" ]; then
+            echo "::error::The ITCH_GAME variable is missing."
+            exit 1
+          fi
+          version=${TAG#v}
+          if ! echo "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::Tag $TAG is not vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Tag $TAG is not on main."
+            exit 1
+          fi
+          awk -v v="$version" '/^## \[/ { on = index($0, "## [" v "]") == 1; next } on' CHANGES.md > "$RUNNER_TEMP/changes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/changes.md"; then
+            echo "::error::CHANGES.md has no section for $version."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # Shown in the menu. Players of different versions can't play together.
+      - name: Stamp the version
+        if: env.TAG != ''
+        run: |
+          sed -i "s|^config/version=.*|config/version=\"$VERSION\"|" project.godot
+          sed -i -E "s#^application/(file|product)_version=.*#application/\1_version=\"$VERSION.0\"#; s#^application/(short_version|version)=.*#application/\1=\"$VERSION\"#" export_presets.cfg
+          grep -q "^config/version=\"$VERSION\"$" project.godot
+          test "$(grep -c "\"$VERSION" export_presets.cfg)" = 4
+
+      - name: Restore Godot
+        id: godot
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT }}-win-linux-mac-web
+
+      - name: Download Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip "$base/Godot_v$GODOT-stable_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o templates.tpz "$base/Godot_v$GODOT-stable_export_templates.tpz"
+          echo "$GODOT_SHA  godot.zip" | sha512sum -c
+          echo "$TEMPLATES_SHA  templates.tpz" | sha512sum -c
+          mkdir -p ~/godot
+          unzip -q godot.zip
+          mv "Godot_v$GODOT-stable_linux.x86_64" ~/godot/godot
+          # Only the templates we build with: the full set is over a gigabyte.
+          to=~/.local/share/godot/export_templates/$GODOT.stable
+          mkdir -p "$to"
+          unzip -q -j templates.tpz templates/version.txt templates/windows_release_x86_64.exe \
+            templates/linux_release.x86_64 templates/macos.zip templates/web_nothreads_release.zip -d "$to"
+
+      - name: Import assets
+        run: |
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+          ~/godot/godot --headless --import
+
+      - name: Test
+        timeout-minutes: 30
+        run: |
+          godot --headless res://tests/run_tests.tscn | tee tests.txt
+          grep -x "All good" tests.txt
+          godot --headless res://tests/net.tscn
+
+      - name: Build
+        if: env.TAG != ''
+        run: |
+          mkdir -p build/export/{windows,linux,macos,web}
+          touch build/.gdignore
+          godot --headless --export-release Windows "build/export/windows/VampireInbound-$VERSION.exe"
+          godot --headless --export-release Linux "build/export/linux/VampireInbound-$VERSION.x86_64"
+          godot --headless --export-release macOS build/export/macos/VampireInbound.zip
+          godot --headless --export-release Web build/export/web/index.html
+          # Godot can report success without writing a build, so look for the files.
+          test -s "build/export/windows/VampireInbound-$VERSION.exe"
+          test -s "build/export/linux/VampireInbound-$VERSION.x86_64"
+          test -s build/export/macos/VampireInbound.zip
+          test -s build/export/web/index.wasm
+          test -s build/export/web/index.pck
+          # The app gets the version in its name too. Its signature covers only what is inside.
+          cd build/export/macos
+          unzip -q VampireInbound.zip
+          rm VampireInbound.zip
+          mv VampireInbound.app "VampireInbound-$VERSION.app"
+          # The finished game has to start.
+          cd ../linux
+          "./VampireInbound-$VERSION.x86_64" --headless --quit-after 60 > "$RUNNER_TEMP/start.txt" 2>&1
+          ! grep "SCRIPT ERROR" "$RUNNER_TEMP/start.txt"
+
+      - name: Release on GitHub
+        if: env.TAG != '' && !inputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir build/release
+          (cd build/export/windows && zip -q -r "../../release/VampireInbound-$VERSION-windows.zip" .)
+          tar -C build/export/linux -czf "build/release/VampireInbound-$VERSION-linux.tar.gz" .
+          (cd build/export/macos && zip -q -r -y "../../release/VampireInbound-$VERSION-macos.zip" .)
+          {
+            cat "$RUNNER_TEMP/changes.md"
+            cat <<EOF
+
+          **Please tell us:** Which side did you play, who won, and when was it fun or dull? Was anything unclear?
+
+          **Windows:** unpack and start VampireInbound-$VERSION.exe. If SmartScreen warns, choose More info, then Run anyway.
+          **Linux:** unpack and start VampireInbound-$VERSION.x86_64.
+          **macOS:** unpack and open the app. It isn't notarized by Apple, so the first time you have to allow it under System Settings > Privacy & Security > Open Anyway.
+
+          The version is also in the bottom right corner of the main menu. Please mention it in your feedback.
+          EOF
+          } > build/notes.md
+          gh release create "v$VERSION" build/release/* --title "Vampire Inbound $VERSION" --notes-file build/notes.md
+
+      - name: Release on itch.io
+        if: env.TAG != '' && vars.ITCH_GAME != ''
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_GAME: ${{ vars.ITCH_GAME }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::error::ITCH_GAME is set but the BUTLER_API_KEY secret is missing."
+            exit 1
+          fi
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/butler.zip" "https://broth.itch.zone/butler/linux-amd64/$BUTLER/archive/default"
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          for channel in windows linux macos web; do
+            "$RUNNER_TEMP/butler/butler" push "build/export/$channel" "$ITCH_GAME:$channel" --userversion "$VERSION"
+          done
+          echo "Released $VERSION to https://${ITCH_GAME%%/*}.itch.io/${ITCH_GAME#*/}" >> "$GITHUB_STEP_SUMMARY"
