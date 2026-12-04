@@ -16,7 +16,7 @@ var _tracks := {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for bus: String in ["music", "sfx"]:
-		AudioServer.add_bus()
+		AudioServer.bus_count += 1      # add_bus() would put it before Master in the browser, and nothing is heard.
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
 	var top := AudioEffectHardLimiter.new()      # Ten explosions at once stay clean.
 	top.ceiling_db = -1.0
