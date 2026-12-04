@@ -15,6 +15,7 @@
 
 ### Fixed
 - Friends in team battles no longer sail into each other
+- The browser version runs twice as fast in big battles
 
 ## [0.10.0] - 2026-12-04
 
