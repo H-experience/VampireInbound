@@ -100,6 +100,7 @@ var water: ColorRect
 var foam: Puffs
 var smoke: Puffs
 var light: Puffs
+var blasts: Blasts                        ## Whatever blows up.
 var ships := Node2D.new()
 var shades := Node2D.new()
 var jets: Array[Node2D] = [Node2D.new(), Node2D.new()]
@@ -197,6 +198,8 @@ func _ready() -> void:
 	add_child(sea)
 	foam = Puffs.new().setup(8192)
 	add_child(foam)
+	blasts = Blasts.new(self)
+	add_child(blasts.sea)
 	add_child(depths.setup(self))
 	floats.draw.connect(func() -> void: Rafts.draw(self, floats))
 	add_child(floats)
@@ -208,6 +211,8 @@ func _ready() -> void:
 	pilots = Pilots.new(self)
 	smoke = Puffs.new().setup(32768)
 	add_child(smoke)
+	add_child(blasts.bits)
+	add_child(blasts.films)
 	add_child(shades)
 	clouds = ColorRect.new()
 	clouds.position = water.position
@@ -253,6 +258,7 @@ func _ready() -> void:
 	add_child(top)
 	mood = Mood.new().setup(self, config.get("mood", "day" if config.get("first", false) else Mood.pick(seed_)) if not link else Mood.pick(link.seed_))
 	light.add_sibling(mood)
+	blasts.mood(mood)
 	if not link and config.get("first", false): hud.guide = Guide.new(self)
 	Sfx.battle(0.0)
 	for s in sim.ships:
@@ -476,6 +482,7 @@ func _process(delta: float) -> void:
 	now += game
 	for p: Puffs in [foam, smoke, light]:
 		p.advance(now)
+	blasts.step()
 	for v: ShipView in ship_views.values():
 		v.update(game, alpha)
 	depths.step(game)
@@ -591,18 +598,12 @@ func sound(key: String, p: Vector2, volume := 0.0) -> void:
 	Sfx.play(key, volume - 14.0 * maxf(0.0, d / r - 0.4) - 6.0 * maxf(0.0, 0.8 - cam.zoom.x))
 
 
+## Something on board goes off. ring: hard enough to be seen on the water around it.
 func explode(p: Vector2, size: float, ring: bool) -> void:
-	light.add(p, 260 * size, 0.35, Puffs.GLOW, Color(1.0, 0.75, 0.4, 0.95))
-	for i in int(3 + 3 * size):
-		var o := Vector2.from_angle(randf() * TAU) * randf() * 24.0 * size
-		smoke.add(p + o, randf_range(60, 110) * size, randf_range(0.5, 1.1) * sqrt(size), Puffs.FIRE, Color.WHITE)
-	for i in int(2 + 2 * size):
-		smoke.add(p + Vector2.from_angle(randf() * TAU) * randf() * 30.0 * size, randf_range(80, 150) * size, randf_range(1.8, 4.0), Puffs.SMOKE, Color(0.13, 0.12, 0.11, 0.75))
-	for i in int(5 * size):
-		var a := randf() * TAU
-		light.add(p + Vector2.from_angle(a) * randf_range(20, 70) * size, 34 * size, randf_range(0.2, 0.5), Puffs.GLOW, Color(1.0, 0.6, 0.2, 0.9), Vector2(1.0, 0.16), a)
+	blasts.bang(p, size * 0.85)
+	blasts.spray(p, size * 0.8, int(14 * size), int(5 * size))
 	if ring:
-		foam.add(p, 400 * size, 1.3, Puffs.RING, Color(0.85, 0.95, 1.0, 0.5))
+		blasts.shock(p, 300 * size, 1.0)
 		wave(p, 360 * size, 0.6, 0.0022 + 0.0022 * size)
 
 
@@ -720,7 +721,7 @@ func _event(e: Array) -> void:
 		"burning":
 			var j: Sim.Jet = e[1]
 			if j.team == me.team or sim.visible(j) or reveal:
-				explode(over_sea(j), 0.8 if j.raid else 0.4, false)
+				blasts.air(over_sea(j), 0.8 if j.raid else 0.45, over_sea(j).distance_to(pos(j.x, j.y)))
 				_tags.append([over_sea(j) - Vector2(0, 40), ["", "ENGINE OUT, RTB", "LOSING FUEL, RTB", "EMERGENCY, RTB", "CONTROLS HIT, RTB"][j.wound], Color(1.0, 0.6, 0.3), 0.0])
 				sound("pop", over_sea(j), -4.0)
 		"stopped":
@@ -728,11 +729,7 @@ func _event(e: Array) -> void:
 			if _can_see(m):
 				var p := pos(m.x, m.y) - Vector2(0, height(m))
 				var big := 1.0 if m.skim else 1.5
-				light.add(p, 150 * big, 0.3, Puffs.GLOW, Color(1, 0.8, 0.45, 0.95))
-				smoke.add(p, 70 * big, 0.6, Puffs.FIRE, Color.WHITE)
-				smoke.add(p, 100 * big, 2.2, Puffs.SMOKE, Color(0.2, 0.19, 0.18, 0.7))
-				for i in 3:
-					foam.add(p + Vector2(randf_range(-50, 50), randf_range(10, 60)), 34, 0.9, Puffs.RING, Color(0.9, 0.95, 1, 0.7))
+				blasts.air(p, 0.5 * big, height(m), pos(m.x - m.px, m.y - m.py).normalized())
 				sound("pop", p, -9.0)
 		"missed":      # It loses the target, shoots past and blows itself up.
 			var m: Sim.Missile = e[1]
@@ -871,12 +868,9 @@ func _ship_hit(s: Sim.Ship, cell: int, from: int, weapon: String) -> void:
 	if not see:
 		light.add(p, 320, 0.5, Puffs.GLOW, Color(1, 0.6, 0.3, 0.6))  # A glow on the horizon: something was hit.
 		return
-	explode(p, size, true)
 	var out := v.spot(0, from).normalized() if from else Vector2.ZERO
-	for i in 7 if from else 3:  # Water thrown up beside the hull.
-		smoke.add(p + out * randf_range(10, 50) + Vector2(randf_range(-40, 40), randf_range(-60, 10)), randf_range(50, 100), randf_range(0.8, 1.5), Puffs.SMOKE, Color(0.85, 0.94, 0.96, 0.8))
-	for i in 6:                 # Pieces of it.
-		_sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(60, 190) + out * 70 - Vector2(0, 60), 0.0, randf_range(0.5, 1.1), 1.0])
+	blasts.hit(p, out, size, v, cell, from, clampf(s.hull.fire[cell] / 700.0, 0.0, 1.0))
+	wave(p, 360 * size, 0.6, 0.0022 + 0.0022 * size)
 	_flash = minf(0.1, _flash + 0.035 * size * clampf(cam.zoom.x, 0.2, 1.0))
 	_kick += Vector2.from_angle(randf() * TAU) * 2.5 * size
 	sound("hit", p, -2.0)
@@ -929,7 +923,8 @@ func _ship_sunk(s: Sim.Ship, how: int) -> void:
 		what = what.trim_suffix(".") + ", " + s.hull.reason + "."
 	say(start(what % called(s)), Color(1, 0.45, 0.35) if mine else Color(0.6, 1, 0.65))
 	if how == Hull.Fate.EXPLODED:
-		explode(p, 2.6 if s.slot < 0 else 1.9, true)
+		blasts.magazine(p, 1.45 if s.slot < 0 else 1.0, v.along(1.0).normalized() if v else Vector2.RIGHT)
+		wave(p, 900, 1.1, 0.008)
 		_flash = maxf(_flash, 0.17)
 	else:
 		explode(p + (v.section(randi() % s.hull.n) if v else Vector2.ZERO), 1.1, true)
@@ -965,15 +960,7 @@ func _fall(delta: float) -> void:
 
 ## Something heavy hits the water: a tall column, spray and rings.
 func _splash(p: Vector2, size: float) -> void:
-	light.add(p, 200 * size, 0.3, Puffs.GLOW, Color(1, 0.65, 0.3, 0.7))
-	for i in int(9 * size):
-		var up := randf()
-		smoke.add(p + Vector2(randf_range(-16, 16) * (1.2 - up), -70 * up) * size, randf_range(26, 54) * size * (1.2 - 0.5 * up), randf_range(0.7, 1.5), Puffs.SMOKE, Color(0.88, 0.96, 0.98, 0.85))
-	for i in 3:
-		foam.add(p, (90 + 75 * i) * size, 1.0 + 0.5 * i, Puffs.RING, Color(0.9, 0.97, 1, 0.9 - 0.2 * i))
-	for i in 6:
-		foam.add(p + Vector2.from_angle(randf() * TAU) * randf() * 34 * size, randf_range(50, 90) * size, randf_range(3, 5), Puffs.SMOKE, Color(0.85, 0.95, 0.97, 0.5))
-	smoke.add(p, 60 * size, 4.0, Puffs.SMOKE, Color(0.1, 0.1, 0.1, 0.6))
+	blasts.column(p, size)
 	if size > 0.8:
 		wave(p, 170 * size, 0.5, 0.0016 * size)
 	sound("splash", p, -6.0 if size > 0.8 else -14.0)
@@ -1383,12 +1370,9 @@ func _decoys(delta: float) -> void:
 				if before < 0.0:
 					smoke.add(f[1], 74 * f[5], 2.3, Puffs.SMOKE, Color(0.78, 0.86, 0.92, 0.28))
 			"scrap":
-				f[1] += f[2] * delta
-				f[2] *= exp(-0.8 * delta)
-				f[2].y += 95.0 * delta
-				if step:
-					smoke.add(f[1], 13 * f[5], 0.9, Puffs.SMOKE, Color(0.12, 0.11, 0.1, 0.7))
-					light.add(f[1], 20 * f[5], 0.08, Puffs.GLOW, Color(1.0, 0.6, 0.25, 0.9))
+				var up := maxf(40.0, 60.0 - (f[2] as Vector2).y)
+				blasts.bit(f[1] + Vector2(0, 14), f[2] + Vector2(0, up), up, 14.0, 1.9 * f[5], 1.0, 0.5 + 0.5 * f[4])
+				f[3] = f[4]
 			"past":
 				var q: Vector2 = f[1]
 				f[1] += f[2] * delta
@@ -1414,15 +1398,12 @@ func _decoys(delta: float) -> void:
 					light.add(q, 34, 0.07, Puffs.GLOW, Color(1.0, 0.75, 0.35), Vector2(1.0, 0.16), (way - Vector2(0, cos(t * PI) * PI * way.length() * 0.12)).angle())
 				if t >= 1.0:
 					if f[5] and is_instance_valid(f[5]):
-						light.add(f[2], 110, 0.2, Puffs.GLOW, Color(1, 0.75, 0.4, 0.9))
-						smoke.add(f[2], 44, 0.5, Puffs.FIRE, Color.WHITE)
-						smoke.add(f[2], 54, 1.8, Puffs.SMOKE, Color(0.16, 0.15, 0.14, 0.7))
+						blasts.bang(f[2], 0.3)
+						blasts.spray(f[2], 0.5, 7, 2)
 						f[5].hit(way.normalized(), -0.34)
 						sound("pop", f[2], -10.0)
 					else:
-						for i in 4:
-							smoke.add(f[2] - Vector2(randf_range(-4, 4), i * 13.0), 30 - i * 4, 0.7 + i * 0.07, Puffs.SMOKE, Color(0.9, 0.97, 1.0, 0.85))
-						foam.add(f[2], 62, 1.0, Puffs.RING, Color(0.9, 0.95, 1, 0.9))
+						blasts.column(f[2], 0.42)
 			"asroc":
 				var q: Vector2 = _lob(f, t)
 				if step and t < 0.62:
@@ -1443,9 +1424,7 @@ func _decoys(delta: float) -> void:
 					smoke.add(q, 13, 0.8, Puffs.SMOKE, Color(0.9, 0.9, 0.9, 0.5))
 					light.add(q, 24, 0.08, Puffs.GLOW, Color(1, 0.75, 0.4, 0.9))
 				if t >= 1.0:
-					for i in 5:
-						smoke.add(f[2] - Vector2(randf_range(-5, 5), i * 17.0), 42 - i * 5, 0.8 + i * 0.09, Puffs.SMOKE, Color(0.9, 0.97, 1.0, 0.85))
-					foam.add(f[2], 100, 1.1, Puffs.RING, Color(0.9, 0.97, 1, 0.9))
+					blasts.column(f[2], 0.6)
 					light.add(f[2], 80, 0.15, Puffs.GLOW, Color(0.7, 0.95, 1.0, 0.6))
 					sound("pop", f[2], -8.0)
 			"mortar":
