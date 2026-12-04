@@ -7,6 +7,8 @@
 - "Watch a battle" in the main menu: two computers fight, and a new battle follows the last
 - The action window shows hits and strikes while you look somewhere else. A click goes there
 - Team battles: every player has their own alarms, kills and ships, friends are marked with their names, and losing your carrier no longer ends your battle
+- Explosions filmed from simulated fire and water: hits, bursts in the air, burning fuel, magazines, near misses and torpedoes, with pieces that fall into the sea, shockwaves on the water and light on the waves
+- Best moments: a button in the debrief shows the biggest hits of the battle again
 
 ### Fixed
 - Friends in team battles no longer sail into each other

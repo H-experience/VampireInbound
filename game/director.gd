@@ -180,9 +180,9 @@ func shots() -> Array[Dictionary]:
 		var w := 1.0 / (1.0 + eta * eta)
 		o[2] += b.pos(m.x, m.y) * w
 		o[3] += w
-	for s in b.sim.ships:
-		var v: ShipView = b.ship_views.get(s.id)
-		if not v or not (b.sees(s) or by.has(s) and b.sim.known(s)): continue
+	for v: ShipView in b.ship_views.values():      # Also those that go down.
+		var s := v.s
+		if not (b.sees(s) or by.has(s) and b.sim.known(s)): continue
 		if not s.alive and v.dying < 0.0: continue
 		var p := v.position
 		var big := 1.5 if s.slot < 0 else 1.0

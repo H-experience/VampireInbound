@@ -333,15 +333,15 @@ func on_deck(p: Sim.Jet, what: String) -> void:
 		return
 	match what:
 		"fire":
-			b.explode(q, 0.22, false)
+			b.blasts.fuel(q, 0.3)
 		"hurt":
 			for i in 4:
 				b._sparks.append(["scrap", q, Vector2.from_angle(randf() * TAU) * randf_range(20, 80) - Vector2(0, 30), 0.0, randf_range(0.3, 0.7), 0.6])
 		"lost":
-			b.explode(q, 0.35, false)
+			b.blasts.fuel(q, 0.5)
 		"boom":
-			b.explode(q, 0.75, false)
-			b.light.add(q, 260, 0.3, Puffs.GLOW, Color(1, 0.8, 0.45, 0.9))
+			b.blasts.bang(q, 0.5)
+			b.blasts.fuel(q, 0.85, 14.0, 0.06)
 			b.sound("fireball", q, -4.0)
 			white = minf(1.0, white + 0.1)
 			for i in 9:

@@ -78,7 +78,7 @@ func down(j: Sim.Jet, how := -1, out := -1.0) -> void:
 	if randf() < chance and all.size() < MOST:
 		w.crew = Pilots.CREW[j.type].duplicate()
 		w.wait = randf_range(0.12, 0.7)
-	b.explode(w.at(), 1.0 if w.big else 0.6, false)
+	b.blasts.air(w.at(), 0.95 if w.big else 0.6, w.h)
 	if w.breaks > 0.0:
 		all.append(w)
 	else:
@@ -150,7 +150,7 @@ func _break(w: Piece) -> void:
 	for i in 5 if few else (12 if w.big else 8):
 		b._sparks.append(["scrap", q, w.v * 0.6 + Vector2.from_angle(randf() * TAU) * randf_range(30, 130), -randf() * 0.08, randf_range(0.7, 1.7), randf_range(0.4, 1.0)])
 	if w.t > 0.0:
-		b.explode(q, 0.8 if w.big else 0.45, false)
+		b.blasts.fuel(q, 0.8 if w.big else 0.5, w.h)
 	b.sound("snap", q, -5.0 if w.big else -8.0)
 	if w.part == "hull":          # What was left of it blows up as well.
 		for n: String in ["front", "core", "tail"]:

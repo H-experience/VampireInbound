@@ -68,7 +68,7 @@ func _input(e: InputEvent) -> void:
 func _run() -> void:
 	await get_tree().process_frame
 	var files: Array = []
-	for d: String in ["units", "icons", "jets"]:
+	for d: String in ["units", "icons", "jets", "fx"]:
 		for f in ResourceLoader.list_directory("res://assets/%s" % d):
 			if f.get_extension() in ["png", "glb"]: files.append("res://assets/%s/%s" % [d, f])
 	for f: String in files: ResourceLoader.load_threaded_request(f)

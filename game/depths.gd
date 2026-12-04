@@ -327,14 +327,7 @@ func _bubbles(p: Vector2, r: float, n: int) -> void:
 
 ## Something went off below: a dome of white water, then a tall column.
 func _column(p: Vector2, size: float) -> void:
-	b.light.add(p, 200 * size, 0.2, Puffs.GLOW, Color(0.45, 0.85, 0.95, 0.5))
-	for i in int(14 * size):
-		var up := randf()
-		b.smoke.add(p + Vector2(randf_range(-26, 26) * (1.25 - up), -150 * up) * size, randf_range(44, 84) * size * (1.15 - 0.5 * up), randf_range(0.9, 2.1), Puffs.SMOKE, Color(0.9, 0.97, 1.0, 0.85))
-	for i in 4:
-		b.foam.add(p, (120 + 110 * i) * size, 0.9 + 0.5 * i, Puffs.RING, Color(0.92, 1, 1, 0.95 - 0.2 * i))
-	for i in int(10 * size):
-		b.foam.add(p + Vector2.from_angle(randf() * TAU) * randf() * 70 * size, randf_range(60, 120) * size, randf_range(3.5, 7.0), Puffs.SMOKE, Color(0.85, 0.96, 0.98, 0.5))
+	b.blasts.deep(p, size)
 	b.wave(p, 300 * size, 0.7, 0.0028 * size)
 	b.sound("deep", p, -1.0)
 

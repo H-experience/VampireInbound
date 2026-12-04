@@ -568,7 +568,7 @@ func _moments() -> void:
 	# The blast comes first, and when it clears she is breaking.
 	if sc.snap < 90.0 and _once("blast", maxf(0.0, sc.snap - (1.5 if big else 0.7)) if not hard else sc.snap):
 		var p := on_map(where(cut, high * 0.5, 0))
-		b.explode(p, 1.5 if big or hard else 0.55, true)
+		if not hard: b.explode(p, 1.5 if big else 0.7, true)
 		for i in 16 if big else 8:
 			b._sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(50, 210) * f - Vector2(0, 80), 0.0, randf_range(0.6, 1.5), randf_range(0.8, 1.5)])
 		b._flash = maxf(b._flash, 0.14 if big else 0.04)

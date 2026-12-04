@@ -3,6 +3,7 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
+	"blasts": [33.0, "usa", 1.7], "magazine": [34.0, "usa", 1.25],
 	"night": [44.0, "usa", 0.6], "storm": [34.0, "russia", 0.6], "dusk": [18.0, "usa", 0.8],
 	"first": [60.0, "usa", 0.8],
 	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
@@ -58,6 +59,8 @@ func _ready() -> void:
 		_debrief()
 		return
 	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": clip if clip in Mood.ALL else "day"}
+	for a in OS.get_cmdline_user_args():      # --mood=night shows any clip at another time of day.
+		if a.begins_with("--mood="): Battle.config.mood = a.trim_prefix("--mood=")
 	b = load("res://game/battle.tscn").instantiate()
 	add_child(b)
 	b.frozen_hud = true
@@ -74,7 +77,7 @@ func _ready() -> void:
 			for x in a.trim_prefix("--still=").split(","):
 				cue.append([float(x), func() -> void:
 					await RenderingServer.frame_post_draw
-					get_viewport().get_texture().get_image().save_png("res://build/tmp/still_%s_%s.png" % [clip, x])])
+					get_viewport().get_texture().get_image().save_png("res://build/tmp/still_%s_%s%s.png" % [clip, x, "" if b.mood.kind == "day" or clip in Mood.ALL else "_" + b.mood.kind])])
 			cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 			left = cue[-1][0] + 0.5
 
@@ -733,6 +736,51 @@ func _strike_at(s: Sim.Ship, weapon: String, cell: int, from: int) -> void:
 	var w: Dictionary = Data.WEAPONS[weapon]
 	s.hull.hit(b.sim, cell, int(w.dmg) * 1000 / int(Data.SHIPS[s.type].stand), from != 0, from)
 	b._event(["hit", s, cell, from, weapon])
+
+
+## Everything that can blow up, one after the other.
+func _blasts() -> void:
+	var s := _victim("ticonderoga")
+	b.hud.visible = false
+	s.hull.hands = 1 << 20
+	var p := func(x: float, y: float) -> Vector2: return b.pos(s.x, s.y) + Vector2(x, y)
+	at(1.0, func() -> void: _strike_at(s, "harpoon", 5, 1))
+	at(4.2, func() -> void: _strike_at(s, "moskit", 2, -1))
+	at(7.4, func() -> void: _strike_at(s, "granit", 4, 1))
+	for i in 5: at(11.5 + i * 0.4, func() -> void:
+		var q: Vector2 = p.call(-280 + i * 130, -150 + 70 * sin(i * 2.1))
+		b.blasts.air(q, [0.5, 0.75, 0.5, 0.6, 0.5][i], [12.0, 120.0, 12.0, 100.0, 12.0][i], Vector2(0.6, 0.5))
+		b.sound("pop", q))
+	at(15.0, func() -> void: b.blasts.fuel(p.call(-230, 110), 1.0, 0.0))
+	at(16.2, func() -> void: b.blasts.fuel(p.call(40, 130), 0.6, 0.0))
+	at(19.0, func() -> void: b._splash(p.call(-220, 120), 1.5))
+	at(19.5, func() -> void: b._splash(p.call(-60, 150), 0.9))
+	at(19.9, func() -> void: b._splash(p.call(70, 120), 0.5))
+	at(22.5, func() -> void: b.depths._column(p.call(-170, 130), 1.1))
+	at(26.0, func() -> void: b.depths._under(s, 4, 1, true))
+	follow = func() -> void: look(s.x / float(Sim.U), s.y / float(Sim.U))
+
+
+## A cruiser blows up next to her neighbour, then a carrier.
+func _magazine() -> void:
+	var s := _victim("ticonderoga")
+	b.hud.visible = false
+	var c := b.me.carrier
+	var mate: Sim.Ship = b.me.ships.filter(func(o: Sim.Ship) -> bool: return o.type == "burke")[0]
+	mate.x = s.x - int(2.0 * Sim.U); mate.y = s.y - int(1.9 * Sim.U); mate.px = mate.x; mate.py = mate.y; mate.dir = 0
+	var end := func(o: Sim.Ship) -> void:
+		o.hull.fate = Hull.Fate.EXPLODED
+		b.sim._fate(o)
+	at(1.0, func() -> void: _strike_at(s, "moskit", 3, 1))
+	at(2.2, func() -> void: end.call(s))
+	at(15.0, func() -> void: c.x = s.x; c.y = s.y + 9 * Sim.U; c.px = c.x; c.py = c.y; c.dir = 40)
+	at(17.0, func() -> void: _strike_at(c, "granit", 5, 1))
+	at(18.2, func() -> void: end.call(c))
+	var mid := Vector2(s.x, s.y) / Sim.U
+	follow = func() -> void:
+		b.hud.over = minf(b.hud.over, 3.0)
+		b.cam.zoom = Vector2.ONE * (1.25 if t < 15.0 else 0.95)
+		look(mid.x + 0.3, mid.y - 0.9 if t < 15.0 else mid.y + 7.4)
 
 
 ## Two Harpoon-sized hits on a destroyer. Looking after her saves her.
