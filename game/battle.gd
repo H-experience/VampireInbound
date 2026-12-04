@@ -72,7 +72,8 @@ var _look := 0.0
 var _told := {}
 var rafts: Array = []                     ## [place, drift, age, size if not 1]
 var _rafts := 0                           ## How many are drawn.
-var mood := 0.0                           ## How hot the music is.
+var mood: Mood                            ## Time of day and weather.
+var heat := 0.0                           ## How hot the music is.
 var _fight := 0.0
 var banner := ""
 var banner_t := 0.0
@@ -245,6 +246,8 @@ func _ready() -> void:
 	hud.b = self
 	top.add_child(hud)
 	add_child(top)
+	mood = Mood.new().setup(self, config.get("mood", Mood.pick(seed_)) if not link else Mood.pick(link.seed_))
+	light.add_sibling(mood)
 	Sfx.battle(0.0)
 	for s in sim.ships:
 		_add_ship(s)
@@ -469,6 +472,7 @@ func _process(delta: float) -> void:
 	_fall(game)
 	_music(delta)
 	_water()
+	mood.step(delta)
 	_screen(delta)
 	if target and (not target.alive or not sim.known(target)):
 		target = null
@@ -1005,8 +1009,8 @@ func _music(delta: float) -> void:
 	_fight -= delta
 	if inbound > 0 or sim.missiles.size() > 25:
 		_fight = maxf(_fight, 5.0)
-	mood = move_toward(mood, 1.0 if _fight > 0.0 and not paused else 0.0, delta * (0.5 if _fight > 0.0 else 0.2))
-	Sfx.battle(mood)
+	heat = move_toward(heat, 1.0 if _fight > 0.0 and not paused else 0.0, delta * (0.5 if _fight > 0.0 else 0.2))
+	Sfx.battle(heat)
 
 
 func _tracers(s: Sim.Ship, m: Sim.Missile) -> void:

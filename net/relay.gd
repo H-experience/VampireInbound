@@ -80,19 +80,16 @@ func poll(now := 0) -> Array:
 			_connect()
 		return out
 	_ws.poll()
-	match _ws.get_ready_state():
-		WebSocketPeer.STATE_OPEN:
-			if not _asked:
-				_asked = true
-				_ws.send_text(("host %s %s" % [code, _secret] if code else "host") if _hosting else "join " + code)
-			while _ws.get_available_packet_count() > 0 and out.size() < 400:
-				var b := _ws.get_packet()
-				if _ws.was_string_packet(): _word(b.get_string_from_utf8())
-				elif b.size() > MOST: continue
-				elif not _hosting: out.append([host, b])
-				elif b.size() > 2: out.append(["r%d" % (b[0] << 8 | b[1]), b.slice(2)])
-		WebSocketPeer.STATE_CLOSED:
-			_ws = null
+	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and not _asked:
+		_asked = true
+		_ws.send_text(("host %s %s" % [code, _secret] if code else "host") if _hosting else "join " + code)
+	while _ws.get_available_packet_count() > 0 and out.size() < 400:      # The last words also count when the line is closed already.
+		var b := _ws.get_packet()
+		if _ws.was_string_packet(): _word(b.get_string_from_utf8())
+		elif b.size() > MOST: continue
+		elif not _hosting: out.append([host, b])
+		elif b.size() > 2: out.append(["r%d" % (b[0] << 8 | b[1]), b.slice(2)])
+	if _ws.get_ready_state() == WebSocketPeer.STATE_CLOSED: _ws = null
 	return out
 
 

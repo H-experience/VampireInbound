@@ -4,6 +4,8 @@ uniform vec2 size;                 // World size in pixels.
 uniform vec4 sensors[96];          // x, y, radius in world pixels.
 uniform int sensor_count = 0;
 uniform float now = 0.0;
+uniform vec3 glint = vec3(0.0);    // The low sun or the moon on the waves.
+uniform float rough = 0.0;         // 1: a storm.
 varying vec2 wp;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
@@ -30,14 +32,16 @@ void fragment() {
 	vec3 shallow = mix(vec3(0.05, 0.27, 0.345), vec3(0.085, 0.36, 0.40), big);
 	float h = sea(p), hx = sea(p + vec2(7.0, 0.0)), hy = sea(p + vec2(0.0, 7.0));
 	vec2 g2 = vec2(hx - h, hy - h);
-	float slope = dot(g2, vec2(0.75, 0.66)) * 3.2;                    // Lit from the top left.
+	float slope = dot(g2, vec2(0.75, 0.66)) * (3.2 + 1.5 * rough);                    // Lit from the top left.
 	float crest = smoothstep(1.35, 2.15, h);
 	vec3 col = mix(deep, shallow, clamp(0.36 + crest * 0.38 + slope * 0.62, 0.0, 1.0));
 	col = mix(col, vec3(0.30, 0.50, 0.56), smoothstep(0.42, 0.85, slope) * 0.34);    // Sky on the bright side.
-	float gust = smoothstep(0.42, 0.72, noise(p / 260.0 + vec2(now * 0.06, 3.0)));
+	float gust = smoothstep(0.42 - 0.3 * rough, 0.72 - 0.3 * rough, noise(p / 260.0 + vec2(now * 0.06, 3.0)));
 	vec2 f = vec2(p.x * 0.80 + p.y * 0.60, p.y * 0.80 - p.x * 0.60);
 	float line = noise(vec2(f.x / 13.0 - now * 0.5, f.y / 46.0)) * 0.6 + noise(vec2(f.x / 5.0 - now * 0.5, f.y / 15.0)) * 0.4;
-	float cap = smoothstep(1.75, 2.15, h + slope * 0.4) * gust * smoothstep(0.60, 0.74, line);
+	float cap = smoothstep(1.75 - 0.4 * rough, 2.15 - 0.3 * rough, h + slope * 0.4) * gust * smoothstep(0.60 - 0.06 * rough, 0.74, line);
+	col = mix(col, vec3(dot(col, vec3(0.35, 0.45, 0.2))) * vec3(0.75, 1.0, 1.08), rough * 0.55);
+	col += glint * smoothstep(0.12, 0.75, slope) * (0.35 + 0.65 * smoothstep(0.3, 0.8, noise(p / 620.0 + 3.0))) * 0.6;
 	col = mix(col, vec3(0.74, 0.86, 0.88), cap * 0.75);                                       // White horses.
 	float sparkle = step(0.988, hash(floor(p / 3.0) + floor(now * 3.0))) * smoothstep(0.25, 0.6, slope);
 	col += vec3(0.35, 0.36, 0.30) * sparkle;

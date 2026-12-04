@@ -80,7 +80,7 @@ async def hello(r, w):
 
 def text(p, t):
     word = t.split()
-    if p.room or not word: return
+    if p.room is not None or not word: return
     if word[0] == "host":
         room = rooms.get(word[1]) if len(word) == 3 else None
         if room and secrets.compare_digest(room.secret.encode(), word[2].encode()):
@@ -97,7 +97,8 @@ def text(p, t):
         room = rooms.get(word[1].upper()) if len(word) == 2 else None
         if not room or len(room.guests) >= GUESTS:
             p.send("no")
-            return p.w.close()      # Guessing codes should be slow.
+            p.room = False          # One guess for each connection, and a moment so that the answer arrives.
+            return asyncio.get_running_loop().call_later(1, p.w.close)
         p.room, p.id = room, room.next
         room.next = room.next % 65535 + 1
         room.guests[p.id] = p

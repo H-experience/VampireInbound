@@ -51,7 +51,7 @@ func _ready() -> void:
 	if clip == "debrief":
 		_debrief()
 		return
-	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11}
+	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": "day"}
 	b = load("res://game/battle.tscn").instantiate()
 	add_child(b)
 	b.frozen_hud = true
@@ -1309,7 +1309,7 @@ func _settings(m: Control) -> void:
 		elif t > 11.8: Sfx.level = was
 	at(5.4, func() -> void:
 		m.queue_free()
-		Battle.config = {"nation": "usa", "level": "normal", "seed": 11}
+		Battle.config = {"nation": "usa", "level": "normal", "seed": 11, "mood": "day"}
 		b = load("res://game/battle.tscn").instantiate()
 		add_child(b)
 		b.frozen_hud = true
