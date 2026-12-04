@@ -268,6 +268,7 @@ func _ready() -> void:
 	clouds.material = ShaderMaterial.new()
 	clouds.material.shader = preload("res://shaders/clouds.gdshader")
 	clouds.material.set_shader_parameter("size", water.size)
+	clouds.material.set_shader_parameter("corner", water.position)
 	add_child(clouds)
 	add_child(pyro.exhaust.motors)
 	add_child(air)
@@ -673,13 +674,15 @@ func _water() -> void:
 						break
 			if n.z > 0.0: v.append(n)
 		v = v.slice(0, 96)
-		water.material.set_shader_parameter("sensor_count", v.size())
+		var n := v.size()
 		v.resize(96)
-		water.material.set_shader_parameter("sensors", v)
+		for m: ShaderMaterial in [water.material, clouds.material]:
+			m.set_shader_parameter("sensor_count", n)
+			m.set_shader_parameter("sensors", v)
 	water.material.set_shader_parameter("now", now)
 	clouds.material.set_shader_parameter("now", now)
 	clouds.material.set_shader_parameter("eye", cam.get_screen_center_position())
-	clouds.material.set_shader_parameter("power", smoothstep(0.15, 0.9, cam.zoom.x))
+	clouds.material.set_shader_parameter("power", smoothstep(0.15, 0.6, cam.zoom.x) * (1.0 - 0.85 * smoothstep(0.75, 1.5, cam.zoom.x)))      # Close up you are below them.
 
 
 func _screen(delta: float) -> void:

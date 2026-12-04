@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Clouds over a sea that nobody sees are dark, and they clear away when you zoom in
+
 ## [0.11.0] - 2026-12-04
 
 ### Added
