@@ -111,6 +111,7 @@ func step(delta: float) -> void:
 	_launchers()
 	_shoot(delta)
 	_fall(delta)
+	b.blasts.burn(delta)
 
 
 func seen(p: Vector2, room := 0.0) -> bool:

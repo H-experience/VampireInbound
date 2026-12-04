@@ -36,28 +36,48 @@ def hit(r, way, up=1.0, seed=1):
 
 
 for n, way, seed in (("hit_side", (0.94, 0.1), 14), ("hit_near", (0.25, -0.9), 23), ("hit_far", (-0.2, 0.95), 38), ("hit_up", (0.05, 0.1), 18)):
-    @film(n, seed=seed, way=way, size=(2.0, 2.0, 1.6), res=104, cell=(236, 247), win=(-0.9 + 0.2 * way[0], -0.48 + 0.14 * max(way[1], -0.2), 1.8, 1.882), frames=30, secs=2.6, bend=1.6, fine=0.5, k=(19.0, 6.0, 5.0), hot=(0.10, 0.62, 1.0),
+    @film(n, seed=seed, way=way, size=(2.0, 2.0, 1.6), res=144, grain=24.0, cell=(236, 247), win=(-0.9 + 0.2 * way[0], -0.48 + 0.14 * max(way[1], -0.2), 1.8, 1.882), frames=30, secs=2.6, bend=1.6, air=[0.15, 0.9, 0.16, 0.42, 1], k=(19.0, 6.0, 5.0), hot=(0.10, 0.62, 1.0),
           fire=dict(burn=3.4, rad=3.0, lift=5.5, sooty=1.5, gone=0.55, drag=0.9, swirl=11.0))
     def _(seed, way=way): return hit(rnd(seed), way, 1.0, seed)
 
 
-@film("air_a", size=(1.2, 1.2, 1.2), res=144, mid=(0, 0), cell=(128, 128), win=(-0.55, -0.2, 1.1, 1.1), high=0.6, frames=24, secs=1.7, bend=1.7, fine=0.5, k=(26.0, 6.0, 5.0), hot=(0.12, 0.62, 1.0), seed=5,
-      fire=dict(burn=7.0, rad=3.6, lift=1.2, sooty=1.6, gone=0.9, drag=1.6, swirl=10.0))
-@film("air_b", size=(1.2, 1.2, 1.2), res=144, mid=(0, 0), cell=(128, 128), win=(-0.55, -0.2, 1.1, 1.1), high=0.6, frames=24, secs=1.7, bend=1.7, fine=0.5, k=(26.0, 6.0, 5.0), hot=(0.12, 0.62, 1.0), seed=8,
-      fire=dict(burn=7.0, rad=3.6, lift=1.2, sooty=1.6, gone=0.9, drag=1.6, swirl=10.0))
-def burst(seed):
-    """High in the air: a hard flash, and fingers of smoke where the pieces fly."""
+SHOT = dict(size=(1.2, 1.2, 1.2), res=160, grain=26.0, cell=(128, 128), win=(-0.5, -0.15, 1.0, 1.0), high=0.6, frames=20, secs=1.4, bend=1.7, air=[0.8, 0, 0, 0, 1], k=(22.0, 6.0, 4.0), hot=(0.14, 0.66, 1.0),
+            fire=dict(burn=9.0, rad=6.0, lift=0.8, sooty=1.1, gone=0.6, drag=1.5, swirl=12.0))
+@film("shot_a", seed=5, **SHOT)
+@film("shot_b", seed=8, **SHOT)
+@film("shot_c", seed=21, **SHOT)
+@film("shot_d", seed=41, **SHOT)
+def shot(seed):
+    """A small warhead and what is left of a small missile: a hard flash, then dirty smoke with fingers where the pieces fly. Hardly anything burns. No two have the same shape."""
     from fluid import src
-    r = rnd(seed); m = np.array([0, 0, 0.6]); e = [src(m, 0.1, (0, 0, 0), 6.5, 1.2, 1.2, 1.3, t=(0, 0.035), expand=66, rough=1.1, seed=seed)]
-    for i in range(26):
-        d = r.normal(0, 1, 3); d /= np.linalg.norm(d)
-        e.append(src(m + d * 0.08, r.uniform(0.012, 0.022), d * r.uniform(4, 12), 0, 0.35, 1.0, 1.6, t=(0.0, r.uniform(0.02, 0.06)), expand=3, rough=1.0, seed=seed + i))
+    r = rnd(seed); m = np.array([0, 0, 0.6]); ax = r.normal(0, 1, 3); ax /= np.linalg.norm(ax); flat = r.uniform(-0.8, 0.9)      # A ring, a ball or two cones, as the splinters go.
+    e = [src(m, 0.08, (r.uniform(0.3, 1.5), 0, 0), 6.0, 0.35, 1.2, 2.6, t=(0, 0.035), expand=62, rough=1.5, seed=seed)]
+    for i in range(int(r.uniform(16, 30))):
+        d = r.normal(0, 1, 3); d -= ax * (d @ ax) * flat; d /= np.linalg.norm(d); v = r.uniform(3, 11)
+        e.append(src(m + d * 0.06, r.uniform(0.014, 0.034), d * v * 1.15 + [1.5, 0, 0], 0, r.uniform(0, 0.4), r.uniform(0.5, 1.1), r.uniform(2.0, 4.5), t=(0.0, r.uniform(0.02, 0.07)), expand=7, rough=1.2, seed=seed + i))
     return e
 
 
-@film("fuel_a", size=(2.0, 2.0, 2.1), res=96, cell=(232, 272), win=(-0.96, -0.5, 1.92, 2.254), frames=36, secs=3.6, bend=1.45, fine=0.45, k=(19.0, 6.0, 5.0), hot=(0.10, 0.6, 1.0), seed=3,
+AIR = dict(size=(1.9, 1.4, 1.4), res=136, mid=(0.28, 0), grain=23.0, cell=(192, 136), win=(-0.5, -0.12, 1.55, 1.098), high=0.6, frames=26, secs=2.2, bend=1.6, air=[0.8, 0, 0.05, 0, 1], k=(20.0, 6.0, 5.0), hot=(0.11, 0.62, 1.0),
+           fire=dict(burn=3.6, rad=2.7, lift=1.5, sooty=1.5, gone=0.7, drag=1.1, swirl=11.0))
+@film("air_a", seed=5, **AIR)
+@film("air_b", seed=12, **AIR)
+def burst(seed):
+    """Something large with its tanks still full. It was flying to the right, and the burning fuel goes on that way and is torn apart."""
+    from fluid import src
+    r = rnd(seed); m = np.array([0, 0, 0.6]); e = [src(m, 0.1, (3.0, 0, 0.3), 4.5, 1.5, 1.2, 1.2, t=(0, 0.045), expand=42, rough=1.4, seed=seed)]
+    for i in range(16):
+        d = r.normal(0, 0.6, 3) + [0.75, 0, 0.05]; d /= np.linalg.norm(d)
+        e.append(src(m + d * 0.08, r.uniform(0.02, 0.05), d * r.uniform(3, 11), 0.3, r.uniform(0.4, 1.8), 1.1, 1.6, t=(0.0, r.uniform(0.03, 0.1)), expand=10, rough=1.3, seed=seed + i))
+    for i in range(10):
+        d = r.normal(0, 1, 3); d /= np.linalg.norm(d)
+        e.append(src(m + d * 0.07, r.uniform(0.012, 0.025), d * r.uniform(4, 10), 0, 0.3, 1.0, 1.8, t=(0.0, r.uniform(0.02, 0.06)), expand=3, rough=1.0, seed=seed + 40 + i))
+    return e
+
+
+@film("fuel_a", size=(2.0, 2.0, 2.1), res=136, grain=21.0, cell=(232, 272), win=(-0.96, -0.5, 1.92, 2.254), frames=36, secs=3.6, bend=1.45, air=[0.1, 0.8, 0.08, 0.3, 1], k=(19.0, 6.0, 5.0), hot=(0.10, 0.6, 1.0), seed=3,
       fire=dict(burn=1.8, rad=2.4, lift=6.5, sooty=1.3, gone=0.45, drag=0.5, swirl=11.0))
-@film("fuel_b", size=(2.0, 2.0, 2.1), res=96, cell=(232, 272), win=(-0.96, -0.5, 1.92, 2.254), frames=36, secs=3.6, bend=1.45, fine=0.45, k=(19.0, 6.0, 5.0), hot=(0.10, 0.6, 1.0), seed=17,
+@film("fuel_b", size=(2.0, 2.0, 2.1), res=136, grain=21.0, cell=(232, 272), win=(-0.96, -0.5, 1.92, 2.254), frames=36, secs=3.6, bend=1.45, air=[0.1, 0.8, 0.08, 0.3, 1], k=(19.0, 6.0, 5.0), hot=(0.10, 0.6, 1.0), seed=17,
       fire=dict(burn=1.8, rad=2.4, lift=6.5, sooty=1.3, gone=0.45, drag=0.5, swirl=11.0))
 def fuel(seed):
     """Kerosene: hardly any flash, but it rolls and rises and burns for long, and the smoke is black."""
@@ -70,7 +90,7 @@ def fuel(seed):
     return e
 
 
-@film("magazine", size=(2.8, 2.8, 3.1), res=76, cell=(336, 407), win=(-1.2, -0.52, 2.4, 2.909), frames=52, secs=5.2, bend=1.3, fine=0.5, k=(19.0, 6.0, 5.0), hot=(0.10, 0.6, 1.0), seed=31,
+@film("magazine", size=(2.8, 2.8, 3.1), res=100, grain=21.0, cell=(336, 407), win=(-1.2, -0.52, 2.4, 2.909), frames=52, secs=5.2, bend=1.3, air=[0, 0.5, 0.03, 0, 1], k=(19.0, 6.0, 5.0), hot=(0.10, 0.6, 1.0), seed=31,
       fire=dict(burn=1.5, rad=2.0, lift=6.0, sooty=1.2, gone=0.35, drag=0.5, swirl=13.0))
 def magazine(seed):
     """Everything she has on board at once. A white ball, a pillar of fire, then a mushroom, and it goes on banging below it."""
@@ -110,32 +130,30 @@ def mist(r, n, speed, high, t, part=0.5, drag=3.0, weight=0.5, ring=0.1, life=(1
     return out
 
 
-COLUMN = dict(water=True, size=(1.3, 1.3, 1.9), res=144, cell=(140, 230), win=(-0.55, -0.24, 1.1, 1.807), frames=28, secs=2.1, bend=1.25, soft=0.42, fine=1.0, k=(0.0, 10.0, 0.0), grav=3.2, mass=0.30)
+COLUMN = dict(water=True, size=(1.3, 1.3, 1.9), res=144, cell=(140, 230), win=(-0.55, -0.24, 1.1, 1.807), frames=28, secs=2.1, bend=1.25, air=[0.1, 0.3, 0, 0, 0.6], soft=0.42, fine=1.0, k=(0.0, 10.0, 0.0), grav=3.2, mass=0.30)
 @film("column_a", seed=4, **COLUMN)
 @film("column_b", seed=15, **COLUMN)
 def column(seed): r = rnd(seed); return spikes(r, 30, 3.7, 9, 150, part=0.085) + spikes(r, 34, 2.3, 28, 80, part=0.06) + mist(r, 700, 0.9, 0.5, (0.0, 0.3), part=0.2) + mist(r, 400, 0.2, 2.8, (0.0, 0.2), ring=0.05, weight=0.5, part=0.25)
 
 
-@film("deep", seed=6, water=True, size=(2.0, 2.0, 2.1), res=112, cell=(228, 270), win=(-0.9, -0.6, 1.8, 2.131), frames=36, secs=2.9, bend=1.15, soft=0.45, fine=1.1, k=(0.0, 8.0, 0.0), grav=3.0, mass=0.5)
+@film("deep", seed=6, water=True, size=(2.0, 2.0, 2.1), res=112, cell=(228, 270), win=(-0.9, -0.6, 1.8, 2.131), frames=34, secs=2.4, bend=1.15, air=[0.1, 0.3, 0, 0, 0.6], soft=0.45, fine=1.1, k=(0.0, 8.0, 0.0), grav=3.0, mass=0.5)
 def deep(seed):
     """Below the surface: a white dome swells up, then the gas breaks through in plumes, and a ring of mist rolls outwards."""
     from fluid import clump
     r = rnd(seed); out = []; ph = r.uniform(0, 6.283, 12)
     for i in range(9000):
         a = r.uniform(0, 6.283); q = np.sqrt(r.uniform(0, 1)); d = np.array([np.cos(a), np.sin(a), 0]); v = (1 - q * q) ** 0.8
-        lump = sum(np.sin(a * (k + 2) + ph[k]) * np.sin(q * (3 + k * 2.2) + ph[k + 6]) / (k + 2) ** 0.4 for k in range(6)); R = 0.28 * (1 + 0.16 * np.sin(a * 3 + ph[0]) + 0.1 * np.sin(a * 7 + ph[1]))
+        lump = sum(np.sin(a * (k + 2) + ph[k]) * np.sin(q * (3 + k * 2.2) + ph[k + 6]) / (k + 2) ** 0.4 for k in range(6)); R = 0.21 * (1 + 0.16 * np.sin(a * 3 + ph[0]) + 0.1 * np.sin(a * 7 + ph[1]))
         out.append(clump(d * q * R + [0, 0, 0.005], 0.05 * q + r.uniform(0, 0.06), d * q * r.uniform(0.3, 1.1) + [0, 0, (0.1 + 1.9 * v) * max(0.15, 1 + 0.38 * lump) * r.uniform(0.3, 1.0) ** 0.6], 0.6, 0.09, r.uniform(0.9, 1.7), 0.8))
-    return (out + spikes(r, 48, 4.3, 12, 190, t=(0.10, 0.36), wide=0.1, part=0.09) + spikes(r, 60, 2.5, 36, 80, t=(0.08, 0.3), wide=0.2, part=0.07)
-            + mist(r, 2600, 1.9, 0.7, (0.25, 1.0), ring=0.3, part=0.2, weight=0.5, life=(1.6, 3.4)) + mist(r, 700, 0.3, 2.6, (0.2, 0.5), ring=0.12, part=0.25))
+    return (out + spikes(r, 48, 3.7, 10, 190, t=(0.10, 0.30), wide=0.08, part=0.09) + spikes(r, 50, 2.2, 30, 80, t=(0.08, 0.28), wide=0.15, part=0.07)
+            + mist(r, 1900, 1.4, 0.6, (0.2, 0.7), ring=0.22, part=0.2, weight=0.4, life=(1.0, 2.2)) + mist(r, 700, 0.3, 2.6, (0.2, 0.5), ring=0.12, part=0.25))
 
 
 ## ---------------------------------------------------------------- judging
 
 def ramp(h):
-    """The same colours as in shaders/blast.gdshader."""
-    s = lambda a, b: np.clip((h - a) / (b - a), 0, 1)[..., None] ** 1.0
-    c = np.array([0.55, 0.05, 0.005]) * s(0.0, 0.22); c = c + (np.array([1.0, 0.33, 0.035]) - c) * s(0.16, 0.45)
-    c = c + (np.array([1.0, 0.72, 0.22]) - c) * s(0.42, 0.74); return c + (np.array([1.0, 0.98, 0.86]) - c) * s(0.7, 1.0)
+    """The same colours as in shaders/fire.gdshaderinc."""
+    h = h[..., None]; return 1 - np.exp(-8.0 * h ** 1.25 * (np.array([1.0, 0.225, 0.03]) * (1 - h) + np.array([1.0, 0.53, 0.24]) * h))
 
 
 def show(a, sea=(0.035, 0.2, 0.28), tone=(0.20, 0.185, 0.17), sun=(1.0, 0.96, 0.9), sky=(0.55, 0.65, 0.75)):
@@ -151,13 +169,13 @@ def look(name, f, cols=8, every=1, **kw):
 
 def run(name):
     from fluid import Gas, Water
-    d = FILMS[name]; w = d.get("water"); e = d["make"](d["seed"]); g = Water(d["size"], d["res"], (0, 0), np.array(e), 600, d["grav"], d["mass"], 0.12) if w else Gas(d["size"], d["res"], (0.25 * d["way"][0], 0.25 * d["way"][1]) if "way" in d else (0, 0)); c = {**BASE, **d.get("fire", {})}; pics, moves = [], []
+    d = FILMS[name]; w = d.get("water"); e = d["make"](d["seed"]); g = Water(d["size"], d["res"], (0, 0), np.array(e), 600, d["grav"], d["mass"], 0.12) if w else Gas(d["size"], d["res"], (0.25 * d["way"][0], 0.25 * d["way"][1]) if "way" in d else d.get("mid", (0, 0))); c = {**BASE, **d.get("fire", {})}; pics, moves = [], []
     times = [d["secs"] * ((i + 0.35) / d["frames"]) ** d["bend"] for i in range(d["frames"])]
     for t in times:
         if w: g.at(t)
         while g.t < t - 1e-5:
             dt = min(t - g.t, 0.004 if g.t < 0.12 else (0.007 if g.t < 0.4 else 0.0125)); g.step(dt, e, **c)
-        a, m = g.film(*d["cell"], d["win"], **{k: d[k] for k in ("k", "hot", "bright", "fine", "spread", "ss", "soft") if k in d}); pics.append(a); moves.append(m)
+        a, m = g.film(*d["cell"], d["win"], **{k: d[k] for k in ("k", "hot", "bright", "fine", "spread", "ss", "soft", "grain", "veil") if k in d}); pics.append(a); moves.append(m)
     pics = np.array(pics); np.savez_compressed(OUT / f"blast_{name}.npz", pics=pics.astype(np.float16), moves=np.array(moves).astype(np.float16), times=np.array(times))
     return pics
 
