@@ -4,7 +4,7 @@ extends Node
 
 const CLIPS := {   # seconds, side, zoom
 	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5],
-	"passing": [58.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
+	"passing": [62.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
@@ -692,13 +692,14 @@ func _passing() -> void:
 		s.hull.fate = Hull.Fate.SUNK
 		Sinking.next = how
 		b.sim._fate(s)
-	at(2.0, func() -> void:
-		for q: Array in [["kirov", 36.5, 30.6, 300, Sinking.How.PLUNGE], ["slava", 33.5, 34.6, 900, Sinking.How.CLASSIC]]:
-			var s := b.sim._add_ship(foe, q[0], int(q[1] * Sim.U), int(q[2] * Sim.U), 4)
-			s.dir = q[3]
-			down.call(s, q[4]))
-	at(27.0, func() -> void: down.call(b.me.ships[1], Sinking.How.LATE))
-	at(40.0, func() -> void: b.order({"t": "marker", "x": 24 * Sim.U, "y": 33 * Sim.U}))
+	for q: Array in [["kirov", 35.5, 30.6, 300, Sinking.How.CLASSIC], ["slava", 33.5, 35.0, 900, Sinking.How.LATE]]:
+		var s := b.sim._add_ship(foe, q[0], int(q[1] * Sim.U), int(q[2] * Sim.U), 4)
+		s.dir = q[3]
+		s.sams.clear()
+		s.gun = []
+		at(0.5, func() -> void: down.call(s, q[4]))
+	at(31.0, func() -> void: down.call(b.me.ships[1], Sinking.How.PLUNGE))
+	at(42.0, func() -> void: b.order({"t": "marker", "x": 24 * Sim.U, "y": 33 * Sim.U}))
 	eye = Vector2(30, 30)
 	follow = func() -> void:
 		eye = eye.lerp(Vector2(c.x, c.y) / Sim.U + Vector2(4.5, 0.5), 0.02)

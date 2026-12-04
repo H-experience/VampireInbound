@@ -183,7 +183,7 @@ func _traffic() -> void:
 			sail(s, 400, hulks, out)
 		for o in s.ships:
 			for p in o.hull.parts: p.broken = 0; p.wreck = false
-		sail(s, 3000, [], out)
+		sail(s, 4000, [], out)      # It can be 130 seconds from one end to the other.
 		for o in s.ships:
 			if not there(o): jam += " %d/%s %d" % [n, o.name, o.slot]
 		prints.append(s.fingerprint())
