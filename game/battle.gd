@@ -1455,6 +1455,7 @@ func _text(ci: CanvasItem, p: Vector2, text: String, size: float, c: Color) -> v
 
 ## The same, but not under the panels and the headline and not through other writing. Looks for room further down if it may, otherwise it is left out.
 func label(p: Vector2, text: String, size: float, c: Color, moves := true) -> void:
+	size = maxf(size, Hud.LOW)
 	var px := size * maxf(1.0, cam.zoom.x)
 	var q := get_canvas_transform() * p
 	var w := Hud.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x * px / 24.0
