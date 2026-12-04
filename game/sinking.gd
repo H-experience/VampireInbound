@@ -573,30 +573,38 @@ func _last_breath() -> void:
 # ---------------------------------------------------------------- the jets on deck
 
 func _park() -> void:
-	var n := 0
-	var park: Array = ShipView.PARK[v.s.type]
-	for p: Sim.Jet in v.s.fleet.planes:
-		if n >= park.size():
-			break
-		if p.raid or not p.st in [Sim.P.READY, Sim.P.QUEUED, Sim.P.REARM]:
-			continue
-		jets.append({"type": "f14b_swept" if p.type == "f14b" else p.type, "size": b.JET[p.type] * 0.62, "at": Vector3(park[n][0], high + 2.0, park[n][1]), "dir": float(park[n][2]), "vel": Vector3.ZERO,
-			"fall": false, "grip": randf_range(1.3, 3.2), "spin": randf_range(-0.6, 0.6), "up": Vector3.UP, "turn": 0.0})
-		n += 1
+	var park: Array = Data.PARK[v.s.type]
+	for q: Array in v.parked:
+		_stand(q[0], park[q[1]])
+	for k: Array in v.husks:
+		var j := _stand(k[0], park[k[1]])
+		j.dead = true
+		j.tint = Color(0.16, 0.14, 0.13)
 
 
-## They hold until the deck is too steep, slide off and drop into the sea.
+func _stand(type: String, a: Array) -> Dictionary:
+	var j := {"type": type, "size": b.JET[type] * 0.62, "at": Vector3(a[0], high + 2.0, a[1]), "dir": float(a[2]), "vel": Vector3.ZERO, "r": 7.0,
+		"fall": false, "grip": randf_range(1.3, 3.2), "spin": randf_range(-0.6, 0.6), "up": Vector3.UP, "turn": 0.0,
+		"part": "", "flip": false, "roll": 0.0, "dead": false, "tint": Color.WHITE, "fuse": INF, "hot": 0.0}
+	jets.append(j)
+	return j
+
+
+## They hold until the deck is too steep, then slide, run into each other and into the island, break, burn and drop into the sea.
 func _slide(delta: float) -> void:
-	for j in jets:
+	if delta > 0.0:
+		_crash(delta)
+	for j: Dictionary in jets:
 		if j.fall:
 			j.vel.y -= 9.8 * 2.2 * delta
 			j.at += j.vel * delta
 			j.turn += delta * 1.6
+			j.roll += delta * 2.5
 			if j.at.y < 0.0:
 				var p := on_map(Vector3(j.at.x, 0, j.at.z))
 				j.gone = true
 				if v.shown > 0.0:
-					b._splash(p, randf_range(0.45, 0.7))
+					b._splash(p, randf_range(0.45, 0.7) * (1.0 if j.part == "" else 0.6))
 			continue
 		var i := _part(j.at.x)
 		var g: Vector3 = _pose[i].basis.inverse() * Vector3(0, -9.8, 0)
@@ -611,6 +619,12 @@ func _slide(delta: float) -> void:
 			if randf() < delta * 5.0:
 				b._sparks.append(["scrap", on_map(_pose[i] * j.at), Vector2.from_angle(randf() * TAU) * 30.0, 0.0, 0.35, 0.6])
 		var w: Vector3 = _pose[i] * j.at
+		if j.hot > 0.0 and v.shown > 0.0 and w.y > 1.0:      # Burning.
+			j.hot -= delta
+			if randf() < delta * 22.0:
+				b.smoke.add(on_map(w), randf_range(14, 30), randf_range(0.35, 0.6), Puffs.FIRE, Color.WHITE)
+			if randf() < delta * 9.0:
+				b.smoke.add(on_map(w) - Vector2(0, 10), randf_range(26, 48), randf_range(1.5, 2.8), Puffs.SMOKE, Color(0.07, 0.065, 0.06, 0.55))
 		var off: bool = absf(j.at.z) > wide * 0.93 or absf(j.at.x) > long * 0.5 or (snapped and _part(j.at.x) != i) or g.y > -1.0
 		if off and w.y > 1.0:
 			j.fall = true
@@ -623,6 +637,131 @@ func _slide(delta: float) -> void:
 			if v.shown > 0.0:
 				b._splash(on_map(Vector3(w.x, 0, w.z)), randf_range(0.35, 0.55))
 	jets = jets.filter(func(j: Dictionary) -> bool: return not j.has("gone"))
+
+
+## Metres forward, to starboard, half its length, half its width.
+const ISLAND := {"nimitz": [-38.0, 29.0, 19.0, 5.0], "kuznetsov": [2.0, 28.0, 29.0, 6.5]}
+
+
+func _crash(delta: float) -> void:
+	var isle: Array = ISLAND[v.s.type]
+	var booms: Array = []
+	for n in jets.size():
+		var j: Dictionary = jets[n]
+		if j.fall:
+			continue
+		j.fuse -= delta
+		if j.fuse <= 0.0:
+			booms.append(j)
+			continue
+		# Against the island.
+		var near := Vector2(clampf(j.at.x, isle[0] - isle[2], isle[0] + isle[2]), clampf(j.at.z, isle[1] - isle[3], isle[1] + isle[3]))
+		var off := Vector2(j.at.x, j.at.z) - near
+		if off.length() < j.r * 0.8:
+			var out := off.normalized() if off.length() > 0.01 else Vector2(0, -1)
+			var v2 := Vector2(j.vel.x, j.vel.z)
+			var hard := -v2.dot(out)
+			var to: Vector2 = near + out * j.r * 0.8
+			j.at.x = to.x
+			j.at.z = to.y
+			if hard > 0.0:
+				v2 += out * hard * 1.15
+				j.vel = Vector3(v2.x, 0, v2.y)
+				_bump(j, hard, booms)
+		for k in range(n + 1, jets.size()):
+			var o: Dictionary = jets[k]
+			if o.fall or _part(o.at.x) != _part(j.at.x):
+				continue
+			var d := Vector2(o.at.x - j.at.x, o.at.z - j.at.z)
+			var room: float = (j.r + o.r) * 0.82
+			if d.length_squared() > room * room or d.length_squared() < 0.001:
+				continue
+			var way := d.normalized()
+			var hard: float = Vector2(j.vel.x - o.vel.x, j.vel.z - o.vel.z).dot(way)
+			if hard <= 0.05:
+				continue
+			# The one that stood still is dragged along.
+			var push := way * hard * 0.6
+			j.vel -= Vector3(push.x, 0, push.y)
+			o.vel += Vector3(push.x, 0, push.y)
+			j.spin += randf_range(-1.2, 1.2)
+			o.spin += randf_range(-1.2, 1.2)
+			_bump(j, hard, booms)
+			_bump(o, hard, booms)
+	for j: Dictionary in booms:
+		_blow(j)
+
+
+## It ran into something at this speed.
+func _bump(j: Dictionary, hard: float, booms: Array) -> void:
+	if hard < 1.2:
+		return
+	var p := on_map(_pose[_part(j.at.x)] * j.at)
+	if v.shown > 0.0:
+		for i in 3:
+			b._sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(20, 90) - Vector2(0, 30), 0.0, randf_range(0.3, 0.7), 0.6])
+		if hard > 3.0:
+			b.sound("snap", p, -9.0)
+	if j.part != "" or j.dead:
+		return
+	if randf() < clampf((hard - 0.9) * 0.13, 0.0, 0.6):
+		_tear(j)
+	if j.fuse == INF and randf() < clampf((hard - 1.3) * 0.09, 0.0, 0.4):
+		j.hot = 12.0
+		j.fuse = randf_range(0.3, 2.5)
+
+
+## A wing comes off, or it breaks behind the cockpit.
+func _tear(j: Dictionary) -> void:
+	j.dead = true
+	if not Wrecks.meta.has(j.type) or jets.size() > 60:
+		return
+	var parts: Array = ["front", "back"] if randf() < 0.55 and Wrecks.meta[j.type].has("front") and Wrecks.meta[j.type].has("back") else ["hull", "wing"]
+	for n: String in parts:
+		if not Wrecks.meta[j.type].has(n):
+			return
+	for i in 2:
+		var o := j.duplicate() if i == 1 else j
+		o.part = parts[i]
+		o.r = 5.0 if parts[i] != "wing" else 3.0
+		o.spin = randf_range(-1.6, 1.6)
+		o.grip = randf_range(0.6, 2.0)
+		if i == 1:
+			o.at += Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+			o.vel += Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
+			o.fuse = INF
+			jets.append(o)
+
+
+## Fuel and weapons go up, and everything around it is thrown about.
+func _blow(j: Dictionary) -> void:
+	var i := _part(j.at.x)
+	var w: Vector3 = _pose[i] * j.at
+	j.fuse = INF
+	if w.y > 1.0 and v.shown > 0.0:
+		var p := on_map(w)
+		b.explode(p, randf_range(0.55, 0.85), false)
+		b.light.add(p, 230, 0.3, Puffs.GLOW, Color(1, 0.75, 0.4, 0.9))
+		b.sound("fireball", p, -5.0)
+		b.wrecks.toss(j.type, v.s.team, p, "wing", maxf(4.0, w.y * v.m1 * Art.RISE))
+		for k in 7:
+			b._sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(50, 170) - Vector2(0, 60), 0.0, randf_range(0.5, 1.3), 1.0])
+	if j.part == "":
+		_tear(j)
+	j.tint = Color(0.2, 0.17, 0.16)
+	j.hot = maxf(j.hot, 10.0)
+	for o: Dictionary in jets:
+		if o.fall or o == j or _part(o.at.x) != i:
+			continue
+		var d := Vector2(o.at.x - j.at.x, o.at.z - j.at.z)
+		if d.length() > 24.0 or d.length() < 0.01:
+			continue
+		var f := d.normalized() * (24.0 - d.length()) * 0.45
+		o.vel += Vector3(f.x, 0, f.y)
+		o.spin += randf_range(-1.5, 1.5)
+		if o.part == "" and not o.dead and o.fuse == INF and randf() < 0.28:
+			o.hot = 10.0
+			o.fuse = randf_range(0.4, 2.2)
 
 
 func _draw_jets() -> void:
@@ -642,4 +781,7 @@ func _draw_jets() -> void:
 				continue
 		var wing := nose.cross(up)
 		var p: Vector2 = on_map(w) - v.position
-		Art.draw(_top, j.type, p, atan2(nose.z, nose.x), j.size, Color.WHITE, rad_to_deg(-asin(clampf(wing.y, -1.0, 1.0))), rad_to_deg(asin(clampf(nose.y, -1.0, 1.0))))
+		if j.part != "":
+			b.wrecks.part(_top, j.type, j.part, p, atan2(nose.z, nose.x), j.roll + asin(clampf(-wing.y, -1.0, 1.0)), j.size, j.tint, j.flip)
+			continue
+		Art.draw(_top, "f14b_swept" if j.type == "f14b" else j.type, p, atan2(nose.z, nose.x), j.size, j.tint, rad_to_deg(-asin(clampf(wing.y, -1.0, 1.0))), rad_to_deg(asin(clampf(nose.y, -1.0, 1.0))))

@@ -571,22 +571,29 @@ func _airplan(r: Rect2) -> void:
 		draw_line(Vector2(x, _bar.position.y + 10), Vector2(x, _bar.position.y + 30), Color(0.1, 0.15, 0.18), 2)
 	_hot.append([_bar, func() -> void: pass, Callable(), "Scouts look for the enemy. Defenders circle ahead of the fleet and shoot down jets and missiles.\nStrike jets wait armed on deck until you press STRIKE."])
 	# Who is where.
+	var hurt := false
 	var n := {}
 	for p in b.me.planes:
 		var k := 2 if p.st == Sim.P.AIR or p.st == Sim.P.HOME else (0 if p.st == Sim.P.READY or p.st == Sim.P.QUEUED or p.st == Sim.P.CAT else 1)
 		if not n.has(p.type):
-			n[p.type] = [0, 0, 0]
+			n[p.type] = [0, 0, 0, 0]
+		if p.mend or p.burns > 0:
+			k = 3
+			hurt = true
 		n[p.type][k] += 1
 	var cw := r.size.x * 0.16
 	var y := r.position.y + 92
-	for i in 3:
-		txt(Vector2(r.end.x - cw * (3 - i), y - 4), ["ready", "rearm", "flying"][i], 12, DIM, FONT, 1, cw)
+	var show: Array = [0, 1, 3, 2] if hurt else [0, 1, 2]
+	if hurt:
+		cw = r.size.x * 0.14
+	for i in show.size():
+		txt(Vector2(r.end.x - cw * (show.size() - i), y - 4), ["ready", "rearm", "flying", "repair"][show[i]], 12, DIM, FONT, 1, cw)
 	y += 20
 	for t: String in n:
 		Art.draw_icon(self, t, b.me.team, Rect2(r.position.x - 4, y - 19, 38, 27))
 		txt(Vector2(r.position.x + 36, y), Data.PLANES[t].name.get_slice(" ", 0), 14)
-		for i in 3:
-			txt(Vector2(r.end.x - cw * (3 - i), y), str(n[t][i]), 15, [GREEN, GOLD, Color(0.6, 0.85, 1)][i] if n[t][i] else DIM.darkened(0.3), BOLD, 1, cw)
+		for i in show.size():
+			txt(Vector2(r.end.x - cw * (show.size() - i), y), str(n[t][show[i]]), 15, [GREEN, GOLD, Color(0.6, 0.85, 1), Color(1, 0.5, 0.35)][show[i]] if n[t][show[i]] else DIM.darkened(0.3), BOLD, 1, cw)
 		y += 25
 
 
@@ -834,6 +841,8 @@ func _hint(w: float, y: float) -> void:
 		s = "%s is damaged. Click her, or press H: her crew works three times as fast while you look after her." % hurt.name
 	elif holding() and me.stat.strikes < 4 and not me.op.get("now", false) and me.op.fire - b.sim.tick > 10 * Sim.TPS:
 		s = "The strike waits until everything can arrive together. Press R if you cannot wait."
+	elif b.inbound > 5 and me.alive and me.planes.filter(func(p: Sim.Jet) -> bool: return p.spot >= 0).size() >= 10:
+		s = "Your deck is full, and parked jets burn when the carrier is hit. More DEFEND jets get them into the air."
 	elif b.inbound > 0:
 		s = "Your ships defend themselves. More DEFEND jets stop missiles further out."
 	elif b.target and _plans.get(100, {"n": 0}).n >= 12 and me.stat.strikes < 2 and not _busy():

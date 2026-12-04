@@ -27,6 +27,8 @@ Anti-ship missiles: one hit stops any of them. `evade` is how many percent of th
 
 Damage: there are no hit points. `sim/hull.gd` models a ship as sections from the bow that flood and burn, with systems in them that break. The crew works by itself and three times as fast on the ship the admiral looks after. What is destroyed needs new parts: buy them or fall back. The crew leaves when nothing speaks for staying (`_decide`). How much a ship takes is `stand`, how fast its crew works is `hands` in `sim/data.gd`.
 
+Jets on deck: every parked jet has a place (`Data.PARK`, `_deck` in `sim/sim.gd`). Nobody aims at them, but a hit on the carrier burns or damages what stands near it (`_deck_blast`), and armed jets blow up and take their neighbours with them.
+
 Strikes: `plan_salvo` in `sim/sim.gd` takes targets with shares and a number of missiles for each kind of shooter. `plan_strike` is the quick version behind Q, E and R, which the computer player also uses. Bombers wait behind the carrier (`_hold`). `Fleet.op` and `strike_state` say how far a strike is, the order `now` ends the waiting (`_fire_now`). A B-52 fires from further away (`reach`) than a ship with the same missile.
 
 Wrecks: `art/wrecks.py` cuts the aircraft models into pieces and films them tumbling, `art/pack_wrecks.py` packs them. After a change to an aircraft:

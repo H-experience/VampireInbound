@@ -2,13 +2,6 @@ class_name ShipView
 extends Node2D
 ## One ship on screen: hull, jets parked on deck, hit flashes and how it goes down.
 
-## Places for jets on deck: metres forward, metres to starboard, which way they face.
-const PARK := {
-	"nimitz": [[152, 13, 2.5], [139, 14, 2.5], [126, 15, 2.5], [113, 16, 2.5], [100, 18, 2.5], [84, 20, 2.5], [24, 26, 2.2], [-62, 25, 2.4], [-76, 24, 2.4], [-108, 25, 2.4],
-		[-121, 22, 2.4], [-134, 18, 2.4], [66, 16, 2.6], [52, 14, 2.6], [10, 12, 2.8], [-4, 12, 2.8], [-18, 13, 2.8], [80, 2, 3.1], [-146, 14, 2.4], [38, 12, 2.6]],
-	"kuznetsov": [[86, 18, 2.5], [72, 22, 2.5], [38, 27, 2.3], [-34, 27, 2.4], [-70, 27, 2.4], [-84, 25, 2.4], [-98, 24, 2.4], [-112, 21, 2.4], [-126, 17, 2.4], [88, -16, -2.5],
-		[74, -18, -2.5], [60, -22, -2.5], [46, -25, -2.5], [60, 12, 2.6], [-44, 13, 2.7], [-58, 13, 2.7]],
-}
 const DECK := {"nimitz": 20.0, "kuznetsov": 18.0}
 const CATS := {"nimitz": [[72, 10, 162, 8], [72, -10, 162, -9], [-18, -18, 60, -30]], "kuznetsov": [[-20, 1, 152, 0], [28, 13, 152, 3], [28, -11, 152, -3]]}
 const HOLD := {"nimitz": 0.5, "kuznetsov": 0.22}
@@ -30,6 +23,8 @@ var fate := 0
 var down := {}             ## Systems that were out when we last looked.
 var end: Sinking           ## Takes over when she goes down.
 var _raw := 0.0
+var parked: Array = []     ## What stood on deck when we last looked: [type, spot]. The sim forgets them when she sinks.
+var husks: Array = []      ## Burnt-out jets: [type, spot, tick, part it broke behind]
 
 
 func setup(ship: Sim.Ship, battle) -> ShipView:
@@ -106,6 +101,11 @@ func update(delta: float, alpha: float) -> void:
 	shown = move_toward(shown, 1.0 if see else 0.0, delta * 3.0)
 	modulate.a = shown
 	visible = shown > 0.01
+	if s.slot < 0 and s.alive:
+		parked.clear()
+		for p in s.fleet.planes:
+			if p.alive and p.spot >= 0:
+				parked.append([p.type, p.spot])
 	if s.slot < 0 and visible:
 		deck.visible = b.cam.zoom.x > 0.3
 		if deck.visible:
@@ -136,9 +136,9 @@ func looks() -> String:
 func _draw_deck() -> void:
 	if s.slot >= 0:
 		return
-	var n := 0
 	var h: float = DECK[s.type]
-	var park: Array = PARK[s.type]
+	_draw_husks(h)
+	var park: Array = Data.PARK[s.type]
 	var moving: Array = []
 	for p in s.fleet.planes:
 		if p.raid:
@@ -148,9 +148,23 @@ func _draw_deck() -> void:
 			Sim.P.CAT, Sim.P.TRAP:
 				moving.append(p)
 			Sim.P.READY, Sim.P.QUEUED, Sim.P.REARM:
-				if n < park.size():    # The rest is in the hangar below.
-					Art.draw(deck, "f14b_swept" if p.type == "f14b" else p.type, spot(park[n][0], park[n][1], h + 2), heading + park[n][2], size)
-					n += 1
+				if p.spot < 0 or not p.alive:    # In the hangar below.
+					continue
+				var a: Array = park[p.spot]
+				var at := spot(a[0], a[1], h + 2)
+				Art.draw(deck, "f14b_swept" if p.type == "f14b" else p.type, at, heading + a[2], size, Color(0.55, 0.5, 0.47) if p.burns > 0 else (Color(0.78, 0.74, 0.7) if p.mend else Color.WHITE))
+				if b.paused or s.team != b.me.team and shown < 0.9:
+					continue
+				var q := position + deck.position + at
+				if p.burns > 0:
+					if randf() < 0.5:
+						b.smoke.add(q + Vector2.from_angle(randf() * TAU) * 7.0, randf_range(16, 32), randf_range(0.35, 0.6), Puffs.FIRE, Color.WHITE)
+					if randf() < 0.22:
+						b.smoke.add(q - Vector2(0, 12), randf_range(26, 46), randf_range(1.6, 3.0), Puffs.SMOKE, Color(0.07, 0.065, 0.06, 0.6))
+					if randf() < 0.1:
+						b.light.add(q, 90, 0.2, Puffs.GLOW, Color(1, 0.55, 0.2, 0.5))
+				elif p.mend and randf() < 0.02:
+					b.smoke.add(q - Vector2(0, 6), randf_range(12, 20), 1.6, Puffs.SMOKE, Color(0.3, 0.3, 0.3, 0.4))
 	for p: Sim.Jet in moving:
 		var size: float = b.JET[p.type] * 0.75
 		var t: float = clampf(1.0 - (p.timer - b.sim.tick - b.alpha) / float(Sim.CAT if p.st == Sim.P.CAT else Sim.TRAP), 0.0, 1.0)
@@ -183,6 +197,70 @@ func _draw_deck() -> void:
 				dir = lerp_angle(from[1], dir, k)
 				size = lerpf(from[2], size, k)
 			Art.draw(deck, p.type, q, dir, size)
+
+
+## Something happened to a jet on deck: "fire", "hurt", "lost" or "boom".
+func on_deck(p: Sim.Jet, what: String) -> void:
+	if p.spot < 0:
+		return
+	var a: Array = Data.PARK[s.type][p.spot]
+	var q := position + deck.position + spot(a[0], a[1], DECK[s.type] + 2)
+	if what == "lost" or what == "boom":
+		husks.append([p.type, p.spot, b.sim.tick, randf() < 0.6 or what == "boom"])
+	if shown < 0.5:
+		return
+	match what:
+		"fire":
+			b.explode(q, 0.22, false)
+		"hurt":
+			for i in 4:
+				b._sparks.append(["scrap", q, Vector2.from_angle(randf() * TAU) * randf_range(20, 80) - Vector2(0, 30), 0.0, randf_range(0.3, 0.7), 0.6])
+		"lost":
+			b.explode(q, 0.35, false)
+		"boom":
+			b.explode(q, 0.75, false)
+			b.light.add(q, 260, 0.3, Puffs.GLOW, Color(1, 0.8, 0.45, 0.9))
+			b.sound("fireball", q, -4.0)
+			white = minf(1.0, white + 0.1)
+			for i in 9:
+				b._sparks.append(["scrap", q, Vector2.from_angle(randf() * TAU) * randf_range(50, 190) - Vector2(0, 70), 0.0, randf_range(0.6, 1.5), randf_range(0.7, 1.3)])
+			b.wrecks.toss(p.type, s.team, q, ["wing", "tail"].pick_random(), DECK[s.type] * m1 * Art.RISE)
+
+
+## The deck crew pushes what is left over the side.
+func _draw_husks(h: float) -> void:
+	var gone := false
+	for k: Array in husks:
+		var t: float = (b.sim.tick - k[2] + b.alpha) / Sim.TPS
+		var a: Array = Data.PARK[s.type][k[1]]
+		var out := smoothstep(Data.CLEAR - 5.0, Data.CLEAR - 0.6, t)
+		var rim := 41.0 if s.type == "nimitz" else 37.0
+		var way := signf(a[1]) if a[1] != 0 else 1.0
+		var at := spot(a[0], lerpf(a[1], rim * way, out), h + 1.5)
+		if t > Data.CLEAR:
+			gone = true
+			if shown > 0.5:
+				b._splash(position + spot(a[0], (rim + 3.0) * way, 0.0), 0.45)
+			continue
+		var size: float = b.JET[k[0]] * 0.62
+		husk(deck, k[0], at, heading + a[2] + out * 0.5, size, k[3])
+		if t < 14.0 and randf() < 0.16 * (1.0 - t / 14.0) and not b.paused and shown > 0.5:
+			var q := position + deck.position + at
+			b.smoke.add(q - Vector2(0, 8), randf_range(22, 40), randf_range(1.6, 3.2), Puffs.SMOKE, Color(0.07, 0.065, 0.06, 0.5))
+			if t < 7.0:
+				b.smoke.add(q, randf_range(12, 22), 0.5, Puffs.FIRE, Color.WHITE)
+	if gone:
+		husks = husks.filter(func(k: Array) -> bool: return (b.sim.tick - k[2] + b.alpha) / Sim.TPS <= Data.CLEAR)
+
+
+## A jet that burnt out, in one piece or broken behind the cockpit.
+func husk(ci: CanvasItem, type: String, at: Vector2, dir: float, size: float, broken: bool, tint := Color(0.16, 0.14, 0.13)) -> void:
+	if not broken or not Wrecks.meta.has(type) or not Wrecks.meta[type].has("front"):
+		Art.draw(ci, type, at, dir, size, tint)
+		return
+	var f := Vector2.from_angle(dir) * Vector2(1, Art.TILT)
+	b.wrecks.part(ci, type, "back", at - f * size * 0.1, dir, 0.0, size, tint)
+	b.wrecks.part(ci, type, "front", at + f * size * 0.34, dir + 0.5, 0.25, size, tint)
 
 
 ## as_ picks one of Sinking.How, otherwise what happened to her and chance decide.

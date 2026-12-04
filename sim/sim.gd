@@ -102,6 +102,9 @@ class Jet:
 	var cm_until := 0
 	var cm_ir := false          ## Which kind is burning right now.
 	var clean := false          ## Loaded for air combat only.
+	var spot := -1              ## Where it stands on deck, an index into Data.PARK. -1 is in the hangar or away.
+	var burns := 0              ## On fire on deck until this tick, then it's lost or put out.
+	var mend := false           ## Damaged on deck, being repaired.
 	var alive := true
 
 class Missile:
@@ -159,6 +162,7 @@ class Fleet:
 	var repeat_next := 0
 	var alert_until := 0        ## Incoming missiles: radars on, whatever the stance.
 	var deck_free := 0          ## Next tick the catapults are free.
+	var blocked := {}           ## Spots with a burnt-out jet on them: the tick they are free again.
 	var trap_free := 0
 	var arrivals := 0
 	var op := {}                ## The strike under way: {from: tick ordered, fire: first launch, first, hit: when the ships' and the last missiles should arrive, n, jets, asm: fired before it}
@@ -916,6 +920,9 @@ func step() -> void:
 	for m in missiles:
 		_step_missile(m)
 	_shells()
+	if tick % 5 == 0:
+		for f in fleets:
+			_deck(f)
 	_sweep()
 	if tick % TPS == 0:
 		_second()
@@ -1174,6 +1181,10 @@ func _hurt_ship(t: Ship, m: Missile) -> void:
 	t.by_what = [m.src, m.type]
 	h.hit(self, cell, int(_weapon[m.type].dmg) * 1000 / int(Data.SHIPS[t.type].stand), m.skim, from)
 	events.append(["hit", t, cell, from, m.type, m.src])
+	if t.slot < 0:
+		var r := 10 + int(_weapon[m.type].dmg) / 10
+		# Through the side most of it stays below deck.
+		_deck_blast(t, _deck_x(t, cell), from * 26 if from else rnd(40) - 12, r * 6 / 10 if from else r, t.by_what)
 	_fate(t)
 
 
@@ -1182,7 +1193,110 @@ func _shell_ship(t: Ship, dmg: int, by: Fleet, src: String) -> void:
 		return
 	t.by = by
 	t.by_what = [src, "guns"]
-	t.hull.shell(self, rnd(t.hull.n), dmg * 1000 / int(Data.SHIPS[t.type].stand))
+	var cell := rnd(t.hull.n)
+	t.hull.shell(self, cell, dmg * 1000 / int(Data.SHIPS[t.type].stand))
+	if t.slot < 0 and rnd(100) < 50:
+		_deck_blast(t, _deck_x(t, cell), rnd(60) - 30, 7, t.by_what)
+
+
+## Metres from the middle of a carrier to a section, forward is positive.
+func _deck_x(t: Ship, cell: int) -> int:
+	return int(Data.LONG[t.type]) * (46 * t.hull.n - 46 * (2 * cell + 1)) / (100 * t.hull.n)
+
+
+func _deck_cell(t: Ship, x: int) -> int:
+	return clampi((46 * int(Data.LONG[t.type]) - 100 * x) * t.hull.n / (92 * int(Data.LONG[t.type])), 0, t.hull.n - 1)
+
+
+## Nobody aims at parked jets, but whatever hits the carrier also hits what stands next to it. r in metres.
+func _deck_blast(t: Ship, x: int, y: int, r: int, what: Array) -> void:
+	var park: Array = Data.PARK[t.type]
+	for p in t.fleet.planes:
+		if not p.alive or p.spot < 0 or p.burns > 0:
+			continue
+		var d := IMath.dist(int(park[p.spot][0]) - x, int(park[p.spot][1]) - y)
+		if d <= r and rnd(100) < 70:
+			_deck_fire(p, 4 + rnd(16), what)
+		elif d <= r * 2 and rnd(100) < 45:
+			_deck_hurt(t, p, what)
+
+
+func _deck_fire(p: Jet, time: int, what: Array) -> void:
+	p.burns = tick + time
+	p.by_what = what
+	p.on_strike = false
+	p.st = P.REARM
+	p.timer = 1 << 40
+	events.append(["deck", p.fleet.carrier, p, "fire", what[0], what[1]])
+
+
+func _deck_hurt(t: Ship, p: Jet, what: Array) -> void:
+	p.by_what = what
+	p.on_strike = false
+	p.mend = true
+	var late := tick + roundi(Data.SHIPS[t.type].rearm * TPS) * (200 + rnd(150)) / heat()
+	p.timer = maxi(p.timer, late) if p.st == P.REARM else late
+	p.st = P.REARM
+	events.append(["deck", t, p, "hurt", what[0], what[1]])
+
+
+## Who stands where, and what burns.
+func _deck(f: Fleet) -> void:
+	var c := f.carrier
+	if not c.alive or not Data.PARK.has(c.type):
+		return
+	var park: Array = Data.PARK[c.type]
+	var taken := {}
+	for p in f.planes:
+		if p.raid or not p.alive:
+			continue
+		if p.st > P.QUEUED and p.st != P.REARM:
+			p.spot = -1
+		if p.spot >= 0:
+			taken[p.spot] = true
+	for p in f.planes:
+		if p.raid or not p.alive or p.spot >= 0 or (p.st > P.QUEUED and p.st != P.REARM):
+			continue
+		for i in park.size():
+			if not taken.has(i) and int(f.blocked.get(i, 0)) <= tick:
+				p.spot = i
+				taken[i] = true
+				break
+	for p in f.planes:
+		if not p.alive or p.spot < 0:
+			continue
+		var x := int(park[p.spot][0])
+		var cell := _deck_cell(c, x)
+		if p.burns == 0:
+			# A fire below comes up through the deck.
+			if tick % TPS == 0 and c.hull.fire[cell] > 300 and rnd(1000) < c.hull.fire[cell] / 40:
+				_deck_fire(p, 60 + rnd(60), [c.by_what[0] if c.by_what[0] else "Deck fire", "fire"])
+			continue
+		if tick < p.burns:
+			continue
+		p.burns = 0
+		if rnd(100) < 22:             # Put out in time.
+			p.timer = 0
+			_deck_hurt(c, p, p.by_what)
+			continue
+		# Fuel burns, weapons blow up and take the neighbours with them.
+		var arms := p.asm_n
+		for a: Array in p.aams:
+			arms += int(a[1])
+		var boom := arms > 0 and rnd(100) < 50
+		p.alive = false
+		f.blocked[p.spot] = tick + roundi(Data.CLEAR * TPS)
+		(c.by if c.by else _enemy(f.team)).stat.planes += 1
+		c.hull._ignite(cell, 110 if boom else 40)
+		events.append(["deck", c, p, "boom" if boom else "lost", p.by_what[0], p.by_what[1]])
+		if boom:
+			for o in f.planes:
+				if o.alive and o.spot >= 0 and o.burns == 0 and o != p:
+					var d := IMath.dist(int(park[o.spot][0]) - x, int(park[o.spot][1]) - int(park[p.spot][1]))
+					if d < 18 and rnd(100) < 38:
+						_deck_fire(o, 20 + rnd(50), p.by_what)
+					elif d < 26 and rnd(100) < 30:
+						_deck_hurt(c, o, p.by_what)
 
 
 ## Once a second for every ship: fire, water and the crew.
@@ -1197,7 +1311,7 @@ func _damage(s: Ship) -> void:
 	for p in s.hull.parts:
 		if p.kind == "hangar" and s.hull.fire[p.cell] > 350 and rnd(100) < 12:
 			for j in f.planes:
-				if not j.raid and (j.st == P.READY or j.st == P.REARM):
+				if not j.raid and j.alive and j.spot < 0 and (j.st == P.READY or j.st == P.REARM):
 					j.alive = false
 					events.append(["hangar", s, j])
 					break
@@ -1255,6 +1369,7 @@ func _step_plane(p: Jet) -> void:
 				# A strike leaves the deck almost twice as fast as a patrol.
 				f.deck_free = tick + roundi(Data.SHIPS[c.type].launch * TPS * (0.55 if p.on_strike else 1.0)) * 100 / c.hull.works("cats")
 				p.st = P.CAT
+				p.spot = -1
 				p.timer = tick + CAT
 				events.append(["cat", p])
 		P.CAT:
@@ -1308,6 +1423,7 @@ func _step_plane(p: Jet) -> void:
 		P.REARM:
 			if tick >= p.timer:
 				_arm(p)
+				p.mend = false
 				p.st = P.READY
 
 
