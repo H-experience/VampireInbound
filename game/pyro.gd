@@ -114,7 +114,7 @@ func step(delta: float) -> void:
 
 
 func seen(p: Vector2, room := 0.0) -> bool:
-	return b.on_screen.grow(room).has_point(p)
+	return b.on_screen.grow(room).has_point(p) or b.peek.rect.grow(room).has_point(p)
 
 
 # ---------------------------------------------------------------- what everything is made of
