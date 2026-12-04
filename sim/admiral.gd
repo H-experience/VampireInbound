@@ -221,12 +221,13 @@ func _move(spotted: Array[Sim.Ship], c: Sim.Ship) -> void:
 	for s in spotted:
 		if IMath.dist(s.lx - goal.x, s.ly - goal.y) < keep:
 			goal.x = s.lx - keep * f.face
-	# Not into the formation of a friend.
-	for o in friends:
-		if o.id < f.id and IMath.dist(goal.x - o.mx, goal.y - o.my) < 11 * Sim.U:
-			goal.y = o.my + (12 if f.hy > o.hy else -12) * Sim.U
-			if goal.y < 5 * Sim.U or goal.y > Sim.H - 5 * Sim.U:
-				goal.y = o.my + (12 if goal.y < Sim.H / 2 else -12) * Sim.U
+	# Not into the formation of a friend: the closest free place above or below, first on the side of the own home.
+	var way := (12 if f.hy > goal.y else -12) * Sim.U
+	for k: int in [0, 1, -1, 2, -2, 3, -3]:
+		var y := goal.y + k * way
+		if (k == 0 or y > 4 * Sim.U and y < Sim.H - 4 * Sim.U) and not friends.any(func(o: Sim.Fleet) -> bool: return o.id < f.id and IMath.dist(goal.x - o.mx, y - o.my) < 11 * Sim.U):
+			goal.y = y
+			break
 	goal.x = clampi(goal.x, 5 * Sim.U, Sim.W - 5 * Sim.U)
 	_say({"t": "marker", "x": goal.x, "y": goal.y})
 
