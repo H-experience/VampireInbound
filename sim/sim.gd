@@ -88,6 +88,7 @@ class Sub extends Ship:
 	var skin := 0
 	var empty := false          ## Going home for torpedoes and missiles.
 	var up := false             ## At the surface: less water comes in, but everybody sees it and guns reach it.
+	var rise := 0               ## Seconds it has wanted to come up, with somebody above it.
 	var fire_at := 0
 	var away_until := 0         ## Getting away after firing.
 	var search := 0

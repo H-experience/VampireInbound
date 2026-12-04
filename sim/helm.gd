@@ -2,7 +2,7 @@ class_name Helm
 extends RefCounted
 ## Who sails where: the formation, and keeping clear of wrecks and of each other. Works on the battle it is given and keeps nothing itself.
 ## Everything in the way is a circle as wide as it is long. It covers some of the courses a ship could take; she takes the free one closest to the way to her goal.
-## Submarines that are under water pass below everybody.
+## Submarines that are under water pass below everybody. One that had to come up keeps clear like a ship.
 
 const U := Sim.U
 const ROOM := U * 2 / 5          ## Water left between two hulls.
@@ -13,6 +13,7 @@ const SOON := 8 * Sim.TPS        ## also of those who should keep clear of her,
 const SIGHT := 9 * U             ## and how close something that lies still has to be.
 const FAR := 16 * U              ## Others further away than this don't matter.
 const FLOATS := [29 * Sim.TPS, 41 * Sim.TPS]      ## How long a wreck can be seen, escorts and carriers. See Sinking.SCRIPT.
+const RISE := U * 4 / 10         ## Water a submarine wants around it to come up.
 const RISES := 4 * Sim.TPS       ## A submarine that is lost at the surface takes a little longer.
 
 
@@ -32,10 +33,42 @@ static func look(sim: Sim) -> void:
 			_pace(s, maxi(s.want, s.speed))
 	for s: Sim.Sub in sim.subs:
 		if s.up and s.alive:
-			_pace(s, s.speed)
+			_pace(s, maxi(s.want, s.speed))
 	for s in sim.ships:
 		if s.alive:
 			_around(sim, s)
+	for s: Sim.Sub in sim.subs:
+		if s.up and s.alive:
+			_around(sim, s)
+		elif s.rise and s.alive:
+			s.push_x = 0
+			s.push_y = 0
+			_beside(sim, s)
+
+
+## A boat that wants to come up first moves out from below whatever floats there. Is there room above it now?
+static func room(sim: Sim, s: Sim.Sub) -> bool:
+	for w: Array in sim.wrecks:
+		if _gap(s, int(w[0]) - s.x, int(w[1]) - s.y, w[4], w[2], w[5]).z < RISE:
+			return false
+	for o in sim.ships:
+		if o.alive and _gap(s, o.x - s.x, o.y - s.y, o.dir, o.half, o.beam).z < RISE:
+			return false
+	for o: Sim.Sub in sim.subs:
+		if o.up and o != s and o.alive and _gap(s, o.x - s.x, o.y - s.y, o.dir, o.half, o.beam).z < RISE:
+			return false
+	return true
+
+
+static func _beside(sim: Sim, s: Sim.Sub) -> void:
+	for w: Array in sim.wrecks:
+		_nudge(s, int(w[0]) - s.x, int(w[1]) - s.y, w[4], w[2], w[5])
+	for o in sim.ships:
+		if o.alive:
+			_nudge(s, o.x - s.x, o.y - s.y, o.dir, o.half, o.beam)
+	for o: Sim.Sub in sim.subs:
+		if o.up and o != s and o.alive:
+			_nudge(s, o.x - s.x, o.y - s.y, o.dir, o.half, o.beam)
 
 
 static func _pace(s: Sim.Ship, v: int) -> void:
@@ -55,8 +88,11 @@ static func _goal(sim: Sim, s: Sim.Ship) -> void:
 	if s.slot >= 0:
 		gx += Sim.SLOTS[s.slot][0] * U * f.face
 		gy += Sim.SLOTS[s.slot][1] * U
-	gx = clampi(gx, 2 * U, Sim.W - 2 * U)
-	gy = clampi(gy, 2 * U, Sim.H - 2 * U)
+	berth(sim, s, clampi(gx, 2 * U, Sim.W - 2 * U), clampi(gy, 2 * U, Sim.H - 2 * U))
+
+
+## Sends her there, or next to it.
+static func berth(sim: Sim, s: Sim.Ship, gx: int, gy: int) -> void:
 	var same := gx == s.post_x and gy == s.post_y
 	s.post_x = gx
 	s.post_y = gy
@@ -90,6 +126,9 @@ static func _clear(sim: Sim, s: Sim.Ship, x: int, y: int, less: int) -> bool:
 	for o in sim.ships:
 		if o.want < 40 and absi(o.x - x) < o.half + own and o != s and o.alive and _near(o.x - x, o.y - y, o.half + own) and not _yields(o, s):
 			return false
+	for o: Sim.Sub in sim.subs:
+		if o.up and o.want < 40 and o != s and o.alive and _near(o.x - x, o.y - y, o.half + own) and not _yields(o, s):
+			return false
 	return true
 
 
@@ -97,7 +136,7 @@ static func _near(dx: int, dy: int, r: int) -> bool:
 	return absi(dx) < r and absi(dy) < r and dx * dx + dy * dy < r * r
 
 
-## In a fleet the ones further back in the list keep clear: escorts of the carrier, and new ships of old ones. Whoever can't, doesn't.
+## In a fleet the ones further back in the list keep clear: escorts of the carrier, new ships of old ones, and submarines of everybody. Whoever can't, doesn't.
 static func _yields(o: Sim.Ship, to: Sim.Ship) -> bool:
 	return o.fleet == to.fleet and o.slot > to.slot and o.hull.works("rudder") > 0 and o.hull.works("engine") > 0
 
@@ -137,9 +176,9 @@ static func _around(sim: Sim, s: Sim.Ship) -> void:
 			continue                       # They move apart.
 		_moving(s, o, SOON if o.want >= 40 and _yields(o, s) else AHEAD, a, d, mid, wide)
 	for o: Sim.Sub in sim.subs:
-		if o.up and o.alive and absi(o.x - x) <= FAR and absi(o.y - y) <= FAR:
+		if o.up and o.alive and o != s and absi(o.x - x) <= FAR and absi(o.y - y) <= FAR:
 			_nudge(s, o.x - x, o.y - y, o.dir, o.half, o.beam)
-			_moving(s, o, AHEAD, a, d, mid, wide)
+			_moving(s, o, SOON if o.want >= 40 and _yields(o, s) else AHEAD, a, d, mid, wide)
 	s.late = maxi(0, s.late + (EVERY if s.veer and s.want else -2 * EVERY))
 	if mid.is_empty():
 		s.veer = 0
@@ -176,15 +215,29 @@ static func _free(mid: PackedInt64Array, wide: PackedInt64Array, way: int) -> in
 
 ## The last resort: hulls that come too close drift apart sideways. p is where the other one is, seen from her.
 static func _nudge(s: Sim.Ship, px: int, py: int, dir: int, half: int, beam: int) -> void:
+	var g := _gap(s, px, py, dir, half, beam)
+	if g.z >= APART:
+		return
+	var d := maxi(1, IMath.dist(g.x, g.y))
+	s.tight = true
+	var f := clampi((APART - g.z) / 20, 0, 200)
+	s.push_x -= g.x * f / d
+	s.push_y -= g.y * f / d
+
+
+## The water between her and another hull (z), and the way to the other one where they are closest (x, y).
+static func _gap(s: Sim.Ship, px: int, py: int, dir: int, half: int, beam: int) -> Vector3i:
 	var near := s.half + half + APART
 	if absi(px) > near or absi(py) > near:
-		return
+		return Vector3i(px, py, APART)
 	var c := IMath.COS[s.dir]
 	var n := IMath.SIN[s.dir]
 	var h := s.half - s.beam
 	var oc := IMath.COS[dir]
 	var on := IMath.SIN[dir]
 	var oh := half - beam
+	var off := (on * px - oc * py) / IMath.ONE         ## How far she is from the keel line of the other one, and on which side.
+	var turned := (c * on - n * oc) / IMath.ONE
 	var best := 1 << 40
 	var bx := 0
 	var by := 0
@@ -209,17 +262,11 @@ static func _nudge(s: Sim.Ship, px: int, py: int, dir: int, half: int, beam: int
 			bx = x
 			by = y
 	var d := IMath.dist(bx, by)
-	var gap := d - s.beam - beam
-	if gap >= APART:
-		return
-	if d < U / 10:
-		bx = px
-		by = py
-		d = maxi(1, IMath.dist(px, py))
-	s.tight = true
-	var f := clampi((APART - gap) / 20, 0, 200)
-	s.push_x -= bx * f / d
-	s.push_y -= by * f / d
+	if d < U / 10 or absi(off) < absi(turned * h / IMath.ONE) and absi((c * py - n * px) / IMath.ONE) < absi(turned * oh / IMath.ONE):
+		# One on top of the other. The way out is straight away from the other keel.
+		var out := -1 if off >= 0 else 1
+		return Vector3i(-on * out, oc * out, -s.beam - beam)
+	return Vector3i(bx, by, d - s.beam - beam)
 
 
 static func _moving(s: Sim.Ship, o: Sim.Ship, ahead: int, a: int, d: int, mid: PackedInt64Array, wide: PackedInt64Array) -> void:
