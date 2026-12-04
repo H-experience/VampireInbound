@@ -140,7 +140,7 @@ func _models() -> Array[Callable]:
 		_page.add_child(_stage)
 		_stage._pic.visible = false
 		RenderingServer.force_draw(false)]
-	for a: Array in [["", Sinking.PAINT], ["", Sinking.DEPTH], ["", Sinking.SOLID], ["", Sinking.SHADE], ["f14b", Sinking.JET]]:
+	for a: Array in [["", Sinking.PAINT], ["", Sinking.DEPTH], ["", Sinking.SOLID], ["", Sinking.SHADE], ["", Sinking.FOAM], ["f14b", Sinking.JET], ["f14b", Sinking.SPOT]]:
 		out.append(func() -> void:
 			var x := MeshInstance3D.new()
 			x.mesh = Sinking.jet(a[0]).whole[0] if a[0] else Sinking.mesh("burke")

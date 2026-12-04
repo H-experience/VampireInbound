@@ -1,7 +1,9 @@
 class_name Sinking
 extends Node2D
-## The end of one ship. Her 3D model takes over from the sprite, seen by the same camera, so she can rear up, break and stand on end.
-## How she moves is a script of keys; fires, foam, splashes and the jets on deck follow wherever the hull is.
+## One damaged ship in 3D. Her model takes over from the sprite, seen by the same camera.
+## As long as she is afloat she lies in the water as ShipView.pose says: she leans, hangs down at one end and lies deep, and the jets on deck lean with her.
+## When she is lost, begin() carries on from exactly there: now she can rear up, break and stand on end.
+## How she moves then is a script of keys; fires, foam, splashes and the jets on deck follow wherever the hull is.
 
 enum How { CLASSIC, EARLY, LATE, PLUNGE, TURTLE, TURTLE_STERN, BLAST, GRAND, GRAND_ROLL, GRAND_BLAST }
 
@@ -14,9 +16,16 @@ const PAINT := preload("res://shaders/sinking.gdshader")
 const DEPTH := preload("res://shaders/sinking_depth.gdshader")
 const SOLID := preload("res://shaders/sinking_solid.gdshader")
 const SHADE := preload("res://shaders/sinking_shade.gdshader")
+const FOAM := preload("res://shaders/sinking_foam.gdshader")
+const SPOT := preload("res://shaders/sinking_spot.gdshader")
 const JET := preload("res://shaders/sinking_jet.gdshader")
 const BACK := Vector3(0, Art.TILT, Art.RISE)      ## Towards the camera.
-const SPAN := 1.9                                 ## Side of the picture in ship lengths.
+const SPAN := 1.9                                 ## Side of the picture in ship lengths,
+const CLOSE := 1.24                               ## and as long as she is afloat.
+const SIZES := [160, 240, 360, 540, 800, 1150, 1600, 2048]      ## Sides of the picture in pixels.
+const SUN := Vector3(-0.583, 0.720, -0.377)
+const BELLY := {"f14b": 2.3, "fa18c": 2.1, "su33": 2.4, "e2c": 2.4, "ka31": 2.3, "ka27": 2.3, "sh60": 2.1}      ## Metres from the wheels to the middle of its picture, see art/jets.py.
+const HELD := 99.0                                ## Grip of a jet that stays where it is.
 
 ## Keys of the whole ship: [second, degrees the low end hangs down, height of her middle in lengths, roll].
 ## Then the halves, from the moment she breaks: [second, degrees the broken end hangs down, distance from the middle, height, roll].
@@ -60,12 +69,14 @@ const SCRIPT := {
 
 static var next := -1       ## The lab asks for a certain one.
 static var _last := -1
+static var _afloat: Array[Sinking] = []      ## They take turns: only one of them is drawn anew in a frame.
 static var _meshes := {}
 static var _jets := {}
 
 var v                     ## The ship view.
 var b                     ## The battle.
 var how := How.CLASSIC
+var afloat := true
 var t := 0.0
 var long := 150.0          ## Her length in metres.
 var wide := 20.0          ## Half of her beam.
@@ -77,6 +88,8 @@ var snapped := false
 var over := false
 var jets: Array = []      ## On a carrier's deck, see _stand. at is on the ship, or in the world once it falls.
 var _port := SubViewport.new()
+var _cam := Camera3D.new()
+var _span := SPAN
 var _pic := Sprite2D.new()
 var _top := Node2D.new()
 var _ship := Node3D.new()
@@ -89,6 +102,9 @@ var _glow := 0.0
 var _white := 0.0
 var _draft := 8.0
 var _old: Array[Transform3D] = []
+var _soak := 0.0
+var _was := Vector2.ZERO
+var _extra := 0.0         ## How much more she leaned than the script knows.
 
 
 static func mesh(type: String) -> Mesh:
@@ -125,34 +141,116 @@ static func longest(carrier: bool) -> float:
 	return most
 
 
-func setup(view, fate: int, as_ := -1) -> Sinking:
+func setup(view) -> Sinking:
 	v = view
 	b = v.b
-	var h: Hull = v.s.hull
-	how = as_ if as_ >= 0 else choose(fate, v.s.slot < 0)
-	low_end = 1.0 if h.trim > 0 or (h.trim == 0 and randf() < 0.5) else -1.0
-	side = 1.0 if h.list > 0 or (h.list == 0 and randf() < 0.5) else -1.0
 	long = v.l / v.m1
 	var box := mesh(v.s.type).get_aabb()
 	wide = box.size.z * 0.5
 	high = ShipView.DECK.get(v.s.type, 8.0)
 	_draft = -box.position.y
+	_was = v.position
+	_span = CLOSE
+	_view(SIZES[0])
+	_pic.modulate = Color(0, 0, 0, 0)
+	_hull(0)
+	_top.draw.connect(_draw_chains)
+	_fit()
+	_apply(0.0)
+	if v.s.slot < 0:
+		_crew(0.0)
+		_place()
+	_afloat.append(self)
+	return self
+
+
+func _exit_tree() -> void:
+	_afloat.erase(self)
+
+
+## She is lost.
+func begin(fate: int, as_ := -1) -> Sinking:
+	_afloat.erase(self)
+	afloat = false
+	t = 0.0
+	var l0: Vector3 = v.lean
+	how = as_ if as_ >= 0 else choose(fate, v.s.slot < 0)
+	low_end = 1.0 if l0.y > 0.1 or (l0.y > -0.1 and randf() < 0.5) else -1.0
+	side = 1.0 if l0.x > 0.3 or (l0.x > -0.3 and randf() < 0.5) else -1.0
 	cut = (SCRIPT[how].cut + randf_range(-0.03, 0.03)) * long * -low_end
 	_script()
-	_stage()
+	_hull(1)
+	_hull(2)
+	_span = SPAN
+	_cam.size = SPAN * long
+	_pic.modulate = Color.WHITE
+	_top.modulate.a = 1.0
+	_fit()
 	if v.s.slot < 0:
 		_park()
 	_apply(0.0)
+	_place()
 	return self
+
+
+## In the water as the battle has her.
+func float_on(delta: float) -> void:
+	t += delta
+	var shift: Vector2 = (v.position - _was) / v.m1
+	_was = v.position
+	for j: Dictionary in jets:
+		if j.fall:          # It stays behind.
+			j.at -= Vector3(shift.x, 0, shift.y / Art.TILT)
+	_move()
+	if v.s.slot < 0:
+		_crew(delta)
+		_slide(delta)
+	var a: float = v.solid * v.shown
+	_pic.modulate = Color(a, a, a, v.solid)
+	_top.modulate.a = v.solid
+	if not v.visible or not _seen():
+		return
+	if _fit() or posmod(Engine.get_frames_drawn(), _afloat.size()) == _afloat.find(self):
+		_white = v.white
+		_apply(delta)
+		_place()
+		_top.queue_redraw()
+		_port.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## The picture needs as many pixels as it has on screen. Says whether that has changed.
+func _fit() -> bool:
+	var need: float = _span * v.l * b.cam.zoom.x * b.get_viewport().get_final_transform().get_scale().x
+	var now := _port.size.x
+	var want: int = SIZES[-1]
+	for s: int in SIZES:
+		if s >= need:
+			want = s
+			break
+	if not afloat:
+		want = maxi(want, 1400 if v.s.slot < 0 else 960)
+	var other: bool = want > now or (afloat and want < now and need < now * 0.55)
+	if other:
+		_port.size = Vector2i.ONE * want
+	_pic.scale = Vector2.ONE * _span * long * v.m1 / _port.size.x
+	return other
 
 
 # ---------------------------------------------------------------- the script
 
+## The first key is how she lies now. She does not come up or straighten again on her way to the others.
 func _script() -> void:
 	var l0: Vector3 = v.lean
-	_keys[0] = [[0.0, l0.y * 1.5 * low_end, -0.006 - 0.012 * l0.z, l0.x * 6.0 * side]]
+	var first := [0.0, l0.y * low_end, -l0.z / long, rad_to_deg(v.roll) * side]
+	_keys[0] = [first]
 	for k: Array in SCRIPT[how].whole:
-		_keys[0].append(k)
+		var q := k.duplicate()
+		if k[1] < 20.0:
+			q[2] = minf(k[2], first[2])
+		q[1] = maxf(k[1], first[1])
+		q[3] = maxf(k[3], first[3])
+		_keys[0].append(q)
+	_extra = _keys[0][-1][3] - SCRIPT[how].whole[-1][3]
 
 
 ## At this moment: [degrees, height, roll] of the whole ship or [degrees, distance, height, roll] of a half.
@@ -200,7 +298,10 @@ static func _turned(pitch: float, roll: float) -> Basis:
 
 
 func _move() -> void:
-	var ship := Transform3D(Basis(Vector3(cos(v.heading), 0, sin(v.heading)), Vector3.UP, Vector3(-sin(v.heading), 0, cos(v.heading))), Vector3.ZERO)
+	if afloat:
+		for i in 3: _pose[i] = v.pose
+		return
+	var ship: Transform3D = v.level()
 	var k := _at(_keys[0], t, 3)
 	var whole := Transform3D(_turned(deg_to_rad(-k[0] * low_end), deg_to_rad(k[2] * side)), Vector3(0, k[1] * long, 0))
 	_old = _pose.duplicate()
@@ -232,6 +333,8 @@ func _snap(k: Array) -> void:
 		var mid := _middle(i)
 		_keys[i] = [[0.0, -k[0] if i == 1 else k[0], cos(a) * mid / long * end, k[1] + sin(a) * mid / long, k[2]]]
 		for q: Array in SCRIPT[how]["low" if i == 1 else "high"]:
+			q = q.duplicate()
+			q[4] += _extra
 			_keys[i].append(q)
 	_half[0].visible = false
 	_half[1].visible = true
@@ -249,9 +352,9 @@ static func warm(at: Node, p: Vector2, types: Array) -> void:
 	o._view(64)
 	o._pic.scale = Vector2.ONE / 64.0
 	o._pic.modulate = Color(0, 0, 0, 0)
-	var all := [[mesh("burke"), [PAINT, DEPTH, SOLID, SHADE]]]
+	var all := [[mesh("burke"), [PAINT, DEPTH, SOLID, SHADE, FOAM]]]
 	for type: String in types:
-		all.append([jet(type).whole[0], [JET, SOLID]])
+		all.append([jet(type).whole[0], [JET, SOLID, SPOT]])
 	for a: Array in all:
 		for sh: Shader in a[1]:
 			var x := MeshInstance3D.new()
@@ -279,9 +382,9 @@ func _view(side_: int) -> void:
 	_port.handle_input_locally = false
 	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_port)
-	var cam := Camera3D.new()
+	var cam := _cam
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = SPAN * long
+	cam.size = _span * long
 	cam.transform = Transform3D(Basis(Vector3.RIGHT, Vector3(0, Art.RISE, -Art.TILT), BACK), BACK * long * 3.0)
 	cam.near = 1.0
 	cam.far = long * 6.0
@@ -304,51 +407,50 @@ func _view(side_: int) -> void:
 	add_child(_top)
 
 
-func _stage() -> void:
-	_view(1400 if v.s.slot < 0 else 960)
-	var m := mesh(v.s.type)
-	var meta: Dictionary = Art.meta[v.s.type]
-	var rest := [0.0]
-	var r := Art.frame(v.s.type, v.heading, 0.0, rest)
-	var size: Vector2 = Art.tex[v.s.type].get_size()
-	var facing: float = roundi(v.heading / TAU * 32.0) * TAU / 32.0
-	var burnt: Variant = v.hull.material.get_shader_parameter("burnt")
-	for i in 3:
-		var n := Node3D.new()
-		var mats: Array = []
-		for sh: Shader in [PAINT, DEPTH, SOLID, SHADE]:
-			var x := MeshInstance3D.new()
-			var q := ShaderMaterial.new()
-			q.shader = sh
-			q.set_shader_parameter("seed", fmod(v.s.id * 7.31, 50.0))
-			q.set_shader_parameter("cut", cut)
-			q.set_shader_parameter("keep", 0.0 if i == 0 else (low_end if i == 1 else -low_end))
-			q.render_priority = {PAINT: 2, DEPTH: 1, SOLID: 0, SHADE: 0}[sh]
-			x.mesh = m
-			x.material_override = q
-			x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if sh == SOLID else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			x.extra_cull_margin = long
-			n.add_child(x)
-			mats.append(q)
-		var p: ShaderMaterial = mats[0]
-		p.set_shader_parameter("sheet", Art.tex[v.s.type])
-		var per: float = meta.px / meta.length
-		var c := r.get_center() / size
-		p.set_shader_parameter("frame", Vector4(c.x, c.y, per / size.x, per / size.y))
-		p.set_shader_parameter("turn", Vector2(cos(facing), sin(facing)))
-		p.set_shader_parameter("team", Art.paint(v.s.team))
-		p.set_shader_parameter("burnt", burnt)
-		p.set_shader_parameter("sections", float(v.s.hull.n))
-		p.set_shader_parameter("len", long)
-		p.set_shader_parameter("murk", maxf(13.0, long * 0.07))
-		_ship.add_child(n)
-		n.visible = i == 0
-		_half.append(n)
-		_mats.append(mats)
-	_pic.scale = Vector2.ONE * SPAN * long * v.m1 / _port.size.x
-	_top.material = Art.material(v.s.team)
-	_top.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_top.draw.connect(_draw_jets)
+## The whole ship (0), or one half of it.
+func _hull(i: int) -> void:
+	var n := Node3D.new()
+	var mats: Array = []
+	for sh: Shader in [PAINT, DEPTH, SOLID, SHADE, FOAM]:
+		var x := MeshInstance3D.new()
+		var q := ShaderMaterial.new()
+		q.shader = sh
+		q.set_shader_parameter("seed", fmod(v.s.id * 7.31, 50.0))
+		q.set_shader_parameter("cut", cut)
+		q.set_shader_parameter("keep", 0.0 if i == 0 else (low_end if i == 1 else -low_end))
+		q.render_priority = {PAINT: 2, DEPTH: 1, SOLID: 0, SHADE: 0, FOAM: 3}[sh]
+		x.mesh = mesh(v.s.type)
+		x.material_override = q
+		x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if sh == SOLID else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		x.extra_cull_margin = long
+		n.add_child(x)
+		mats.append(q)
+	var p: ShaderMaterial = mats[0]
+	_dress(p, v.s.type, v.heading)
+	p.set_shader_parameter("team", Art.paint(v.s.team))
+	p.set_shader_parameter("burnt", v.hull.material.get_shader_parameter("burnt"))
+	p.set_shader_parameter("sections", float(v.s.hull.n))
+	p.set_shader_parameter("len", long)
+	p.set_shader_parameter("murk", maxf(13.0, long * 0.07))
+	_ship.add_child(n)
+	n.visible = i == 0
+	_half.append(n)
+	_mats.append(mats)
+
+
+## Which of its sprites a model wears: the one for this heading.
+static func _dress(p: ShaderMaterial, type: String, dir: float) -> void:
+	p.set_shader_parameter("head", Vector2(cos(dir), sin(dir)))
+	var facing: float = roundi(dir / TAU * 32.0) * TAU / 32.0
+	var turn := Vector2(cos(facing), sin(facing))
+	if p.get_shader_parameter("sheet") and p.get_shader_parameter("turn") == turn:
+		return
+	var size: Vector2 = Art.tex[type].get_size()
+	var per: float = Art.meta[type].px / Art.meta[type].length
+	var c := Art.frame(type, dir).get_center() / size
+	p.set_shader_parameter("sheet", Art.tex[type])
+	p.set_shader_parameter("frame", Vector4(c.x, c.y, per / size.x, per / size.y))
+	p.set_shader_parameter("turn", turn)
 
 
 func _light(from: Vector3, c: Color, energy: float, shadow: bool) -> void:
@@ -365,25 +467,38 @@ func _light(from: Vector3, c: Color, energy: float, shadow: bool) -> void:
 
 func _apply(delta: float) -> void:
 	_move()
-	_white = move_toward(_white, 0.0, delta * 2.5)
+	if afloat:
+		_soak = v.soak
+		_dress(_mats[0][0], v.s.type, v.heading)
+		_mats[0][0].set_shader_parameter("burnt", v.hull.material.get_shader_parameter("burnt"))
+	else:
+		_white = move_toward(_white, 0.0, delta * 2.5)
+		_soak = move_toward(_soak, 0.0, delta * 0.2)
 	_glow = move_toward(_glow, 0.22, delta * 0.11) if snapped else 0.0
-	for i in 3:
+	for i in _half.size():
 		var n := _half[i]
 		if not n.visible:
 			continue
 		n.transform = _pose[i]
 		var p: ShaderMaterial = _mats[i][0]
-		p.set_shader_parameter("look", 1.0 - smoothstep(0.5, 5.0, t))
+		p.set_shader_parameter("look", _look())
+		p.set_shader_parameter("soak", _soak)
+		_mats[i][4].set_shader_parameter("soak", _soak)
 		p.set_shader_parameter("ray", _pose[i].basis.inverse() * BACK)
 		p.set_shader_parameter("glow", _glow)
 		p.set_shader_parameter("white", _white)
+
+
+## 1 as long as she wears her sprite.
+func _look() -> float:
+	return 1.0 if afloat else 1.0 - smoothstep(0.5, 5.0, t)
 
 
 # ---------------------------------------------------------------- where things are
 
 ## From the 3D world around her to the battle's map.
 func on_map(p: Vector3) -> Vector2:
-	return v.position + Vector2(p.x, p.z * Art.TILT - p.y * Art.RISE) * v.m1
+	return v.position + position + Vector2(p.x, p.z * Art.TILT - p.y * Art.RISE) * v.m1
 
 
 func _part(x: float) -> int:
@@ -413,6 +528,8 @@ func step(delta: float) -> void:
 	if over:
 		return
 	t += delta
+	position = position.lerp(Vector2.ZERO, 1.0 - exp(-2.0 * delta))
+	_fit()
 	_apply(delta)
 	var on: bool = v.shown > 0.0 and _seen()
 	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
@@ -540,7 +657,7 @@ func _effects(delta: float) -> void:
 			continue
 		var p := on_map(w)
 		var g := minf(f, 1.15)
-		b.smoke.add(p - Vector2(0, 18 * g), randf_range(34, 72) * g, randf_range(2.0, 4.2), Puffs.SMOKE, Color(0.09, 0.085, 0.08, 0.45))
+		b.smoke.add(p - Vector2(0, 18 * g), randf_range(34, 72) * g, randf_range(2.0, 4.2), Puffs.PLUME, Color(0.09, 0.085, 0.08, 0.45))
 		if randf() < 0.6:
 			b.smoke.add(p, randf_range(15, 30) * g, 0.6, Puffs.FIRE, Color.WHITE)
 	# Foam and air wherever the hull goes through the surface.
@@ -617,22 +734,97 @@ func _last_breath() -> void:
 
 # ---------------------------------------------------------------- the jets on deck
 
+## From now on nobody holds them. Those with chains hold longer.
 func _park() -> void:
-	var park: Array = Data.PARK[v.s.type]
+	var have := {}
+	for j: Dictionary in jets:
+		have[j.id] = true
 	for q: Array in v.parked:
-		_stand(q[0], park[q[1]])
+		if not have.has(q[2]) and not v.rolling.has(q[2]) and not v.husks.any(func(k: Array) -> bool: return k[4] == q[2]):
+			_stand(q[0], Data.PARK[v.s.type][q[1]])
+	for q: Array in v.rolling.values():        # On their way to the catapult or out of the wires.
+		_stand(q[0], [q[1], q[2], q[3]])
 	for k: Array in v.husks:
-		var j := _stand(k[0], park[k[1]])
-		j.burnt = 1.0
-		if k[3]:
-			_split(j, ["front", "back"])
-		j.dead = true
+		_husk(k)
+	for j: Dictionary in jets:
+		if j.burnt == 0.0 and not j.fall:
+			j.grip = randf_range(3.6, 5.5) if j.chained else randf_range(1.3, 3.2)
+			if j.fire:
+				j.hot = 10.0
+				j.fuse = randf_range(0.8, 4.0)
+
+
+## A jet that burnt out, see ShipView.husks. If it is here already it stays where it has got to.
+func _husk(k: Array) -> void:
+	if k.size() > 5:
+		return
+	var j: Dictionary = {}
+	for o: Dictionary in jets:
+		if o.id == k[4]: j = o
+	if j.is_empty():
+		j = _stand(k[0], Data.PARK[v.s.type][k[1]])
+	j.id = -1
+	j.burnt = 1.0
+	j.fire = false
+	j.chained = false
+	j.dead = true
+	j.grip = randf_range(0.9, 2.4)
+	j.born = k[2]
+	if k[3]:
+		_split(j, ["front", "back"])
+	k.append(j)
+
+
+## What stands on deck now, as long as she is afloat. Their places belong to the battle: they are held there.
+## Only one that burns may slip a little on a deck that leans, and what has burnt out goes where it wants.
+func _crew(delta: float) -> void:
+	var there := {}
+	var steep: bool = absf(v.lean.x) > 7.0
+	for p: Sim.Jet in v.s.fleet.planes:
+		if not p.raid and p.alive and p.spot >= 0 and p.st in ShipView.PARKED:
+			there[p.id] = p
+	for k: Array in v.husks:
+		_husk(k)
+		var age: float = (b.sim.tick - k[2] + b.alpha) / Sim.TPS
+		if delta > 0.0 and not k[5].fall and age < 14.0:
+			v.smoulder(on_map(_pose[0] * k[5].at), age)
+	for j: Dictionary in jets:
+		if j.id < 0:
+			if j.born >= 0 and not j.fall and (b.sim.tick - j.born) / Sim.TPS > Data.CLEAR - 8.0:      # The deck crew pushes it over the low side.
+				var way := signf(v.lean.x) if absf(v.lean.x) > 3.0 else (signf(j.at.z) if j.at.z != 0.0 else 1.0)
+				j.grip = 0.0
+				j.vel.z = move_toward(j.vel.z, way * 7.5, delta * 5.0)
+			continue
+		var p: Sim.Jet = there.get(j.id)
+		if not p or p.spot != j.spot:
+			j.gone = true
+			continue
+		there.erase(j.id)
+		j.tint = ShipView.tint(p)
+		j.chained = j.hold and absf(v.lean.x) > 7.0
+		if p.burns > 0 and not j.fire:
+			j.free = randf_range(3.0, 9.0)
+		j.fire = p.burns > 0
+		j.grip = 1.1 if j.fire and steep and j.free > 0.0 else HELD
+		if j.grip == HELD:
+			j.vel = Vector3.ZERO
+		if delta > 0.0:
+			v.burn(p, on_map(_pose[0] * j.at))
+	for p: Sim.Jet in there.values():
+		var j := _stand(p.type, Data.PARK[v.s.type][p.spot])
+		j.id = p.id
+		j.spot = p.spot
+		j.grip = HELD
+		j.tint = ShipView.tint(p)
+		j.fire = p.burns > 0
+	v.husks = v.husks.filter(func(k: Array) -> bool: return (b.sim.tick - k[2]) / Sim.TPS <= Data.CLEAR and not k[5].has("gone"))
 
 
 func _stand(type: String, a: Array) -> Dictionary:
 	var j := {"type": type, "size": b.JET[type] * 0.62, "at": Vector3(a[0], high + 2.0, a[1]), "dir": float(a[2]), "vel": Vector3.ZERO, "r": 7.0,
 		"fall": false, "wet": 0.0, "grip": randf_range(1.3, 3.2), "spin": randf_range(-0.6, 0.6), "turn": Basis(), "whirl": Vector3.ZERO,
-		"part": "", "lift": 0.0, "low": 0.0, "lean": 0.0, "dead": false, "burnt": 0.0, "fuse": INF, "hot": 0.0}
+		"part": "", "lift": 0.0, "low": 0.0, "lean": 0.0, "dead": false, "burnt": 0.0, "fuse": INF, "hot": 0.0,
+		"id": -1, "spot": -1, "tint": Color.WHITE, "fire": false, "free": 0.0, "chained": false, "hold": randf() < 0.45, "born": -1}
 	jets.append(j)
 	_model(j)
 	return j
@@ -653,7 +845,7 @@ static func jet(type: String) -> Dictionary:
 func _model(j: Dictionary) -> void:
 	var m: Mesh = jet(j.type)["whole" if j.part == "" else j.part][0]
 	var n := Node3D.new()
-	for sh: Shader in [JET, SOLID]:
+	for sh: Shader in [JET, SOLID, SPOT]:
 		var x := MeshInstance3D.new()
 		var q := ShaderMaterial.new()
 		q.shader = sh
@@ -661,7 +853,11 @@ func _model(j: Dictionary) -> void:
 			q.render_priority = 3
 			q.set_shader_parameter("seed", randf() * 50.0)
 			q.set_shader_parameter("team", Art.paint(v.s.team))
+			q.set_shader_parameter("belly", BELLY[j.type])
 			j.mat = q
+		elif sh == SPOT:
+			q.render_priority = 2
+			j.shade = x
 		x.mesh = m
 		x.material_override = q
 		x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if sh == SOLID else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -710,6 +906,7 @@ func _slide(delta: float) -> void:
 			j.dir += (j.spin + wrapf(v2.angle() - j.dir, -PI / 2.0, PI / 2.0) * 0.7) * delta * minf(1.0, v2.length() / 8.0)
 			j.vel = Vector3(v2.x, 0, v2.y)
 			j.at += j.vel * delta
+			j.free -= v2.length() * delta
 			if randf() < delta * 5.0:
 				b._sparks.append(["scrap", on_map(_pose[i] * j.at), Vector2.from_angle(randf() * TAU) * 30.0, 0.0, 0.35, 0.6])
 		var w: Vector3 = _pose[i] * j.at
@@ -718,8 +915,10 @@ func _slide(delta: float) -> void:
 			if randf() < delta * 22.0:
 				b.smoke.add(on_map(w), randf_range(14, 30), randf_range(0.35, 0.6), Puffs.FIRE, Color.WHITE)
 			if randf() < delta * 9.0:
-				b.smoke.add(on_map(w) - Vector2(0, 10), randf_range(26, 48), randf_range(1.5, 2.8), Puffs.SMOKE, Color(0.07, 0.065, 0.06, 0.55))
+				b.smoke.add(on_map(w) - Vector2(0, 10), randf_range(26, 48), randf_range(1.5, 2.8), Puffs.PLUME, Color(0.07, 0.065, 0.06, 0.55))
 		var off: bool = absf(j.at.z) > wide * 0.93 or absf(j.at.x) > long * 0.5 or (snapped and _part(j.at.x) != i) or g.y > -1.0
+		if afloat and j.id >= 0:
+			continue
 		if off and w.y > 1.0:
 			_let_go(j)
 			# Over the edge: the side that has no deck under it goes first.
@@ -789,6 +988,14 @@ func _crash(delta: float) -> void:
 			var way := d.normalized()
 			var hard: float = Vector2(j.vel.x - o.vel.x, j.vel.z - o.vel.z).dot(way)
 			if hard <= 0.05:
+				continue
+			if afloat and (j.id >= 0 or o.id >= 0):      # The other one is held and stops it.
+				var loose := j if j.id < 0 else o
+				var out := way if loose == j else -way
+				var v3 := Vector2(loose.vel.x, loose.vel.z)
+				v3 -= out * maxf(0.0, v3.dot(out)) * 1.1
+				loose.vel = Vector3(v3.x, 0, v3.y)
+				_bump(loose, hard, booms)
 				continue
 			# The one that stood still is dragged along.
 			var push := way * hard * 0.6
@@ -882,10 +1089,28 @@ func _blow(j: Dictionary) -> void:
 
 
 func _place() -> void:
+	var look := _look()
+	var decks := []
+	for i in 3:          # Which way the deck faces, how far away it is, and the light. It falls further down the slope than in nature.
+		var up := _pose[i].basis.y
+		decks.append([Vector4(up.x, up.y, up.z, up.dot(_pose[i] * Vector3(0, high + 0.2, 0))), (SUN - Vector3(up.x, 0, up.z) * 1.5).normalized()])
 	for j in jets:
 		_place_one(j)
-		j.mat.set_shader_parameter("burnt", j.burnt)
-		j.mat.set_shader_parameter("white", _white * 0.5)
+		var m: ShaderMaterial = j.mat
+		m.set_shader_parameter("burnt", j.burnt)
+		m.set_shader_parameter("white", _white * 0.5)
+		var own: float = look if j.part == "" and not j.fall else 0.0
+		m.set_shader_parameter("look", own)
+		if own > 0.0:
+			_dress(m, "f14b_swept" if j.type == "f14b" else j.type, v.heading + j.dir)
+			m.set_shader_parameter("tint", Vector3(j.tint.r, j.tint.g, j.tint.b))
+		var x: MeshInstance3D = j.shade
+		x.visible = look > 0.0 and not j.fall
+		if x.visible:
+			var i := _part(j.at.x)
+			x.material_override.set_shader_parameter("deck", decks[i][0])
+			x.material_override.set_shader_parameter("sun", decks[i][1])
+			x.material_override.set_shader_parameter("strength", 0.42 * look)
 
 
 func _place_one(j: Dictionary) -> void:
@@ -900,10 +1125,16 @@ func _place_one(j: Dictionary) -> void:
 	n.transform = _pose[_part(j.at.x)] * Transform3D(own.scaled(Vector3.ONE * k), Vector3(j.at.x, high + 0.1 + j.lift, j.at.z))
 
 
-## The sprites, until the models have taken over.
-func _draw_jets() -> void:
-	if t > 0.9:
+## Some are lashed down on a deck that leans.
+func _draw_chains() -> void:
+	if b.cam.zoom.x < 0.8:
 		return
 	for j in jets:
-		if j.part == "" and not j.fall and j.burnt == 0.0:
-			Art.draw(_top, "f14b_swept" if j.type == "f14b" else j.type, on_map(_pose[_part(j.at.x)] * j.at) - v.position, v.heading + j.dir, j.size, Color(1, 1, 1, 1.0 - smoothstep(0.1, 0.9, t)))
+		if not j.chained or j.fall or j.part != "" or (j.vel as Vector3).length() > 0.3:
+			continue
+		var at: Transform3D = _pose[_part(j.at.x)]
+		for q: Vector2 in [Vector2(0.3, 0.16), Vector2(0.3, -0.16), Vector2(-0.28, 0.2), Vector2(-0.28, -0.2)]:
+			var out: Vector2 = q.rotated(j.dir) * j.size / v.m1
+			var from: Vector3 = at * Vector3(j.at.x + out.x * 0.5, high + 2.4, j.at.z + out.y * 0.5)
+			var to: Vector3 = at * Vector3(j.at.x + out.x * 1.2, high, j.at.z + out.y * 1.2)
+			_top.draw_line(on_map(from) - v.position - position, on_map(to) - v.position - position, Color(0.06, 0.06, 0.05, 0.7), 0.6)

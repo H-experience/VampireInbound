@@ -7,6 +7,7 @@ const U := Sim.U
 const TPS := Sim.TPS
 const PRESS := 700            ## Percent of the normal force of the water on a submerged boat.
 const LOST := 40 * TPS         ## How long everybody keeps searching where a submarine was last heard.
+const WAIT := 8                ## Seconds a boat that has to come up waits at most until nobody is above it.
 const ARMS := 3 * U            ## Decoys work against a torpedo that is closer than this.
 const POSTS := [[8, -5], [8, 5], [-4, 0]]
 
@@ -54,7 +55,7 @@ static func _care(sim: Sim, s: Sim.Sub, home: bool) -> void:
 	var f := s.fleet
 	var h := s.hull
 	var mine := f.care == s.id
-	h.press = 100 if s.up or home else PRESS
+	h.press = 100 if s.up or home else (PRESS / 2 if s.rise else PRESS)
 	h.step(sim, (Data.FOCUS if mine else 100) * (2 if home else 1), f.care_cell if mine else -1, home and sim.defcon() > 1)
 	if h.fate == Hull.Fate.ABANDONED and not s.up:      # Nobody gets out down there.
 		h.fate = Hull.Fate.AFLOAT
@@ -63,12 +64,26 @@ static func _care(sim: Sim, s: Sim.Sub, home: bool) -> void:
 		lost(sim, s)
 		return
 	if not s.up and not home and (h.flooded() > 30 or h.reason) and not h.parts.any(func(p: Hull.Part) -> bool: return p.kind == "tanks" and p.wreck):
-		s.up = true
-		s.asm_queue.clear()
-		sim.events.append(["sub_up", s])
+		s.rise += 1
+		if s.rise > WAIT or Helm.room(sim, s):      # Not into the keel of somebody.
+			s.up = true
+			s.rise = 0
+			s.course = s.dir
+			s.asm_queue.clear()
+			sim.events.append(["sub_up", s])
 	elif s.up and h.flooded() < 12 and h.works("control") > 0:
 		s.up = false
+		s.veer = 0
+		s.push_x = 0
+		s.push_y = 0
+		s.brake = false
+		s.tight = false
 		sim.events.append(["sub_down", s])
+	elif s.rise:         # The crew has stopped the water after all.
+		s.rise = 0
+		s.push_x = 0
+		s.push_y = 0
+		s.tight = false
 	if not s.wound and (s.up or h.flooded() > 14 or (h.wrecks() > 0 and sim.defcon() > 1) or h.works("tubes") + h.works("asm") == 0):
 		s.wound = true
 		sim.events.append(["sub_home", s])
@@ -91,17 +106,23 @@ static func _step_sub(sim: Sim, s: Sim.Sub) -> void:
 	var want := 0
 	if absi(dx) + absi(dy) > U / 2:
 		want = s.pace * s.hull.works("engine") / 100 * (60 if s.up or s.hull.flooded() > 25 else 100) / 100
-		var a := IMath.angle(dx, dy)
+		s.want = want
+		var a := (IMath.angle(dx, dy) + s.veer) & 1023       # Only at the surface there is something to go around.
+		s.course = a
 		if s.hull.works("rudder") > 0:
-			s.dir = IMath.turn(s.dir, a, 4)
+			s.dir = IMath.turn(s.dir, a, 1 if s.up and s.tight else 4)
+			if s.brake:
+				want /= 3
 		else:
 			s.dir = (s.dir + int(sim.tick % 3 == 0)) & 1023
-			want /= 2
+			want = 0 if s.brake else want / 2
 		if absi(((a - s.dir + 512) & 1023) - 512) > 128:
 			want /= 2
+	else:
+		s.want = 0
 	s.speed += clampi(want - s.speed, -3, 3)
-	s.x = clampi(s.x + IMath.COS[s.dir] * s.speed / IMath.ONE, U, Sim.W - U)
-	s.y = clampi(s.y + IMath.SIN[s.dir] * s.speed / IMath.ONE, U, Sim.H - U)
+	s.x = clampi(s.x + IMath.COS[s.dir] * s.speed / IMath.ONE + s.push_x, U, Sim.W - U)
+	s.y = clampi(s.y + IMath.SIN[s.dir] * s.speed / IMath.ONE + s.push_y, U, Sim.H - U)
 	# Its part of a strike. Everybody can see where the missiles come from.
 	while not s.asm_queue.is_empty() and s.asm_queue[0][0] <= sim.tick and s.hull.works("asm") > 0:
 		var q: Array = s.asm_queue.pop_front()
@@ -119,8 +140,12 @@ static func _think(sim: Sim, s: Sim.Sub) -> void:
 	elif s.torps == s.tubes and s.asm_n >= s.asm_max / 4:
 		s.empty = false
 	if s.wound or s.empty:
-		s.gx = f.hx
-		s.gy = clampi(f.hy + (s.id % 5 - 2) * 4 * U, 3 * U, Sim.H - 3 * U)
+		var y := clampi(f.hy + (s.id % 5 - 2) * 4 * U, 3 * U, Sim.H - 3 * U)
+		if s.up:
+			Helm.berth(sim, s, f.hx, y)
+		else:
+			s.gx = f.hx
+			s.gy = y
 		return
 	if sim.tick < s.away_until:
 		return

@@ -1,6 +1,6 @@
 # Where this is
 
-- Rounds 1 to 7 are approved and on `main`. Round 8 (submarines, new command bar, journal and debrief, ships that steer around wrecks) is on the branch `round8`, PR #6, waiting for QA. The QA page is "Vampire Inbound QA"; notes are in its collection `notes_round8`.
+- Rounds 1 to 8 are approved and on `main`. Round 9 (polish: colours by nation, B-52H, leaning decks, loading screen, larger texts, finds of a review) is on the branch `round9`, PR #7, waiting for QA. The QA page is "Vampire Inbound QA"; notes are in its collection `notes_round9`.
 - Every change ends with a new QA round: clips from `qa/lab.gd`, recorded by `qa/record.py`, and `qa/page.html` with `ROUND` and `CLIPS` changed.
 
 # What the admiral (the user) wants
@@ -19,5 +19,5 @@
 
 # Known and left
 
-- Surfaced submarines don't steer around ships themselves, ships steer around them.
-- Jets on a carrier that only lists, without sinking, are still flat pictures.
+- A submarine at the surface is still a flat picture until it sinks, only ships lean.
+- On the very first start on a machine the loading bar stands still for about a second, while the driver compiles two large shaders.

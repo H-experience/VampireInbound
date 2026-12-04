@@ -4,6 +4,7 @@ extends Node
 
 const CLIPS := {   # seconds, side, zoom
 	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
+	"lean": [66.0, "usa", 2.6], "lean_rus": [44.0, "russia", 2.6], "low": [40.0, "usa", 0.95], "surfaced": [56.0, "usa", 1.3],
 	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
 	"passing": [62.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
@@ -140,6 +141,17 @@ func place(fleet: int, x: int, y: int) -> void:
 	for p in f.planes:
 		if not p.raid:
 			p.x = f.mx; p.y = f.my; p.px = p.x; p.py = p.y
+
+
+## Lets water into a ship on one side, and nobody pumps: the crew of the lab decides how far she leans. Sections from a to z, percent.
+func flood(s: Sim.Ship, a: int, z: int, side: int, full: int) -> void:
+	for i in s.hull.n:
+		if i >= a and i <= z and (absi(s.hull.list) < 230 and s.hull.flooded() < 80 or full < 30):
+			s.hull.water[i] = move_toward(s.hull.water[i], Hull.FULL * full / 100, 2500)
+			s.hull.side[i] = side * 100
+		s.hull.hole[i] = 0
+	s.hull.ballast = 0
+	s.hull._lean()
 
 
 ## Moves a submarine, heading that way.
@@ -1292,3 +1304,119 @@ func _settings(m: Control) -> void:
 		b.hud.menu = true
 		b.paused = true
 		part[0] = b.hud._sliders)
+
+
+## A carrier takes hits on one side and leans more and more. The crew gets her back up, then she is hit again and goes down.
+func _lean(nation := 0) -> void:
+	_deckfire(nation)
+	cue.clear()
+	var c := b.me.carrier
+	c.dir = 30 if nation == 0 else 960
+	b.sim.fleets[0].hx = -99 * Sim.U
+	b.sim.fleets[1].hx = 199 * Sim.U
+	var blast := func(cell: int, weapon: String) -> void:
+		_strike_at(c, weapon, cell, 1 if nation == 0 else -1)
+		c.by_what = ["tu22m3" if nation == 0 else "fa18c", weapon]
+		b.sim._deck_blast(c, b.sim._deck_x(c, cell), 16 if nation == 0 else -18, (10 if nation == 0 else 16) + int(Data.WEAPONS[weapon].dmg) / 10, c.by_what)
+	var full := [0]
+	var way := 1 if nation == 0 else -1
+	at(2.0, func() -> void: blast.call(6 if nation == 0 else 4, "harpoon"); full[0] = 34)
+	at(8.0, func() -> void: blast.call(9, "harpoon"); full[0] = 66)
+	if nation == 0:
+		at(14.0, func() -> void: blast.call(4, "harpoon"); full[0] = 100)
+		at(32.0, func() -> void: full[0] = 25)
+		at(48.0, func() -> void: blast.call(8, "granit"); full[0] = 80)
+	at(54.0 if nation == 0 else 24.0, func() -> void:
+		c.hull.fate = Hull.Fate.SUNK
+		b.sim._fate(c))
+	for i in 130:
+		at(1.0 + i * 0.5, func() -> void:
+			if c.alive and full[0]: flood(c, 5, 9, way, full[0]))
+	cue.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	follow = func() -> void:
+		b.hud.over = minf(b.hud.over, 3.0)
+		b.cam.position = b.pos(c.x, c.y) if c.alive else b.cam.position
+
+
+func _lean_rus() -> void:
+	_lean(1)
+
+
+## Every type at normal zoom, more and more water on one side, down by the bow or the stern. One of each stays dry to compare.
+func _low() -> void:
+	_empty()
+	b.reveal = true
+	b.hud.visible = false
+	var held: Array = []
+	for f in b.sim.fleets:
+		f.subs.clear()
+		for s in f.ships: s.y = 2 * Sim.U
+	b.sim.subs.clear()
+	var types := ["burke", "ticonderoga", "sovremenny", "slava", "kirov", "nimitz", "kuznetsov"]
+	for i in types.size():
+		for k in 2:
+			var type: String = types[i]
+			var team := 0 if type in ["burke", "ticonderoga", "nimitz"] else 1
+			var x := 47 + (k * 7.6 - 3.8 if i < 5 else (k * 7.6 - 3.8))
+			var y := 25.6 + i * 1.45 + (0.5 if i == 5 else (1.5 if i == 6 else 0.0))
+			var s := b.sim._add_ship(b.sim.fleets[team], type, int(x * Sim.U), int(y * Sim.U), 5 if i < 5 else -1)
+			var q := [s, s.x, s.y, [0, 60, 500, 20, 1000, 8, 530][i]]
+			held.append(q)
+			s.sams.clear()
+			s.gun = []
+			s.ciws = 0
+			s.asm_n = 0
+			if k == 1:
+				at(1.0, func() -> void: _strike_at(s, "harpoon", 4, 1 if i % 2 else -1))
+				for n in 80:
+					at(1.5 + n * 0.5, func() -> void: flood(s, 1 if i % 3 else s.hull.n / 2, s.hull.n / 2 if i % 3 else s.hull.n - 2, 1 if i % 2 else -1, mini(95, 4 + n)))
+	cue.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	follow = func() -> void:
+		look(47, 31.2)
+		for h: Array in held:
+			h[0].x = h[1]; h[0].y = h[2]; h[0].px = h[1]; h[0].py = h[2]
+			h[0].dir = h[3]
+			h[0].speed = 0
+
+
+## A fleet under way, and a submarine of theirs and one of ours have to come up in the middle of it.
+func _surfaced() -> void:
+	place(0, 34, 30)
+	place(1, 92, 30)
+	b.reveal = true
+	b.hud.visible = false
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	for f in b.sim.fleets:
+		f.planes.clear()
+		f.subs.clear()
+		for s in f.ships:
+			s.ciws = 0
+			s.gun = []
+			s.rbu = ""
+			s.rocket = ""
+	b.sim.planes.clear()
+	b.sim.subs.clear()
+	b.me.hx = 8 * Sim.U
+	var c := b.me.carrier
+	b.order({"t": "marker", "x": 64 * Sim.U, "y": 30 * Sim.U})
+	var wet: Array = []
+	var comes := func(team: int, type: String, x: float, y: float, dir: int) -> void:
+		var s := b.sim._add_sub(b.sim.fleets[team], type, c.x + int(x * Sim.U), c.y + int(y * Sim.U))
+		s.dir = dir
+		s.torps = 0
+		s.seen = b.sim.tick
+		wet.append(s)
+	at(0.5, func() -> void: comes.call(0, "losangeles", 9.0, 0.6, 500))
+	at(0.6, func() -> void: comes.call(1, "oscar", 5.2, -1.5, 300))
+	at(22.0, func() -> void: comes.call(0, "losangeles", 0.3, 0.2, 200))
+	for i in 110:
+		at(4.0 + i * 0.5, func() -> void:
+			for s: Sim.Sub in wet:
+				s.hull.hands = 0
+				for k in s.hull.n: s.hull.water[k] = Hull.FULL * s.hull.sinks / 100 * 45 / 100)
+	cue.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	eye = Vector2(37, 30)
+	follow = func() -> void:
+		eye = eye.lerp(Vector2(c.x, c.y) / Sim.U + Vector2(3.0, 0.5), 0.02)
+		b.cam.position = eye * Battle.PX

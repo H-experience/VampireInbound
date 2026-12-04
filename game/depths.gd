@@ -105,7 +105,7 @@ func trails(tick: int) -> void:
 		if o.s.up:
 			for i in h.n:
 				if h.fire[i] > 0 and randf() < 0.12 + h.fire[i] / 2500.0:
-					b.smoke.add(spot(o, 0.46 - 0.92 * (i + 0.5) / h.n) - Vector2(0, 12), randf_range(34, 66), randf_range(2.0, 4.0), Puffs.SMOKE, Color(0.1, 0.1, 0.1, 0.55))
+					b.smoke.add(spot(o, 0.46 - 0.92 * (i + 0.5) / h.n) - Vector2(0, 12), randf_range(34, 66), randf_range(2.0, 4.0), Puffs.PLUME, Color(0.1, 0.1, 0.1, 0.55))
 			if tick % 4 == 0:
 				b.foam.add(spot(o, randf_range(-0.5, 0.5), 0.05 * (1 if randf() < 0.5 else -1)), randf_range(24, 44), 2.0, Puffs.SMOKE, Color(0.88, 0.97, 1, 0.5))
 		for i in h.n:      # Air from every hole.
@@ -377,7 +377,7 @@ func _lost(o: Boat, delta: float) -> void:
 		return
 	o.deep = move_toward(o.deep, 0.0, delta * 0.5)
 	if t > 4.2 and t < 8.0 and randf() < delta * 9.0:
-		b.smoke.add(spot(o, 0.1) - Vector2(0, 14), randf_range(40, 80), randf_range(2.0, 4.0), Puffs.SMOKE, Color(0.1, 0.1, 0.1, 0.6))
+		b.smoke.add(spot(o, 0.1) - Vector2(0, 14), randf_range(40, 80), randf_range(2.0, 4.0), Puffs.PLUME, Color(0.1, 0.1, 0.1, 0.6))
 	if t > 4.4 and t < 8.0 and int(t * 1.6) != int(was * 1.6):
 		b.rafts.append([spot(o, randf_range(-0.2, 0.2), 0.1), Vector2(randf_range(-9, 9), randf_range(9, 18)), 0.0])
 	if t > 8.0:

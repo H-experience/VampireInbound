@@ -21,6 +21,7 @@ void vertex() {
 		: kind < 2.5 ? mix(0.15, 1.0, pow(clamp(age, 0.0, 1.0), 0.5))
 		: mix(1.0, 0.5, clamp(age, 0.0, 1.0));
 	VERTEX *= (age >= 1.0 || tint.a <= 0.0) ? 0.0 : grow;
+	if (fract(kind) > 0.1) VERTEX += vec2(1.15, -0.62) * age * (1.5 + seed);     // With the wind, as the swell, and up.
 }
 void fragment() {
 	float chunk = kind > 1.5 ? 90.0 : 26.0;
