@@ -270,6 +270,7 @@ func _oscarfire() -> void:
 	b.order({"t": "air", "scout": 0, "defend": 0})
 	var boss := boat(0, 0, 34, 30, 30)
 	b.me.hunt = false
+	boss.asm_n = 24
 	for o in b.me.ships: o.asm_n = 0
 	b.sim.fleets[1].subs.clear()
 	b.sim.subs.assign([boss])

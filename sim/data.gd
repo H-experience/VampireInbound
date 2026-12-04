@@ -70,12 +70,13 @@ const SHIPS := {
 		"parts": [["gun", "Forward gun", 1], ["sam0", "Forward Uragan", 2], ["asm", "Moskit launchers", 3], ["radar", "Bridge and radar", 3], ["control", "Damage control", 4], ["power", "Forward generators", 4], ["engine", "Boiler room", 5], ["engine", "Turbine room", 6], ["power", "Aft generators", 7], ["ciws", "AK-630 guns", 4], ["sam0", "Aft Uragan", 8], ["gun", "Aft gun", 8], ["rudder", "Steering gear", 9]],
 		"sonar": 4.0, "towed": 20, "rbu": "rbu1000", "names": ["Nastoychivyy", "Bespokoynyy", "Besstrashnyy", "Rastoropnyy", "Gremyashchiy"]},
 	# Submarines. noise: percent of the normal range at which a sonar hears it. tubes: torpedoes ready to fire.
+	# first: missiles of the boat that is there from the start, so that the first strike does not end the battle.
 	# skin: percent of a hit that stays outside, in the space between the two hulls. sinks: percent of the whole boat that may be under water.
 	"losangeles": {"name": "Los Angeles class", "role": "Attack submarine", "tons": 6900, "cells": 8, "hands": 7, "mags": [], "stand": 600, "size": 1.5, "asm": ["harpoon", 12], "sam": [], "ciws": 0, "sinks": 18,
 		"parts": [["sonar", "Sonar sphere", 0], ["asm", "Missile tubes", 1], ["tubes", "Torpedo room", 2], ["control", "Control room", 3], ["tanks", "Ballast tanks", 4], ["power", "Reactor", 5], ["engine", "Turbines", 6], ["rudder", "Propeller and rudders", 7]],
 		"sub": true, "sonar": 6.5, "towed": 0, "noise": 58, "tubes": ["mk48", 4], "skin": 25,
 		"names": ["USS Los Angeles", "USS Dallas", "USS Greeneville", "USS Cheyenne", "USS Topeka", "USS Annapolis"]},
-	"oscar": {"name": "Oscar II class", "role": "Cruise missile submarine", "tons": 19400, "cells": 10, "hands": 8, "mags": [], "stand": 1200, "size": 1.95, "asm": ["granit", 24], "sam": [], "ciws": 0, "sinks": 30,
+	"oscar": {"name": "Oscar II class", "role": "Cruise missile submarine", "tons": 19400, "cells": 10, "hands": 8, "mags": [], "stand": 1200, "size": 1.95, "asm": ["granit", 24], "first": 8, "sam": [], "ciws": 0, "sinks": 30,
 		"parts": [["sonar", "Sonar", 0], ["tubes", "Torpedo room", 1], ["tanks", "Ballast tanks", 2], ["control", "Control room", 3], ["asm", "Forward Granit tubes", 3], ["asm", "Aft Granit tubes", 5], ["power", "Forward reactor", 6], ["power", "Aft reactor", 7], ["engine", "Turbines", 8], ["rudder", "Propellers and rudders", 9]],
 		"sub": true, "sonar": 5.0, "towed": 0, "noise": 72, "tubes": ["type65", 4], "skin": 10,
 		"names": ["Omsk", "Tomsk", "Smolensk", "Orel", "Tver", "Voronezh"]},

@@ -228,6 +228,7 @@ func _checks() -> void:
 	var tgt := u.fleets[0].carrier
 	tgt.seen = 0; tgt.lx = tgt.x; tgt.ly = tgt.y
 	osc.x -= 30 * Sim.U
+	osc.asm_n = 24
 	var rows := u.shooters(u.fleets[1], [[tgt, 1]]).filter(func(e: Dictionary) -> bool: return e.key == "oscar")
 	check(rows.size() == 1 and rows[0].n == 24, "an Oscar has its own 24 Granits in the plan")
 	var only := {"oscar": 10}

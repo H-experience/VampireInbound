@@ -287,7 +287,8 @@ func _init(players: Array, seed_: int = 1) -> void:
 		for i in nation.escorts.size():
 			_add_ship(f, nation.escorts[i], f.hx + SLOTS[i][0] * U * f.face, f.hy + SLOTS[i][1] * U, i)
 		for i in nation.subs.size():
-			_add_sub(f, nation.subs[i], f.hx + 9 * U * f.face, f.hy + (9 if i else -9) * U)
+			var boat := _add_sub(f, nation.subs[i], f.hx + 9 * U * f.face, f.hy + (9 if i else -9) * U)
+			boat.asm_n = int(Data.SHIPS[boat.type].get("first", boat.asm_max))
 		for w: Array in nation.wing:
 			for i in int(w[1]):
 				_add_plane(f, w[0])
