@@ -28,7 +28,7 @@ func _ready() -> void:
 	_apply()
 	for n: String in ["asm_1", "asm_2", "asm_3", "sam_1", "sam_2", "sam_3", "pop_1", "pop_2", "pop_3", "hit_1", "hit_2", "hit_3", "sunk",
 			"fox_1", "fox_2", "fox_3", "fox2_1", "fox2_2", "phoenix", "flare_1", "flare_2", "chaff_1", "chaff_2", "ciws", "jet", "gun_1", "gun_2", "fireball_1", "fireball_2", "splash_1", "splash_2", "snap_1", "snap_2",
-			"ping", "torp", "torpedo", "deep_1", "deep_2", "vampire", "contact", "radio", "click", "deny", "buy", "strike", "defcon"]:
+			"ping", "torp", "torpedo", "deep_1", "deep_2", "thunder_1", "thunder_2", "vampire", "contact", "radio", "click", "deny", "buy", "strike", "defcon"]:
 		var key := n.get_slice("_", 0)
 		if not _sounds.has(key):
 			_sounds[key] = []

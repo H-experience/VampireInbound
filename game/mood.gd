@@ -55,6 +55,14 @@ func setup(battle: Battle, kind_: String) -> Mood:
 		_rain.material = ShaderMaterial.new()
 		_rain.material.shader = preload("res://shaders/rain.gdshader")
 		b.screen.add_sibling(_rain)
+		var hiss := AudioStreamPlayer.new()
+		hiss.bus = "sfx"
+		hiss.stream = preload("res://assets/sounds/rain.wav").duplicate()
+		hiss.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		hiss.stream.loop_end = int(hiss.stream.get_length() * hiss.stream.mix_rate)
+		hiss.volume_db = -25.0
+		add_child(hiss)
+		hiss.play()
 	return self
 
 
@@ -68,6 +76,8 @@ func step(delta: float) -> void:
 		if _bolt < 0.0:
 			_bolt = randf_range(9.0, 26.0)
 			_flare = 1.0
+			var t := create_tween()
+			t.tween_callback(Sfx.play.bind("thunder", randf_range(-13.0, -7.0))).set_delay(randf_range(0.7, 2.6))
 		_flare = maxf(0.0, _flare - delta * 2.2)
 		var f := _flare * (0.6 + 0.4 * sin(_flare * 40.0))
 		_tint.color = (now.light as Color).lerp(Color(1.35, 1.42, 1.55), f * 0.5)
