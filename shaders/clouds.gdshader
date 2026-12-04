@@ -12,10 +12,13 @@ float noise(vec2 p) {
 	vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
+const mat2 R = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));                  // Every layer is turned, or the squares of the noise show.
 float cloud(vec2 p) {
+	p = R * p;
+	p += 90.0 * vec2(noise(p / 420.0 + 11.0), noise(p / 390.0 + 29.0));
 	float where = smoothstep(0.40 - 0.16 * (thick - 1.0), 0.72 - 0.16 * (thick - 1.0), noise(p / 1300.0 + 7.0));
 	if (where <= 0.0) return 0.0;
-	float n = noise(p / 310.0) * 0.5 + noise(p / 140.0 + 3.0) * 0.27 + noise(p / 62.0) * 0.15 + noise(p / 27.0) * 0.08;
+	float n = noise(p / 310.0) * 0.5 + noise(R * p / 140.0 + 3.0) * 0.27 + noise(R * R * p / 62.0) * 0.15 + noise(R * R * R * p / 27.0) * 0.08;
 	return smoothstep(0.42, 0.74, n) * where;
 }
 void fragment() {

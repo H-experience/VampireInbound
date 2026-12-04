@@ -48,7 +48,7 @@ class Pool extends MultiMeshInstance2D:
 		RenderingServer.canvas_item_set_custom_rect(get_canvas_item(), true, Rect2(-1e5, -1e5, 2e5, 2e5))
 		return self
 
-	func add(wait: float, secs: float, t: Transform2D, c: Color, y: float, z: float, w: float) -> void:
+	func add(wait: float, secs: float, t: Transform2D, c: Color, y: float, z: float, w: float, x := NAN) -> void:
 		if used == cap:
 			_tail = (_tail + 1) % cap
 			used -= 1
@@ -58,7 +58,7 @@ class Pool extends MultiMeshInstance2D:
 		_ends[i] = now + wait + secs
 		multimesh.set_instance_transform_2d(i, t)
 		multimesh.set_instance_color(i, c)
-		multimesh.set_instance_custom_data(i, Color(fmod(now + wait, WRAP), y, z, w))
+		multimesh.set_instance_custom_data(i, Color(fmod(now + wait, WRAP) if is_nan(x) else x, y, z, w))
 
 	func advance(t: float) -> void:
 		now = t

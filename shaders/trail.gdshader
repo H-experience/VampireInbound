@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode blend_premul_alpha, unshaded, skip_vertex_transform;
 // Streaks of smoke, vapour and foam. Every piece is the way something went in a moment; the ends move by themselves, so neighbours stay together.
-// The matrix: from | to | when it was at each of them. INSTANCE_CUSTOM: -, seconds, width at the end, what (0 smoke, 1 wake, 2 vapour) + seed.
+// The matrix: from | to | when it was at each of them. INSTANCE_CUSTOM: the way of the piece before, seconds, width at the end, what (0 smoke, 1 wake, 2 vapour, 3 the end of smoke) + seed.
 // COLOR.a over 1: a strong motor, which lights up its smoke.
 uniform sampler2D wisps : filter_linear_mipmap, repeat_enable;
 uniform float clock = 0.0;
@@ -15,6 +15,7 @@ varying flat vec3 k;                                                   // What, 
 varying float shade;
 varying float hot;
 varying vec2 world;
+varying float tip;
 
 void vertex() {
 	vec2 a = MODEL_MATRIX[0].xy, b = MODEL_MATRIX[1].xy, when = MODEL_MATRIX[3].xy;
@@ -26,7 +27,8 @@ void vertex() {
 	if (COLOR.a <= 0.0 || clock - when.y >= life) { VERTEX = vec2(0.0); }
 	else {
 		q = clamp(q, 0.0, 1.0);
-		vec2 n = normalize(vec2(-d.y, d.x) + vec2(0.0, 1e-4));
+		float way = UV.x < 0.5 ? INSTANCE_CUSTOM.x : floor(atan(d.y, d.x + 1e-5) * 256.0 + 0.5) / 256.0;      // In the same steps as there, or there are gaps.
+		vec2 n = vec2(-sin(way), cos(way));
 		float w = k.z * 0.5;
 		if (what == 1.0) w *= 0.10 + 0.5 * smoothstep(0.0, 0.16, q) + 0.4 * q;
 		else {
@@ -40,6 +42,7 @@ void vertex() {
 		}
 		VERTEX = p + n * (UV.y - 0.5) * 2.0 * w;
 		world = VERTEX;
+		tip = what == 3.0 ? 1.0 - UV.x : 1.0;
 		at = vec3(born, UV.y * 2.0 - 1.0, q);
 		shade = dot(n * (UV.y - 0.5) * 2.0, vec2(-0.5, -0.8));
 		hot = exp(-max(t, 0.0) * 7.0);
@@ -57,7 +60,7 @@ void fragment() {
 	} else {
 		float r = d + (n - 0.5) * mix(0.35, 1.15, sqrt(q)) + (m - 0.5) * mix(0.25, 0.75, sqrt(q));
 		float a = (1.0 - smoothstep(mix(0.3, -0.25, sqrt(q)), 1.0, r)) * mix(1.3, 1.0 - 0.45 * many, smoothstep(0.0, 0.3, q)) * (1.0 - q) * (1.0 - 0.35 * q);
-		a = clamp(a, 0.0, 1.0) * (1.0 - smoothstep(0.25, 1.0, q * (1.3 - 0.8 * n))) * min(tint.a, 1.0);
+		a = clamp(a, 0.0, 1.0) * (1.0 - smoothstep(0.25, 1.0, q * (1.3 - 0.8 * n))) * min(tint.a, 1.0) * smoothstep(0.0, 1.0, tip);
 		vec3 c = tint.rgb * light * (0.92 + 0.26 * shade + 0.28 * (n - 0.5));
 		float glow = k.x == 2.0 ? 0.0 : hot * (0.22 + 0.9 * night) * (tint.a > 1.0 ? 1.0 : 0.6) * (1.0 - d * 0.6);
 		COLOR = vec4((c + vec3(1.0, 0.5, 0.16) * glow) * a, a);

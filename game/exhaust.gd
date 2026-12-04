@@ -2,7 +2,7 @@ class_name Exhaust
 ## Motors and what they leave behind: flames and smoke of missiles, wakes of those low over the sea, vapour trails. Only for the eye.
 ## Everything is written once a tick and moves by itself, so a thousand missiles cost little.
 
-enum { SMOKE, WAKE, VAPOUR }
+enum { SMOKE, WAKE, VAPOUR, END }         ## END: smoke that fades towards its tip.
 const BOOST := 1.7                        ## Seconds an anti-ship missile from a ship rides on its booster.
 ## How strong the flame is once it cruises, and how wide for its length. A turbojet hardly shows any.
 const MOTOR := {
@@ -60,9 +60,9 @@ func tick() -> void:
 	motors.clear()
 
 
-## A piece of a streak, and when it was at both ends.
-func add(pool: Blasts.Pool, what: int, from: Vector2, to: Vector2, t0: float, t1: float, width: float, secs: float, c: Color, seed_: float) -> void:
-	pool.add(0.0, secs + t1 - t0, Transform2D(from, to, Vector2(t0, t1)), c, secs, width, what + seed_)
+## A piece of a streak, and when it was at both ends. before: the way the last piece went, so that they share an edge.
+func add(pool: Blasts.Pool, what: int, from: Vector2, to: Vector2, t0: float, t1: float, width: float, secs: float, c: Color, seed_: float, before := INF) -> void:
+	pool.add(0.0, secs + t1 - t0, Transform2D(from, to, Vector2(t0, t1)), c, secs, width, what + seed_, snappedf(before if before != INF else (to - from).angle(), 1.0 / 256.0))      # The card keeps 16 bits of it.
 
 
 ## The same for something that comes by again and again. key: any number of its own.
@@ -70,9 +70,10 @@ func streak(key: int, p: Vector2, width: float, secs: float, c: Color, what := S
 	if t < 0.0: t = b.now
 	var o: Array = _last.get(key, [])
 	if o.is_empty() or t - o[1] > 0.5 or t < o[1]:
-		_last[key] = [p, t]
+		_last[key] = [p, t, INF]
 	elif t - o[1] >= every and (p.distance_squared_to(o[0]) > width * width * 0.3 or t - o[1] > 0.4):
-		add(wakes if what == WAKE else trails, what, o[0], p, o[1], t, width, secs, c, fposmod(key * 0.137, 0.97))
+		add(wakes if what == WAKE else trails, what, o[0], p, o[1], t, width, secs, c, fposmod(key * 0.137, 0.97), o[2])
+		o[2] = (p - o[0]).angle()
 		o[0] = p
 		o[1] = t
 	if _last.size() > 500:
@@ -108,7 +109,11 @@ func missile(l: Battle.Shot, was: Vector2, at: Vector2) -> void:
 	var t0 := l.puffed
 	l.smoke = tail
 	l.puffed = when
-	if old == Vector2.INF or when - t0 > 0.5: return
+	if old == Vector2.INF or when - t0 > 0.5:
+		l.smoked = INF
+		return
+	var before := l.smoked
+	l.smoked = (tail - old).angle()
 	var seed_ := m.id * 0.137 - floorf(m.id * 0.137)
 	var c: Color = look[0]
 	var wide: float = look[1]
@@ -124,14 +129,24 @@ func missile(l: Battle.Shot, was: Vector2, at: Vector2) -> void:
 	else:
 		c.a = minf(1.0, c.a * 1.3)
 		secs *= 1.5
-	if c.a > 0.04: add(trails, SMOKE, old, tail, t0, when, wide, secs, c, seed_)
+	if c.a > 0.04:
+		add(trails, SMOKE, old, tail, t0, when, wide, secs, c, seed_, before)
+		l.last = [wide, secs, c, seed_, (tail - old) / maxf(when - t0, 0.01)]
 	if low and l.h < 20.0 and near:
 		var sea := Vector2(0, l.was + 3.0)
 		if l.wet < 0.0: l.wet = l.was
-		add(wakes, WAKE, old + Vector2(0, l.wet + 3.0), tail + sea, t0, when, 46.0 if fast else 26.0, 1.9 if fast else 1.3, Color(0.88, 0.96, 1.0, (0.8 if fast else 0.5) * (1.0 - l.h / 20.0)), seed_)
+		add(wakes, WAKE, old + Vector2(0, l.wet + 3.0), tail + sea, t0, when, 46.0 if fast else 26.0, 1.9 if fast else 1.3, Color(0.88, 0.96, 1.0, (0.8 if fast else 0.5) * (1.0 - l.h / 20.0)), seed_, before)
 		l.wet = l.was
 		if b.pyro.z > 0.4 and span < 3: _spray(tail + sea, at - was, 1.0 if fast else 0.6)
 	else: l.wet = -1.0
+
+
+## It is gone, and its smoke ends softly.
+func ended(l: Battle.Shot) -> void:
+	if l.last.is_empty() or l.smoke == Vector2.INF or when - l.puffed > 1.0: return
+	var v: Vector2 = l.last[4]
+	var secs: float = clampf(l.last[0] * 1.8 / maxf(v.length(), 1.0), 0.02, 0.3)
+	add(trails, END, l.smoke, l.smoke + v * secs, l.puffed, l.puffed + secs, l.last[0], l.last[1], l.last[2], l.last[3], l.smoked)
 
 
 ## What it tears out of the sea.

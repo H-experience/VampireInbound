@@ -71,6 +71,7 @@ var deck_spots := {}                      ## id: [place, direction, size] where 
 var msl_looks := {}                       ## id: Shot
 var shots: Array[Shot] = []               ## The same for all that fly, as in sim.missiles. New after every tick.
 var clouds: ColorRect
+var low := Node2D.new()        ## Missiles against ships. They fly into the fire, not over it. Drawn by _draw_air.
 var depths := Depths.new()                ## Submarines and torpedoes.
 var wrecks: Wrecks                        ## Aircraft on their way down.
 var pilots: Pilots                        ## Crews that got out.
@@ -162,6 +163,8 @@ class Shot:
 	var shade: Rect2
 	var shade_turn := 0.0
 	var puffed := 0.0         ## When the smoke was there.
+	var smoked := INF         ## The way its last piece went,
+	var last: Array = []      ## and what it was like.
 	var wet := -1.0           ## How high it was there, if it left a wake.
 	var hop := false          ## It has just left a ship, see Pyro.rise(): how far it is drawn from where it is,
 	var a0 := Vector2.ZERO    ## a tick ago
@@ -253,6 +256,8 @@ func _ready() -> void:
 	add_child(pyro.exhaust.trails)
 	add_child(pyro.smoke)
 	add_child(pyro.blaze)
+	low.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(low)
 	add_child(blasts.bits)
 	add_child(blasts.films)
 	add_child(shades)
@@ -1228,6 +1233,7 @@ func _trails() -> void:
 		else: pyro.exhaust.missile(l, was, is_)
 		if m.kind == 0 and l.from < 0.0 and tick == m.born + int(Exhaust.BOOST * Sim.TPS): pyro.drop(l, is_)
 	if msl_looks.size() > shots.size():      # Some are gone.
+		for l: Shot in msl_looks.values(): if not l.m.alive: pyro.exhaust.ended(l)
 		msl_looks.clear()
 		for l in shots:
 			msl_looks[l.m.id] = l
@@ -1552,6 +1558,8 @@ func _draw_air() -> void:
 	var far := maxf(1.0, 0.5 / z)
 	var sheet: Texture2D = Art.tex.granit       # All missiles are on it.
 	var tick := sim.tick
+	var deck := low.get_canvas_item()
+	RenderingServer.canvas_item_clear(deck)
 	for l in shots:
 		if not l.seen and not reveal:
 			continue
@@ -1576,15 +1584,17 @@ func _draw_air() -> void:
 		if l.hop: q += l.a0.lerp(l.a1, alpha)
 		var long := l.long * far
 		var size := Vector2.ONE * l.size * far
-		if m.kind == 0 or h > 60.0:
-			air.draw_set_transform(p + Vector2(h, h * 0.8) * 0.62, l.shade_turn, size)
-			air.draw_texture_rect_region(sheet, PIC, l.shade, Color(0, 0, 0, clampf(0.42 - h * 0.0013, 0.12, 0.38)))
 		var d := Vector2.from_angle(l.way)
-		air.draw_set_transform(q, l.turn, size)
-		air.draw_texture_rect_region(sheet, PIC, l.pic)
+		var on := deck if m.kind == 0 else air.get_canvas_item()
+		if m.kind == 0 or h > 60.0:
+			RenderingServer.canvas_item_add_set_transform(on, Transform2D(l.shade_turn, size, 0.0, p + Vector2(h, h * 0.8) * 0.62))
+			RenderingServer.canvas_item_add_texture_rect_region(on, PIC, sheet.get_rid(), l.shade, Color(0, 0, 0, clampf(0.42 - h * 0.0013, 0.12, 0.38)))
+		RenderingServer.canvas_item_add_set_transform(on, Transform2D(l.turn, size, 0.0, q))
+		RenderingServer.canvas_item_add_texture_rect_region(on, PIC, sheet.get_rid(), l.pic)
+		if on != deck: air.draw_set_transform(Vector2.ZERO)
 		if z < 0.42 and m.kind == 0:    # From far away only the colour counts.
 			_tri(q + d * long * 0.5, d, long * 0.7, 1.6 / z, Art.paint(m.team))
-		if m.led and m.led.alive and z > 0.5 and (m.led.team == me.team or reveal):
+		if m.led and m.led.alive and z > 0.5 and not director.on and (m.led.team == me.team or reveal):
 			# The shooter has to keep its radar on the target.
 			air.draw_set_transform(Vector2.ZERO)
 			air.draw_dashed_line(over_sea(m.led), q if not m.target is Sim.Jet else over_sea(m.target), Color(l.look[5], 0.16), 1.5, 14.0)

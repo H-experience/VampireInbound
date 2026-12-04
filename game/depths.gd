@@ -142,6 +142,7 @@ func _draw() -> void:
 	for p in b.sim.planes:
 		if not p.asw or p.dip <= b.sim.tick or not p.alive or p.st != Sim.P.AIR or not (p.team == b.me.team or b.reveal):
 			continue
+		if b.director.on: break
 		var q := b.pos(p.x, p.y)
 		for i in 3:
 			var k := fmod(b.now * 0.45 + i / 3.0, 1.0)

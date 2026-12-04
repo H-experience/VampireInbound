@@ -1,5 +1,6 @@
 shader_type canvas_item;
 // The sea, with the parts nobody of ours can see kept dark.
+uniform float chart = 1.0;                                               // The lines of the map and the edge of what is seen.
 uniform vec2 size;                 // World size in pixels.
 uniform vec4 sensors[96];          // x, y, radius in world pixels.
 uniform int sensor_count = 0;
@@ -53,9 +54,9 @@ void fragment() {
 		edge = min(edge, -d);
 	}
 	col = mix(vec3(dot(col, vec3(0.3, 0.5, 0.2))) * vec3(0.27, 0.47, 0.64), col, lit);
-	col += vec3(0.05, 0.16, 0.15) * smoothstep(7.0, 0.0, abs(edge)) * 0.7;
+	col += vec3(0.05, 0.16, 0.15) * smoothstep(7.0, 0.0, abs(edge)) * 0.7 * chart;
 	vec2 g = abs(fract(wp / 960.0 + 0.5) - 0.5) * 960.0;
-	col += vec3(0.012, 0.03, 0.033) * smoothstep(2.5, 0.5, min(g.x, g.y));
+	col += vec3(0.012, 0.03, 0.033) * smoothstep(2.5, 0.5, min(g.x, g.y)) * chart;
 	vec2 b = max(-wp, wp - size);
 	if (max(b.x, b.y) > 0.0) col *= 0.35;
 	COLOR = vec4(col, 1.0);
