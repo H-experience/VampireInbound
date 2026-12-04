@@ -31,7 +31,12 @@ func _init(sim_: Sim, fleet: int, level_ := "normal", seed_ := 1) -> void:
 
 
 func step() -> void:
-	if not f.alive or sim.winner >= 0:
+	if sim.winner >= 0:
+		return
+	if not f.alive:
+		if sim.tick >= _next_think:
+			_next_think = sim.tick + int(level.think * Sim.TPS)
+			_fight_on()
 		return
 	if sim.tick >= _next_buy:
 		_next_buy = sim.tick + int(level.buy * Sim.TPS)
@@ -80,12 +85,42 @@ func _shop() -> void:
 		_plan.pop_front()
 
 
-func _think() -> void:
-	var c := f.carrier
-	var spotted: Array[Sim.Ship] = []
+## Without a carrier: the ships that are left guard the closest friend and fire at what they can reach.
+func _fight_on() -> void:
+	if f.ships.is_empty() and f.subs.is_empty():
+		return
+	_repairs()
+	_strike(_spotted())
+	var friend: Sim.Fleet = null
+	for o in _friends():
+		if not friend or IMath.dist(o.carrier.x - f.mx, o.carrier.y - f.my) < IMath.dist(friend.carrier.x - f.mx, friend.carrier.y - f.my):
+			friend = o
+	if friend:
+		if f.stance != friend.stance:
+			_say({"t": "stance", "v": friend.stance})
+		_say({"t": "marker", "x": friend.carrier.x - 3 * Sim.U * f.face, "y": friend.carrier.y + (8 if friend.carrier.y < Sim.H / 2 else -8) * Sim.U})
+
+
+## The other fleets of this side that still have a carrier.
+func _friends() -> Array[Sim.Fleet]:
+	return sim.fleets.filter(func(o: Sim.Fleet) -> bool: return o.team == f.team and o != f and o.alive)
+
+
+## Enemy ships that can be shot at. With several enemies the closest come first, so that not everybody goes for the same one.
+func _spotted() -> Array[Sim.Ship]:
+	var out: Array[Sim.Ship] = []
 	for s in sim.ships:
 		if s.team != f.team and sim.known(s):
-			spotted.append(s)
+			out.append(s)
+	if sim.fleets.size() > 2:
+		var far := func(s: Sim.Ship) -> int: return IMath.dist(s.lx - f.carrier.x, s.ly - f.carrier.y)
+		out.sort_custom(func(a: Sim.Ship, b: Sim.Ship) -> bool: return far.call(a) < far.call(b) if far.call(a) != far.call(b) else a.id < b.id)
+	return out
+
+
+func _think() -> void:
+	var c := f.carrier
+	var spotted := _spotted()
 	var asm := 0
 	var asm_max := 1
 	for s in f.ships:
@@ -106,7 +141,24 @@ func _think() -> void:
 	else:
 		_set_air([10, 60, 30] if not spotted.is_empty() else [30, 50, 20])
 
-	# Strike when the salvo is big enough to matter.
+	_strike(spotted)
+	# Where to be.
+	if f.stance == Sim.Stance.BACK:
+		if sim.defcon() == 1 or (asm > asm_max * 0.8 and hurt < 0.3):
+			_say({"t": "stance", "v": Sim.Stance.HUNT})
+		return
+	if sim.defcon() > 1 and not danger and level.back > 0.0 and hurt > level.back:
+		_say({"t": "stance", "v": Sim.Stance.BACK})
+		return
+	var stance := Sim.Stance.FIGHT if danger or not spotted.is_empty() else Sim.Stance.HUNT
+	if f.stance != stance:
+		_say({"t": "stance", "v": stance})
+	if sim.tick % (20 * Sim.TPS) < int(level.think * Sim.TPS) + 1:
+		_move(spotted, c)
+
+
+## Strikes when the salvo is big enough to matter.
+func _strike(spotted: Array[Sim.Ship]) -> void:
 	var best: Sim.Ship = null
 	var best_plan := {}
 	for s in spotted:
@@ -129,20 +181,6 @@ func _think() -> void:
 			_say({"t": "strike", "target": best.id, "pct": level.pct})
 			_last_strike = sim.tick
 
-	# Where to be.
-	if f.stance == Sim.Stance.BACK:
-		if sim.defcon() == 1 or (asm > asm_max * 0.8 and hurt < 0.3):
-			_say({"t": "stance", "v": Sim.Stance.HUNT})
-		return
-	if sim.defcon() > 1 and not danger and level.back > 0.0 and hurt > level.back:
-		_say({"t": "stance", "v": Sim.Stance.BACK})
-		return
-	var stance := Sim.Stance.FIGHT if danger or not spotted.is_empty() else Sim.Stance.HUNT
-	if f.stance != stance:
-		_say({"t": "stance", "v": stance})
-	if sim.tick % (20 * Sim.TPS) < int(level.think * Sim.TPS) + 1:
-		_move(spotted, c)
-
 
 ## Looks after the ship that needs it most, and buys new parts when there is enough to spend.
 func _repairs() -> void:
@@ -163,9 +201,13 @@ func _move(spotted: Array[Sim.Ship], c: Sim.Ship) -> void:
 	# Take the nearest free zone; with none left, close in on the enemy.
 	var goal := Vector2i(Sim.W / 2 + 12 * Sim.U * f.face, Sim.H / 2)
 	var bd := 1 << 60
+	var friends := _friends()
 	for z: Dictionary in sim.zones:
 		if z.owner != f.team:
 			var d := IMath.dist(z.x - c.x, z.y - c.y)
+			for o in friends:      # Somebody else is on his way there.
+				if IMath.dist(z.x - o.mx, z.y - o.my) < 12 * Sim.U and IMath.dist(z.x - o.carrier.x, z.y - o.carrier.y) < d:
+					d += 40 * Sim.U
 			if d < bd:
 				bd = d
 				goal = Vector2i(z.x - 9 * Sim.U * f.face, z.y)
@@ -179,6 +221,13 @@ func _move(spotted: Array[Sim.Ship], c: Sim.Ship) -> void:
 	for s in spotted:
 		if IMath.dist(s.lx - goal.x, s.ly - goal.y) < keep:
 			goal.x = s.lx - keep * f.face
+	# Not into the formation of a friend: the closest free place above or below, first on the side of the own home.
+	var way := (12 if f.hy > goal.y else -12) * Sim.U
+	for k: int in [0, 1, -1, 2, -2, 3, -3]:
+		var y := goal.y + k * way
+		if (k == 0 or y > 4 * Sim.U and y < Sim.H - 4 * Sim.U) and not friends.any(func(o: Sim.Fleet) -> bool: return o.id < f.id and IMath.dist(goal.x - o.mx, y - o.my) < 11 * Sim.U):
+			goal.y = y
+			break
 	goal.x = clampi(goal.x, 5 * Sim.U, Sim.W - 5 * Sim.U)
 	_say({"t": "marker", "x": goal.x, "y": goal.y})
 

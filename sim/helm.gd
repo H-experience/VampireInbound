@@ -335,7 +335,7 @@ static func sail(sim: Sim, s: Sim.Ship) -> void:
 		var d := IMath.dist(dx, dy)
 		want = Sim.SHIP_SPEED if d > 2 * U else Sim.SHIP_SPEED * d / (2 * U) + 10
 		# Escorts that are far from the carrier hurry up.
-		if s.slot >= 0 and IMath.dist(s.x - f.carrier.x, s.y - f.carrier.y) > 13 * U:
+		if s.slot >= 0 and f.carrier.alive and IMath.dist(s.x - f.carrier.x, s.y - f.carrier.y) > 13 * U:
 			want = want * 5 / 2
 		want = want * s.hull.works("engine") / 100
 		if s.hull.flooded() > 40:

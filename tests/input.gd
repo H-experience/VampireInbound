@@ -58,11 +58,11 @@ func box(label: String) -> Vector2:
 	return Vector2(-1, -1)
 
 func _tab(d: Debrief, i: int) -> void:
-	await click(d._hot[2 + i][0].get_center())
+	await click(d._hot[d.buttons.size() + i][0].get_center())
 
 ## A button of the filters of the log, by its place.
 func _on(d: Debrief, label: String) -> Vector2:
-	return d._hot[9 + ["Both", "Us", "Them", "Everything", "Highlights"].find(label)][0].get_center()
+	return d._hot[7 + d.buttons.size() + ["Both", "Us", "Them", "Everything", "Highlights"].find(label)][0].get_center()
 
 ## The first steps of a new player, in a wrong order.
 func _steps() -> void:
@@ -96,6 +96,7 @@ func scene() -> Node:
 
 func _ready() -> void:
 	Sfx.keep = false
+	Battle.test = 21
 	Journal.folder = "user://test_battles_%d" % OS.get_process_id()
 	for f: String in Journal.files(): DirAccess.remove_absolute(f)
 	Sfx.level.names = 0.0
@@ -210,13 +211,16 @@ func _ready() -> void:
 	check(b.aim.size() == 2, "a second enemy can be added")
 	await click(hot("A bigger share")); await wait(0.1)
 	check(b.aim[0][1] == 2, "and the shares changed")
-	var n: int = b.hud.salvo.n
 	var rail: Rect2 = Rect2()
 	for h: Array in b.hud._hot:
 		if h[3].contains("Drag, or") and h[0].size.x > 60 and rail.size.x == 0: rail = h[0]
-	press(rail.get_center()); move(rail.get_center() - Vector2(rail.size.x * 0.25, 0)); await wait()
+	b.paused = true      # Otherwise jets are armed meanwhile, and they count as well.
+	move(rail.get_center()); press(rail.get_center()); move(rail.position + Vector2(rail.size.x - 2, 5)); await wait(0.2)
+	var n: int = b.hud.salvo.n
+	move(rail.position + Vector2(rail.size.x * 0.25, 5)); await wait()
 	press(rail.get_center(), MOUSE_BUTTON_LEFT, false); await wait(0.1)
 	check(b.hud.salvo.n < n and b.hud.salvo.n > 0, "dragging the bar fires fewer (%d, then %d)" % [n, b.hud.salvo.n])
+	b.paused = false
 	await click(hot("Ships fire now")); check(not b.together, "two waves")
 	await click(hot("Ships hold their fire")); check(b.together, "all at once")
 	await key(KEY_ESCAPE); check(not b.planning and not b.hud.menu, "Escape closes the plan")
@@ -252,6 +256,19 @@ func _ready() -> void:
 	click(b.hud._hot.filter(func(q: Array) -> bool: return q[3].contains("Los Angeles class, attack"))[0][0].get_center()); await wait()
 	check(b.picked is Sim.Sub, "a click on one looks after it")
 	b.picked = null; await wait()
+	# The action window and the film view.
+	var far := Battle.SIZE - b.cam.position
+	b.peek.shot = {"key": "test", "p": far, "zoom": 1.0, "score": 99.0, "text": "Something happens"}
+	b.peek._look = 9.0; await wait(0.4)
+	check(b.peek.visible and hot("Click: look there").x > 0, "the action window opens")
+	await click(Peek.AT + Peek.SIZE / 2.0)
+	check(b.cam.position.distance_to(far) < 700, "a click on it goes there")
+	b.peek.shot = {"key": "test", "p": far, "zoom": 1.0, "score": 99.0, "text": "Something happens"}
+	b.peek._look = 9.0; await wait(0.3)
+	await click(hot("No more action window")); check(Sfx.level.window == 0.0, "and it can be closed for good")
+	Sfx.set_level("window", 1.0)
+	await key(KEY_K); await wait(0.6); check(b.director.on and not b.hud.visible, "K looks for the action")
+	await key(KEY_ESCAPE); await wait(0.6); check(not b.director.on and b.hud.visible and not b.hud.menu, "Escape brings the panels back")
 	# Names and the kill log.
 	for d: int in [0, 1]:
 		var e := InputEventKey.new()
@@ -314,6 +331,17 @@ func _ready() -> void:
 		press(Vector2(d._lists["log"][3].get_center()), MOUSE_BUTTON_LEFT, false)
 		await key(KEY_LEFT); check(d.tab == 5, "the arrow keys turn the pages")
 		await key(KEY_R); check(d.tab == 5 and not b.hud.menu, "the battle does not hear the keys")
+		# The best moments.
+		d.buttons += [["Best moments", func() -> void: Reel.start(get_tree(), d.t)]] if d.buttons.size() == 2 else []
+		d.queue_redraw(); await wait()
+		var old := scene()
+		await click(d._hot[2][0].get_center())
+		for i in 300:
+			await wait(0.1)
+			if Reel.on and Reel.on.battle and Reel.on._dark < 0.1: break
+		check(Reel.on != null and Reel.on.battle != null and Reel.on.battle.director.on and not old.is_inside_tree(), "the best moments are shown")
+		await key(KEY_ESCAPE); await wait(0.3)
+		check(Reel.on == null and scene() == old and d.is_visible_in_tree(), "Escape goes back to the debrief")
 		await click(d._hot[1][0].get_center()); await wait(0.5)
 		check(scene() is Battle and scene() != b and scene().sim.tick < 100, "Fight again")
 		b = scene() as Battle
@@ -331,6 +359,14 @@ func _ready() -> void:
 		check(l._open != null and l._open.j.rows.size() > 50, "and one of them shows its debrief")
 		await key(KEY_ESCAPE); await key(KEY_ESCAPE)
 		check(not (menu.get_child(-1) is Battles), "Escape twice closes both")
+		await click(menu._hot.filter(func(h: Array) -> bool: return h[1] == menu.watch)[0][0].get_center())
+		for i in 100:
+			await wait(0.1)
+			if scene() is Battle and not get_tree().root.get_children().any(func(n: Node) -> bool: return n is Loading): break
+		await wait(0.5)
+		check(scene() is Battle and scene().director.on and scene().admirals.size() == scene().sim.fleets.size(), "a battle can be watched (%s)" % [[scene(), scene().get("director") and scene().director.on, scene().get("admirals")]])
+		await key(KEY_ESCAPE); await wait(0.5)
+		check(scene().has_method("arsenal") and Journal.files().size() == 1, "Escape ends it, and it is not kept")
 	_end()
 
 func _end() -> void:

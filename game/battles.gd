@@ -17,6 +17,11 @@ func _ready() -> void:
 		if h: _all.append([f, h])
 
 
+## 1 against 1 needs no numbers.
+static func level(h: Dictionary) -> String:
+	return str(h.level).capitalize() + (", %d against %d" % [h.players.size() / 2, h.players.size() / 2] if h.players.size() > 2 else "")
+
+
 func _process(_d: float) -> void:
 	queue_redraw()
 
@@ -46,7 +51,7 @@ func show_(file: String) -> void:
 		_open.queue_free()
 		_open = null
 		Art.swap = false
-	_open.buttons = [["Back", _open.esc]]
+	_open.buttons = [["Back", _open.esc]] + Reel.button(_open)
 
 
 func _t(p: Vector2, s: String, sz: int, c := Hud.INK, f: Font = Hud.FONT) -> void:
@@ -66,8 +71,8 @@ func _draw() -> void:
 	draw_rect(back, Color(1, 1, 1, 0.25), false, 2)
 	_t(back.position + Vector2(52, 31), "Back", 20, Color.WHITE, Hud.BOLD)
 	_hot.append([back, func() -> void: done.call()])
-	var cols := [130, 330, 560, 680, 900, 990, 1200]
-	var heads := ["Date", "You were", "Level", "Result", "Length", "You lost", "Enemy lost"]
+	var cols := [130, 312, 520, 720, 840, 940, 1170]
+	var heads := ["Date", "You were", "Level", "Result", "Length", "Your side lost", "Enemy lost"]
 	for i in heads.size():
 		_t(Vector2(x + cols[i], 144), heads[i], 17, Debrief.DIM)
 	var step := minf(48.0, (size.y - 190) / Journal.KEEP)
@@ -80,7 +85,7 @@ func _draw() -> void:
 		draw_rect(Rect2(r.position, Vector2(6, r.size.y)), Art.paint(flag))
 		Command.pic(self, Data.NATIONS[h.players[me].nation].carrier, flag, Rect2(r.position + Vector2(16, 2), Vector2(104, r.size.y - 4)))
 		var won := {"won": ["Victory", Hud.GREEN], "lost": ["Defeat", Color(1, 0.5, 0.4)]}.get(h.end, ["Left early", Debrief.DIM]) as Array
-		var text := [str(h.date).left(16), "%s against %s" % [Data.NATIONS[h.players[me].nation].name, Data.NATIONS[h.players[1 - me].nation].name], str(h.level).capitalize(), won[0], Tally.clock(h.tick)]
+		var text := [str(h.date).left(16), "%s against %s" % [Data.NATIONS[h.players[me].nation].name, Data.NATIONS[h.players[1 - me].nation].name], level(h), won[0], Tally.clock(h.tick)]
 		for s: int in [me, 1 - me]:
 			text.append("%s, %d aircraft" % [Tally.many(h.lost[s][0], "ship"), h.lost[s][1]])
 		for k in text.size():

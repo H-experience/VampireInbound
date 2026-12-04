@@ -5,7 +5,7 @@ extends RefCounted
 ## What can become of an anti-ship missile, in the order in which it meets them.
 const LAYERS := [["fighters", "Fighters"], ["long", "Long-range missiles"], ["short", "Short-range missiles"], ["guns", "Close-in guns"], ["chaff", "Chaff"], ["hit", "Hit"], ["spent", "Found no target"], ["air", "Still flying at the end"]]
 const GROUPS := [["attack", "Attacks"], ["defence", "Missile defence"], ["air", "Air combat"], ["deck", "Flight deck"], ["damage", "Hits and damage"], ["subs", "Submarines"], ["contact", "Contacts"], ["order", "Orders"]]
-const BIG := ["strike", "now", "recall", "hit", "sunk", "down", "zone", "over", "bought", "defcon", "spotted", "heard", "aboard"]
+const BIG := ["joined", "strike", "now", "recall", "hit", "sunk", "down", "zone", "over", "bought", "defcon", "spotted", "heard", "aboard"]
 const GUNS := {"guns": "Deck guns", "close-in guns": "Close-in guns", "gun": "Aircraft cannon", "fire": "Fire"}
 const FATE := ["", "was abandoned by her crew", "filled with water and sank", "rolled over", "blew up"]
 ## Why a crew left, told afterwards.
@@ -210,6 +210,27 @@ func the_side(s: int, start := true) -> String:
 	return ("The USA" if start else "the USA") if j.head.players[s].nation == "usa" else nation(s)
 
 
+## More than one fleet on each side.
+func teams() -> bool:
+	return j.head.players.size() > 2
+
+
+## Who led this fleet. Computers are told apart by their carriers, see Battle.admirals_of().
+func admiral(f: int) -> String:
+	var n: Array = j.head.get("names", [])
+	return n[f] if f < n.size() else "Fleet %d" % (f + 1)
+
+
+## Who did it: the side, or with several fleets the one who led it.
+func doer(r: Dictionary) -> String:
+	return admiral(r.f) if teams() and r.has("f") else the_side(r.s)
+
+
+## The same at the end of a line, if it is worth saying.
+func of(id: int) -> String:
+	return admiral(j.units[id].f) if teams() and j.units.has(id) and j.units[id].has("f") else ""
+
+
 ## A ship, an aircraft or a missile.
 func who(id: int) -> String:
 	if j.units.has(id):
@@ -248,7 +269,7 @@ func group(r: Dictionary) -> String:
 		"strike", "now", "recall", "vampire": return "attack"
 		"decoy": return "defence" if r.what == "ship_chaff" else "air"
 		"wound", "down", "notch": return "air"
-		"launch", "land", "left", "deck", "hangar", "aboard": return "deck"
+		"launch", "land", "left", "deck", "hangar", "aboard", "joined": return "deck"
 		"hit", "sunk", "broken", "fixed", "fire_on", "fire_out", "water", "dry", "mags", "doubt", "spares": return "damage"
 		"spotted", "found", "zone", "defcon", "over", "other": return "contact"
 		"order", "bought": return "order"
@@ -322,10 +343,11 @@ func say(r: Dictionary) -> String:
 		"launch": return "%s takes off %s." % [by, "for strike %d" % r.st if r.st else ROLES[r.role]]
 		"land": return "%s lands%s." % [by, " with damage" if r.hurt else ""]
 		"left": return "%s flies back to its base on land." % by
-		"strike": return "%s orders strike %d: %s%s." % [the_side(r.s), r.st, many(r.n, "missile"), ", %d of them from ships" % r.ships_n if r.ships_n and r.ships_n < r.n else (", all from ships" if r.ships_n else ", all from aircraft")]
-		"now": return "%s stops waiting: everybody fires as soon as the target is in reach." % the_side(r.s)
-		"recall": return "%s calls off everything that has not been fired yet." % the_side(r.s)
-		"vampire": return "%s sees missiles coming: %s from %s is the first." % [the_side(r.s), what, from]
+		"joined": return "%s has no carrier left. %s of that fleet go on with %s." % [admiral(r.f), many(r.n, "aircraft", "aircraft"), admiral(r.to)] if r.n else "%s has no carrier left." % admiral(r.f)
+		"strike": return "%s orders strike %d: %s%s." % [doer(r), r.st, many(r.n, "missile"), ", %d of them from ships" % r.ships_n if r.ships_n and r.ships_n < r.n else (", all from ships" if r.ships_n else ", all from aircraft")]
+		"now": return "%s stops waiting: everybody fires as soon as the target is in reach." % doer(r)
+		"recall": return "%s calls off everything that has not been fired yet." % doer(r)
+		"vampire": return "%s sees missiles coming%s: %s from %s is the first." % [the_side(r.s), " for " + admiral(r.f) if teams() and r.has("f") else "", what, from]
 		"spotted": return "%s finds %s." % [the_side(r.s), at]
 		"found": return "%s is in sight of the enemy and switches her radars on." % at
 		"heard": return "%s hears %s%s." % [the_side(r.s), at, {"missiles": ": it fired missiles", "radar": ": it is at the surface"}.get(r.how, " with the sonar of " + (article(Data.PLANES[r.how].name.get_slice(" ", 0)) if Data.PLANES.has(r.how) else r.how))]
@@ -337,8 +359,8 @@ func say(r: Dictionary) -> String:
 		"zone": return "%s takes the sea zone in %s." % [the_side(r.s), where(r)]
 		"defcon": return "DEFCON 1: no more new ships, repairs or air defence missiles. Points, launchers and jets are faster than ever." if r.n == 1 else "DEFCON %d: points, launchers and jets are faster now." % r.n
 		"over": return "The battle is over. %s has won." % the_side(r.s)
-		"bought": return "%s receives %s." % [the_side(r.s), list(r.got.map(func(id: int) -> String: return who(id))) if r.got else Data.label(r.what)]
-		"order": return "%s: %s" % [nation(r.s), _order(r.o)]
+		"bought": return "%s receives %s." % [doer(r), list(r.got.map(func(id: int) -> String: return who(id))) if r.got else Data.label(r.what)]
+		"order": return "%s: %s" % [admiral(r.f) if teams() else nation(r.s), _order(r.o)]
 	return "%s (%s)" % [r.k, r.get("what", "")]
 
 
@@ -361,11 +383,20 @@ func _order(o: Dictionary) -> String:
 
 # ---------------------------------------------------------------- the story
 
+## The carrier of this side. With several the one that was lost last, or one that is left.
 func carrier(s: int) -> int:
-	for id: int in j.units:
-		if j.units[id].side == s and j.units[id].type == Data.NATIONS[j.head.players[s].nation].carrier:
-			return id
-	return 0
+	var all := carriers(s)
+	for id: int in all:
+		if j.units[id].fate == "": return id
+	return all[-1] if all else 0
+
+
+## Those that were lost first come first.
+func carriers(s: int) -> Array:
+	var all: Array = j.units.keys().filter(func(id: int) -> bool: return j.units[id].side == s and j.units[id].type == Data.NATIONS[j.head.players[s].nation].carrier)
+	var end := func(id: int) -> int: return j.units[id].end if j.units[id].fate else 1 << 40
+	all.sort_custom(func(a: int, b: int) -> bool: return end.call(a) < end.call(b) if end.call(a) != end.call(b) else a < b)
+	return all
 
 
 func hits_by_weapon(hits: Array) -> Dictionary:
@@ -408,6 +439,10 @@ func story() -> Array:
 	var win: int = j.head.winner
 	if win >= 0:
 		var c := carrier(1 - win)
+		if teams():
+			for s: int in [1 - win, win]:
+				var gone := carriers(s).filter(func(id: int) -> bool: return j.units[id].fate != "")
+				out.append("%s lost %s: %s." % [the_side(s), "all carriers" if s != win else many(gone.size(), "carrier"), list(gone.map(func(id: int) -> String: return "%s (%s) at %s" % [who(id), of(id), clock(j.units[id].end)]))] if gone else "%s lost no carrier." % the_side(s))
 		var n := u[c] as Dictionary
 		var blow := {}
 		for r: Dictionary in n.story:
@@ -430,7 +465,7 @@ func story() -> Array:
 	else:
 		var a: Array = j.samples[-1]
 		var d: int = a[1] - a[5]
-		out.append("You left after %s, before either carrier was lost. %s" % [clock(j.head.tick), "Both sides were equally strong." if absi(d) < 100 else "%s was ahead by %d points' worth of ships and aircraft." % [the_side(0 if d > 0 else 1), absi(d)]])
+		out.append("You left after %s, before %s. %s" % [clock(j.head.tick), "one side had lost all its carriers" if teams() else "either carrier was lost", "Both sides were equally strong." if absi(d) < 100 else "%s was ahead by %d points' worth of ships and aircraft." % [the_side(0 if d > 0 else 1), absi(d)]])
 	var m := turn()
 	if m:
 		var lost := [m.s, 1 - m.s].map(func(s: int) -> String:
@@ -456,6 +491,33 @@ func left(s: int) -> Array:
 			a[k] += int(o.fate in ["", "left"])
 			a[k + 1] += 1
 	return a
+
+
+## What every fleet did and lost: {name, side, carrier, ships, had, jets, wing, strikes, asm, hits, sunk, down, stopped, worth: points' worth it destroyed}
+func fleets() -> Array:
+	var out := []
+	for i in j.head.players.size():
+		out.append({"name": admiral(i), "side": j.head.players[i].team, "carrier": 0, "ships": 0, "had": 0, "jets": 0, "wing": 0, "strikes": 0, "asm": 0, "hits": 0, "sunk": 0, "down": 0, "stopped": 0, "worth": 0})
+	for id: int in j.units:
+		var n: Dictionary = j.units[id]
+		var o: Dictionary = out[n.get("f", n.side)]
+		var d: Dictionary = u[id]
+		if n.kind == "jet":
+			o.wing += 1
+			o.jets += int(not n.fate in ["", "left"])
+		else:
+			o.had += 1
+			o.ships += int(n.fate != "")
+			if n.type == Data.NATIONS[j.head.players[n.side].nation].carrier: o.carrier = id
+		for w: String in d.fired:
+			if Data.WEAPONS.has(w) and Data.WEAPONS[w].kind == "asm": o.asm += d.fired[w]
+		o.hits += d.made.size()
+		o.sunk += d.sunk.size()
+		o.down += d.kills.size()
+		o.stopped += sum(d.stopped)
+		for r: Dictionary in d.sunk + d.kills: o.worth += worth(j.units[r.at])
+	for s: Dictionary in strikes: out[s.get("f", s.s)].strikes += 1
+	return out
 
 
 func stopped(s: Dictionary) -> int:
@@ -503,7 +565,7 @@ func honours() -> Array:
 			top = s
 	if top:
 		var from: Dictionary = top.shots[0]
-		out.append({"title": "Deadliest strike", "icon": from.w, "s": top.s, "name": "Strike %d, %s" % [top.n, nation(top.s)], "strike": top.n,
+		out.append({"title": "Deadliest strike", "icon": from.w, "s": top.s, "name": "Strike %d, %s" % [top.n, admiral(top.f) if teams() and top.has("f") else nation(top.s)], "strike": top.n,
 			"text": "%d of %s hit%s" % [top.hits.size(), many(top.shots.size(), "missile"), "" if top.shots.size() > 1 else "s"]
 				+ (", sank %s" % list(_names(top.sunk)) if top.sunk else "")
 				+ ("%s wrecked %s" % [" and" if top.sunk else ",", list(wrecked(top).map(func(i: int) -> String: return "%s (lost at %s)" % [who(i), clock(j.units[i].end)]))] if wrecked(top) else "")})

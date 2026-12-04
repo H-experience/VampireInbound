@@ -151,10 +151,10 @@ static func _think(sim: Sim, s: Sim.Sub) -> void:
 		return
 	var foe := _prey(sim, s, false)
 	var c := f.carrier
-	if not f.hunt and c.alive:
+	if not f.hunt:
 		var post: Array = POSTS[f.subs.find(s) % POSTS.size()]
-		s.gx = clampi(c.x + post[0] * U * f.face, 2 * U, Sim.W - 2 * U)
-		s.gy = clampi(c.y + post[1] * U, 2 * U, Sim.H - 2 * U)
+		s.gx = clampi((c.x if c.alive else f.mx) + post[0] * U * f.face, 2 * U, Sim.W - 2 * U)
+		s.gy = clampi((c.y if c.alive else f.my) + post[1] * U, 2 * U, Sim.H - 2 * U)
 	elif foe:
 		s.gx = foe.lx
 		s.gy = foe.ly

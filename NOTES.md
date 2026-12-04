@@ -1,7 +1,7 @@
 # Where this is
 
-- Rounds 1 to 9 are approved and on `main`. Round 10 (multiplayer, times of day and weather, guided first battle, exports, page on itch.io) is on the branch `round10`, waiting for QA. The QA page is "Vampire Inbound QA"; notes are in its collection `notes_round10`.
-- https://hexperienced.itch.io/vampire-inbound is a draft. The admiral has to log butler in (`butler login`), then `tools/itch.sh` uploads, and has to type the password of the page.
+- Everything up to 0.11.0 is on `main`: rounds 1 to 9 are approved, round 10 (multiplayer, times of day, film camera, best moments, new explosions, fires, trails and sounds) waits for QA. The QA page is "Vampire Inbound QA"; notes are in its collection `notes_round10`.
+- https://hexperienced.itch.io/vampire-inbound is a draft. A version tag uploads there by itself. The admiral has to type the password of the page.
 - The relay (`tools/relay.py`) works but runs nowhere yet.
 - Every change ends with a new QA round: clips from `qa/lab.gd`, recorded by `qa/record.py`, and `qa/page.html` with `ROUND` and `CLIPS` changed.
 
@@ -19,6 +19,7 @@
 - The bomber is the B-52H (five people, no tail gun), because the game plays in the late 1990s.
 - Polish first, then 1 against 1 over the network.
 - Multiplayer is lockstep with the host as the one who orders the steps. No dedicated server; a relay at most.
+- Several fleets on a side: own ships have a green ring and filled symbols, those of friends empty ones. Nobody commands the ships of a friend. Who loses the carrier keeps the other ships, aircraft in the air go to the closest friend, and the side loses with its last carrier. Russia gets 9% more points there (Data.TEAM_INCOME), in a duel nothing.
 
 # Known and left
 

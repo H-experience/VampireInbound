@@ -6,13 +6,14 @@ You never order a single ship or jet, you only decide where the fleet goes, what
     godot --path .                                              play
     godot --headless res://tests/run_tests.tscn                 checks
     godot --headless res://tests/run_tests.tscn -- --load       how many missiles it can handle
-    python3 tests/balance.py 60 "normal normal" "passive easy"  AI battles, USA level first
+    python3 tests/balance.py 60 "normal normal" "passive easy"  AI battles, USA level first. "normal normal 4": four fleets on each side
     python3 qa/record.py [clip ...]                             record the QA clips into build/qa
 
     godot --resolution 1600x900 res://tests/input.tscn          clicks through a whole game with real input, needs a screen
     godot --headless res://tests/usage.tscn                     how often each weapon and decoy is used in a battle
     godot --headless res://tests/damage.tscn                    what a number of hits does to each ship
     godot --disable-vsync --fixed-fps 60 res://tests/fps.tscn   how long a frame takes with 0, 300 and 1000 missiles (-- --play=90: a battle and its slowest frames)
+    godot --resolution 1600x900 res://qa/teams.tscn -- --size=4   pictures of a battle with several fleets on each side, see qa/teams.gd
     godot --headless res://tests/same.tscn                      plays six battles and prints their fingerprints, to compare two versions
 
 The unit pictures are rendered from models written in Python (`art/ships.py`, `planes.py`, `missiles.py`). After a change:
@@ -20,7 +21,13 @@ The unit pictures are rendered from models written in Python (`art/ships.py`, `p
     blender -b --python art/make.py -- b52h slava     without names it renders everything
     python3 art/pack.py && godot --headless --import .
 
-Sounds and music are written by `tools/make_sounds.py` and `tools/make_music.py` (needs ffmpeg). The battle music is two layers that run in step, the game fades the hot one in.
+Sounds and music are written by `tools/make_sounds.py` and `tools/make_music.py` (needs ffmpeg). The battle music is two layers that run in step, the game fades the hot one in. After a change:
+
+    python3 tools/make_sounds.py hit granit && godot --headless --import .      without names it writes all of them
+    python3 tools/check_sounds.py hit_1 far_hit_1                               measures them and draws their spectra into build/tmp/sounds.png
+    python3 qa/record.py listen                                                 every kind of hit from close by and from high above
+
+Who plays: `Sfx.play()` is for the interface, `Battle.sound()` (`Sfx.at`) for whatever has a place. `KINDS` in `game/sfx.gd` says how many variations a sound has, its rank, how many play at once and how close together. Each file has the loudness written in `make_sounds.py`, so the volumes in the calls only say what matters more. Far sounds are files of their own (`far_hit_1`), because the browser has no effects on sounds; `at` mixes them in by distance, and the height of the camera is part of that. Big sounds push the smaller ones and the music down, the end of a ship a moment before it is heard. Whatever repeats itself becomes quieter (`TIRED`), so the first missile of a salvo stands out. Four times the speed means fewer sounds, slow motion lower ones. `game/ears.gd` does the rest: sea, wind, fires, groaning hulls, alarm bells, rotors, and what flies past the camera. In the browser pausing a sound starts it anew, so that only happens when something changes.
 
 Air combat in short: missiles drop, then light. Any direct hit kills a fighter; splinters from a near miss (`SHRAPNEL`) or a few cannon rounds may only damage it. A fighter can notch a radar missile (turn it to its side, dive, chaff) or break and throw flares against a heat-seeker; `shake` in `sim/data.gd` is the chance for each missile. Bombers only have chaff and flares, and sometimes limp home with an engine out, a leak, a fire or damaged controls. Guns come out when merged and out of heat-seekers.
 
@@ -47,11 +54,21 @@ Wrecks: `art/wrecks.py` cuts the aircraft models into pieces and films them tumb
 
 Aircraft pictures come in poses (nose up or down, rolled); `poses()` in `art/planes.py` says which, `_attitude` in `game/battle.gd` picks one.
 
+Blasts: fireballs, water columns and the dome above a torpedo are filmed from simulated gas and water. `art/fluid.py` is the solver and the camera, it runs on the graphics card without a window (`art/gpu.py`, OpenGL 4.5 through EGL, no Blender); `art/blasts.py` says what burns and where it is thrown. The gas carries a pattern along with it (`grain`), which puts soot and cooler folds into the fire that are finer than the cells. All of it takes about a minute, so trying another seed is cheap. Sunlight, skylight, heat and cover are separate channels, so `shaders/blast.gdshader` can light the smoke by the time of day while the fire keeps its brightness (`ramp` in `shaders/fire.gdshaderinc` has the colours of everything that burns), and stored motion makes 30 frames look smooth in slow motion. `air` in a film says how the wind takes it, how it rises and how soon the ship below can be seen again. `game/blasts.gd` puts the layers together (flash, fireball, pieces, spray, light on the waves, what cooks off later, burning oil) in three draw calls. 466 frames: about 59 MB on the graphics card, 13 MB to download. After a change:
+
+    python3 art/blasts.py --look hit_side      without names it films everything; --look also writes the frames on water into build/art
+    python3 art/pack_blasts.py && godot --headless --import .
+    godot --resolution 1600x900 res://qa/lab.tscn -- --clip=blasts --mood=night      or --clip=magazine
+
 `game/wrecks.gd` decides how an aircraft comes apart (a wing, the back, or everything) and lets the pieces fall. `game/pilots.gd` gets the crew out: seats that fire up or down, doors where there are no seats, and how well that goes.
 
 The kill log is `_log` in `game/battle.gd` and `_kill_log` in `game/hud.gd`. Nameplates are `_names` in `game/battle.gd`. Both only tell what the player can know.
 
 The bar at the bottom is `game/command.gd`. FLEET: what the fleet does (Z silent, X radar, C go home), a card for each ship with its damage and missiles, and the submarines (G). AIR: a lane for each job with the real aircraft in it, their colour says whether they fly, are ready, rearm or are repaired. Plus and minus, dragging jets between lanes or the wheel move two at a time, and U, I, O and P are ready-made plans (`PLANS`). It all ends in the order `air` with percentages; `shifted` finds those that really move two jets. Radar aircraft and helicopters work on their own.
+
+Watching: `game/director.gd` is the film camera (K, "Watch a battle", and the source of shots for the small action window in `game/peek.gd`). `game/reel.gd` is the button "Best moments" in the debrief: it plays the battle again from the seed and the orders in the journal, without pictures up to each moment, then puts a battle scene around that Sim. It only works with battles of the same version of the game (`Journal.head.game`). `godot res://qa/reel.tscn -- --seed=501 --out=build/tmp/reel` shows one without playing; with `--clean=1` the pictures have no bars, that is how those behind the main menu (`assets/scenes`) were made.
+
+Windows for tests and recordings: `python3 tools/aside.py <arguments for godot>` instead of `godot ...` opens them on the screen the mouse is not on, and they don't take the keyboard.
 
 The loading screen: `game/loading.gd` goes from the menu to the battle. It loads pictures in threads and lets the driver compile one shader after the other; it only shows a page if that takes longer than 0.3 s. A battle works without it, so tests, the lab and "Fight again" start `battle.tscn` directly. `user://shaders.txt` remembers which shaders were compiled before.
 
@@ -67,6 +84,13 @@ Multiplayer: every computer plays the whole battle itself and only orders travel
     python3 tests/duo.py [plain|pause|crash|spoil|many|find] [seconds]      real games against each other, pictures in build/tmp/duo
     python3 tools/relay.py 41399 127.0.0.1 & godot --headless res://tests/relay.tscn      two players through the relay
 
+Fires and missiles: `game/pyro.gd` draws what burns and what is fired (fires by section with the crew's hoses, burning oil, launches, boosters, close-in guns, falling pieces, flares, chaff, burners), `game/exhaust.gd` motors, trails and wakes. Flames are put down anew in every frame (`game/flames.gd`), smoke and trails only once, the shaders move them. One draw call for each kind. The flames and puffs are filmed from simulated gas:
+
+    python3 art/fires.py --look                   films them into build/art
+    python3 art/pack_fires.py && godot --headless --import .
+
+The lab shows them in the clips `fires` and `launches`, also with `--mood=night` and `--zoom=0.4`.
+
 Time of day and weather: `game/mood.gd` picks one of five from the seed. It is only light, so it changes nothing in the battle. Whatever the sky lights is tinted by a `CanvasModulate`; fire, smoke and texts are drawn unshaded.
 
 Releases: `tools/release.sh` builds Windows, Linux, macOS and the browser version, `tools/itch.sh` also uploads them to itch.io (`butler login` once). A tag `v0.10.0` does the same on GitHub (`.github/workflows/release.yml`).
@@ -76,6 +100,6 @@ Releases: `tools/release.sh` builds Windows, Linux, macOS and the browser versio
 - `sim/data.gd` every unit and weapon.
 - `sim/deep.gd` submarines, torpedoes, sonar and helicopters.
 - `sim/admiral.gd` the computer player. It only looks at what its own side has spotted.
-- `game/sfx.gd` sounds, music and the saved settings (`user://settings.cfg`).
+- `game/sfx.gd` sounds, music and the saved settings (`user://settings.cfg`). `game/ears.gd` what there is to hear besides single events.
 - `game/` everything on screen. It reads the simulation and never changes it.
 - `qa/lab.gd` stages the clips.

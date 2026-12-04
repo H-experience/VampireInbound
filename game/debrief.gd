@@ -125,11 +125,15 @@ func _input(e: InputEvent) -> void:
 	match e.keycode:
 		KEY_ESCAPE:
 			if esc.is_valid() and not e.echo and _age > 1.0: esc.call()
-		KEY_RIGHT, KEY_TAB: _go((tab + 1) % TABS.size())
-		KEY_LEFT: _go((tab + TABS.size() - 1) % TABS.size())
+		KEY_RIGHT, KEY_TAB: _go((tab + 1) % tabs().size())
+		KEY_LEFT: _go((tab + tabs().size() - 1) % tabs().size())
 		KEY_DOWN, KEY_UP, KEY_PAGEDOWN, KEY_PAGEUP, KEY_HOME, KEY_END:
 			if _lists.has(long):
 				_scroll(long, {KEY_DOWN: 1, KEY_UP: -1, KEY_PAGEDOWN: _lists[long][2] - 1, KEY_PAGEUP: 1 - _lists[long][2], KEY_HOME: -999999, KEY_END: 999999}[e.keycode])
+
+
+func tabs() -> Array:
+	return TABS + ["Fleets"] if t.teams() else TABS
 
 
 func _go(to: int) -> void:
@@ -248,15 +252,15 @@ func _draw() -> void:
 	var won: bool = h.winner == me
 	_t(Vector2(x, 66), "DEBRIEF" if h.winner < 0 else ("VICTORY" if won else "DEFEAT"), 50, INK if h.winner < 0 else (Hud.GREEN if won else Color(1, 0.45, 0.36)), Hud.BOLD)
 	var tx := x + _wide("DEBRIEF" if h.winner < 0 else ("VICTORY" if won else "DEFEAT"), 50, Hud.BOLD) + 28
-	_t(Vector2(tx, 44), "%s against %s, %s" % [t.nation(me), t.nation(1 - me), h.level], 22, INK, Hud.BOLD)
-	_t(Vector2(tx, 70), "%s %s.   %s   Battle %d" % ["You left after" if h.winner < 0 else ("The enemy carrier was lost at" if won else "Your carrier was lost at"), Tally.clock(h.tick), str(h.date).left(16), h.seed], LOW, DIM)
+	_t(Vector2(tx, 44), "%s against %s, %s" % [t.nation(me), t.nation(1 - me), Battles.level(h).to_lower()], 22, INK, Hud.BOLD)
+	_t(Vector2(tx, 70), "%s %s.   %s   Battle %d" % ["You left after" if h.winner < 0 else (("The last enemy carrier was lost at" if won else "Your side lost its last carrier at") if t.teams() else ("The enemy carrier was lost at" if won else "Your carrier was lost at")), Tally.clock(h.tick), str(h.date).left(16), h.seed], LOW, DIM)
 	var bx := x + w
 	for b: Array in buttons:
 		bx -= 190
 		_btn(Rect2(bx, 24, 180, 50), b[0], false, b[1])
-	var tw := (w - 6 * 8) / 7
-	for i in TABS.size():
-		_btn(Rect2(x + i * (tw + 8), 94, tw, 44), TABS[i], tab == i, _go.bind(i))
+	var tw := (w - (tabs().size() - 1) * 8) / tabs().size()
+	for i in tabs().size():
+		_btn(Rect2(x + i * (tw + 8), 94, tw, 44), tabs()[i], tab == i, _go.bind(i))
 	var r := Rect2(x, 152, w, size.y - 152 - 24)
 	match tab:
 		0: _overview(r)
@@ -266,6 +270,7 @@ func _draw() -> void:
 		4: _ships(r)
 		5: _aircraft(r)
 		6: _log(r)
+		7: _fleets(r)
 	_draw_tip()
 
 
@@ -329,6 +334,10 @@ func _overview(r: Rect2) -> void:
 				_go(4)])
 
 
+func _side(s: int) -> String:
+	return "%s, %s" % [("YOUR SIDE" if t.teams() else "YOU") if s == me else "ENEMY", t.nation(s)]
+
+
 func _numbers(r: Rect2) -> void:
 	_panel(r)
 	var air := [0, 0]
@@ -351,8 +360,8 @@ func _numbers(r: Rect2) -> void:
 	var mid := 300.0
 	var side := (r.size.x - 40 - mid) / 2 - 64
 	var cx := r.get_center().x
-	_t(r.position + Vector2(20, 32), "YOU, %s" % t.nation(me), 19, Art.paint(me).lightened(0.45), Hud.BOLD, 2, 64 + side)
-	_t(Vector2(cx + mid / 2, r.position.y + 32), "ENEMY, %s" % t.nation(1 - me), 19, Art.paint(1 - me).lightened(0.45), Hud.BOLD)
+	_t(r.position + Vector2(20, 32), _side(me), 19, Art.paint(me).lightened(0.45), Hud.BOLD, 2, 64 + side)
+	_t(Vector2(cx + mid / 2, r.position.y + 32), _side(1 - me), 19, Art.paint(1 - me).lightened(0.45), Hud.BOLD)
 	var step := minf(52.0, (r.size.y - 52) / rows.size())
 	for i in rows.size():
 		var y := r.position.y + 46 + step * (i + 0.5)
@@ -459,9 +468,9 @@ func _mark(p: Vector2, k: String, s: int) -> void:
 func _mark_text(m: Dictionary) -> String:
 	if m.k == "strike":
 		var s: Dictionary = t.strikes[m.i - 1]
-		return "Strike %d: %s, %s" % [s.n, Tally.many(s.shots.size(), "missile"), Tally.many(s.hits.size(), "hit")]
+		return "Strike %d%s: %s, %s" % [s.n, " of " + t.admiral(s.f) if t.teams() and s.has("f") else "", Tally.many(s.shots.size(), "missile"), Tally.many(s.hits.size(), "hit")]
 	if m.k == "sunk":
-		return "%s lost" % t.who(m.i)
+		return "%s%s lost" % [t.who(m.i), " (%s)" % t.of(m.i) if t.of(m.i) else ""]
 	return "%s takes the sea zone in %s" % [t.the_side(m.s), Tally.where(m)]
 
 
@@ -580,7 +589,7 @@ func _strike(r: Rect2, s: Dictionary) -> void:
 	var w := r.size.x - 48
 	var y := r.position.y + 40
 	_flag(Vector2(x, y + 4), s.s, 28)
-	_t(Vector2(x + 16, y), "Strike %d, %s, ordered at %s" % [s.n, t.nation(s.s), Tally.clock(s.t)], 26, Color.WHITE, Hud.BOLD)
+	_t(Vector2(x + 16, y), "Strike %d, %s, ordered at %s" % [s.n, t.admiral(s.f) if t.teams() and s.has("f") else t.nation(s.s), Tally.clock(s.t)], 26, Color.WHITE, Hud.BOLD)
 	_btn(Rect2(r.end.x - 180, r.position.y + 12, 160, 38), "In the log", false, _look_up.bind(s.t), Color(0.35, 0.75, 0.72), 18)
 	var line := _strike_line(s)
 	y += 18 + _para(Vector2(x, y + 16), line, w, 18) + 14
@@ -718,7 +727,7 @@ func _weapons(r: Rect2) -> void:
 func _arms(r: Rect2, s: int) -> void:
 	_panel(r)
 	_flag(r.position + Vector2(20, 36), s, 22)
-	_t(r.position + Vector2(36, 34), "%s, %s" % ["YOU" if s == me else "ENEMY", t.nation(s)], 20, Color.WHITE, Hud.BOLD)
+	_t(r.position + Vector2(36, 34), _side(s), 20, Color.WHITE, Hud.BOLD)
 	var order := {"asm": 0, "torp": 1, "rocket": 2, "rbu": 3, "sam": 4, "aam": 6}
 	var rank := func(id: String) -> int: return order[Data.WEAPONS[id].kind] if Data.WEAPONS.has(id) else {"guns": 3, "close-in guns": 5}.get(id, 7)
 	var ids: Array = t.weapons[s].keys()
@@ -793,6 +802,7 @@ func _ships(r: Rect2) -> void:
 		_t(q.position + Vector2(32, 32), t.nation(s), 20, Color.WHITE, Hud.BOLD)
 		_t(q.position + Vector2(0, 32), "hits taken", LOW, DIM, Hud.FONT, 2, lw - 24)
 		var ids: Array = j.units.keys().filter(func(id: int) -> bool: return j.units[id].side == s and j.units[id].kind != "jet")
+		if t.teams(): ids.sort_custom(func(p: int, o: int) -> bool: return p < o if j.units[p].get("f") == j.units[o].get("f") else j.units[p].get("f", 0) < j.units[o].get("f", 0))
 		var area := Rect2(q.position + Vector2(4, 46), Vector2(lw - 8, q.size.y - 52))
 		var from := _list("ships%d" % s, area, ids.size(), 52)
 		for k in mini(int(area.size.y / 52), ids.size() - from):
@@ -803,7 +813,7 @@ func _ships(r: Rect2) -> void:
 			elif c.has_point(mouse): draw_rect(c, Color(1, 1, 1, 0.06))
 			_icon(o.type, s, Rect2(c.position + Vector2(6, 4), Vector2(92, 42)))
 			_t(c.position + Vector2(106, 21), o.name, 18, Color.WHITE if o.fate == "" else DIM, Hud.BOLD, 0, c.size.x - 160)
-			_t(c.position + Vector2(106, 43), ("lost at %s" % Tally.clock(o.end)) if o.fate else _state(o), LOW, Color(1, 0.6, 0.5) if o.fate else (GOLD if o.state.out or o.state.water else Hud.GREEN))
+			_t(c.position + Vector2(106, 43), ("%s, " % t.of(id) if t.of(id) else "") + ("lost at %s" % Tally.clock(o.end) if o.fate else (_state(o) if not t.teams() else _state(o).get_slice(", ", 1))), LOW, Color(1, 0.6, 0.5) if o.fate else (GOLD if o.state.out or o.state.water else Hud.GREEN), Hud.FONT, 0, c.size.x - 150)
 			_t(c.position + Vector2(0, 33), str(t.u[id].hits.size()), 20, Color.WHITE if t.u[id].hits else Color(DIM, 0.5), Hud.BOLD, 2, c.size.x - 14)
 			_hot.append([c, func() -> void:
 				ship = id
@@ -824,7 +834,7 @@ func _ship(r: Rect2, o: Dictionary, d: Dictionary) -> void:
 	_icon(o.type, o.side, Rect2(x, r.position.y + 12, 300, 130))
 	_t(Vector2(x + 324, r.position.y + 46), o.name, 28, Color.WHITE, Hud.BOLD, 0, w - 324)
 	_t(Vector2(x + 324, r.position.y + 74), "%s, %s" % [Data.SHIPS[o.type].name, Data.SHIPS[o.type].role.to_lower()], 18, DIM)
-	_t(Vector2(x + 324, r.position.y + 100), "From the start" if o.t == 0 else "Bought at %s" % Tally.clock(o.t), 18)
+	_t(Vector2(x + 324, r.position.y + 100), ("From the start" if o.t == 0 else "Bought at %s" % Tally.clock(o.t)) + (", led by %s" % t.of(o.id) if t.of(o.id) else ""), 18)
 	var end := ""
 	if o.fate:
 		for q: Dictionary in d.story:
@@ -883,7 +893,7 @@ const LOST_TINT := [Color("9fb2ba"), Color("c98500"), Color("d55181"), Color("56
 func _wing(r: Rect2, s: int) -> void:
 	_panel(r)
 	_flag(r.position + Vector2(20, 36), s, 22)
-	_t(r.position + Vector2(36, 34), "%s, %s" % ["YOU" if s == me else "ENEMY", t.nation(s)], 20, Color.WHITE, Hud.BOLD)
+	_t(r.position + Vector2(36, 34), _side(s), 20, Color.WHITE, Hud.BOLD)
 	var heads := ["All", "of them\nbought", "Sorties", "Aircraft\nshot down", "Missiles\nstopped", "Missiles at\nships", "Hits on\nships", "Lost"]
 	var x0 := r.position.x + 390
 	var cw := 98.0
@@ -939,6 +949,51 @@ func _most(d: Dictionary) -> Array:
 	for k: String in a.slice(3): rest += d[k]
 	if rest: out.append(Tally.many(rest, "other"))
 	return out
+
+
+# ---------------------------------------------------------------- fleets
+
+## Who did what, if there were several on each side.
+func _fleets(r: Rect2) -> void:
+	if not _stories.has("fleets"): _stories.fleets = t.fleets()
+	var all: Array = _stories.fleets
+	var heads := ["Strikes", "Missiles\nat ships", "Hits on\nships", "Ships\nsunk", "Aircraft\nshot down", "Missiles\nstopped", "Worth of it\nin points", "Ships\nlost", "Aircraft\nlost"]
+	var keys := ["strikes", "asm", "hits", "sunk", "down", "stopped", "worth", "ships", "jets"]
+	var n := all.size() / 2
+	var high := minf(64.0 + n * 104.0, (r.size.y - 48) / 2)
+	var step := (high - 64) / n
+	var x0 := r.position.x + 640
+	var cw := (r.end.x - 24 - x0) / heads.size()
+	for i in 2:
+		var s := me if i == 0 else 1 - me
+		var q := Rect2(r.position.x, r.position.y + i * (high + 12), r.size.x, high)
+		_panel(q)
+		_flag(q.position + Vector2(20, 36), s, 22)
+		_t(q.position + Vector2(36, 34), _side(s), 20, Color.WHITE, Hud.BOLD)
+		for k in heads.size():
+			var l: PackedStringArray = heads[k].split("\n")
+			for m in l.size(): _t(Vector2(x0 + k * cw, q.position.y + (38 if l.size() == 1 else 24) + m * 21), l[m], LOW, DIM, Hud.FONT, 2, cw)
+		var y := q.position.y + 58
+		for k in all.size():
+			var o: Dictionary = all[k]
+			if o.side != s: continue
+			var c: Dictionary = j.units[o.carrier]
+			var you := k == int(j.head.get("you", -1))
+			var row := Rect2(q.position.x + 8, y, q.size.x - 16, step - 4)
+			draw_rect(row, Color(0.13, 0.27, 0.33) if you else (Color(0.09, 0.17, 0.205) if row.has_point(mouse) else Color(0.055, 0.11, 0.138)))
+			_icon(c.type, s, Rect2(row.position + Vector2(10, 4), Vector2(170, row.size.y - 8)))
+			_t(row.position + Vector2(196, row.size.y / 2 - 5), o.name, 22, Color.WHITE, Hud.BOLD, 0, 420)
+			_t(row.position + Vector2(196, row.size.y / 2 + 21), "%s, %s" % [c.name, "lost at %s" % Tally.clock(c.end) if c.fate else "afloat"], LOW, Color(1, 0.6, 0.5) if c.fate else Hud.GREEN, Hud.FONT, 0, 420)
+			for m in keys.size():
+				var v: int = o[keys[m]]
+				var most: int = all.map(func(a: Dictionary) -> int: return a[keys[m]]).max()
+				var text := str(v) if m < 7 else "%d of %d" % [v, o.had if m == 7 else o.wing]
+				_t(Vector2(x0 + m * cw, row.position.y + row.size.y / 2 + 8), text, 22 if m < 7 else 18, GOLD if v and v == most and m < 7 else (INK if v else Color(DIM, 0.45)), Hud.BOLD if m < 7 else Hud.FONT, 2, cw)
+			_hot.append([row, func() -> void:
+				ship = o.carrier
+				_go(4)])
+			y += step
+	_t(Vector2(r.position.x + 20, r.position.y + 2 * high + 38), "Gold: the most of all. Aircraft count for the fleet that had them first. Click a fleet to see its carrier.", LOW, DIM)
 
 
 # ---------------------------------------------------------------- the whole log

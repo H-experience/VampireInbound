@@ -46,8 +46,11 @@ func draw(x: float, y: float, w: float, high: float) -> void:
 	_next = []
 	var ws := [0.303, 0.285, 0.238, 0.174]
 	var panels := [_fleet, _air, _shop, _strike]
-	for i in 4:
-		var pw: float = (w - 24) * ws[i]
+	if not b.me.alive and b.sim.winner < 0:      # The battle goes on without the own carrier.
+		ws = [0.303, 0.531, 0.174] if b.leads() else [1.0]
+		panels = [_fleet, _friends, _strike] if b.leads() else [_friends]
+	for i in panels.size():
+		var pw: float = (w - 24 if panels.size() > 1 else w) * ws[i]
 		var r := Rect2(x, y, pw, high)
 		h.draw_rect(r.grow(2), Color(0, 0, 0, 0.45))
 		h.plate(r, Color(0.05, 0.083, 0.1))
@@ -120,10 +123,10 @@ func click() -> void:
 ## What the fleet is doing, in one line.
 func _doing() -> Array:
 	var me := b.me
-	if not me.alive:
-		return ["Carrier lost", RED]
 	if h.over >= 0.0:
-		return ["The battle is won", Hud.GREEN]
+		return ["The battle is won", Hud.GREEN] if b.sim.winner == me.team else ["Carrier lost", RED]
+	if not me.alive:
+		return ["Without a carrier", RED] if b.inbound == 0 else ["Under attack", RED]
 	if b.inbound > 0:
 		return ["Under attack, radars on" if me.stance == Sim.Stance.FIGHT or b.sim.tick < me.alert_until else "Under attack", RED]
 	if me.stance == Sim.Stance.BACK:
@@ -165,6 +168,34 @@ func _fleet(r: Rect2) -> void:
 	_subs(Rect2(r.position.x, r.end.y - 59, r.size.x, 59))
 
 
+## What there is to see for somebody without a carrier: how the friends are doing. A click looks there.
+func _friends(r: Rect2) -> void:
+	h.txt(r.position + Vector2(0, 15), "YOUR FRIENDS FIGHT ON", LOW, Hud.GREEN, Hud.BOLD)
+	var foes := b.sim.fleets.filter(func(f: Sim.Fleet) -> bool: return f.team != b.me.team)
+	h.txt(r.position + Vector2(0, 15), "Enemy carriers left: %d of %d" % [foes.filter(func(f: Sim.Fleet) -> bool: return f.alive).size(), foes.size()], LOW, Hud.INK, Hud.FONT, 2, r.size.x)
+	var all := b.friends()
+	var cw := (r.size.x - 8 * (all.size() - 1)) / all.size()
+	for i in all.size():
+		var f: Sim.Fleet = all[i]
+		var c := f.carrier
+		var q := Rect2(r.position + Vector2(i * (cw + 8), 26), Vector2(cw, r.size.y - 50))
+		h.draw_rect(q, CARD.lightened(0.09) if f.alive and q.has_point(h.mouse) else CARD)
+		fit(q.position + Vector2(10, 22), b.who(f), 19, Color.WHITE if f.alive else Hud.DIM, Hud.BOLD, cw - 20)
+		fit(q.position + Vector2(10, 43), short(c.name), LOW, Hud.GOLD if f.alive else Hud.DIM, Hud.FONT, cw - 20)
+		pic(h, c.type, c.team, Rect2(q.position + Vector2(10, 50), Vector2(cw - 20, q.size.y - 124)), Color.WHITE if f.alive else Color(0.4, 0.4, 0.4, 0.5))
+		var y := q.end.y - 66
+		if not f.alive:
+			h.txt(Vector2(q.position.x + 10, q.end.y - 12), "Carrier lost", LOW, RED)
+			continue
+		_strip(c.hull, Rect2(q.position.x + 10, y, cw - 20, 7))
+		var n: int = b.theirs.get(f, [0])[0]
+		var state := "%d missiles coming" % n if n else ("Going home" if f.stance == Sim.Stance.BACK else ("Damaged" if not c.hull.sound() else "All well"))
+		h.txt(Vector2(q.position.x + 10, y + 30), state, LOW, RED if n else (Hud.GOLD if state != "All well" else Hud.GREEN), Hud.BOLD)
+		fit(Vector2(q.position.x + 10, y + 53), "%s, %d aircraft" % [Tally.many(f.ships.size() + f.subs.size(), "ship"), f.planes.size()], LOW, Hud.INK, Hud.FONT, cw - 20)
+		h._hot.append([q, b.watch.bind(f), Callable(), "%s, %s. Click: look there." % [b.who(f), c.name]])
+	h.txt(Vector2(r.position.x, r.end.y - 4), "Without a carrier there are no jets and no points. The side loses with its last carrier." if b.leads() else "All your ships are lost. Click a friend to look there, F goes to the next one. The side loses with its last carrier.", LOW, Hud.DIM.lightened(0.15))
+
+
 func _dish(p: Vector2, c: Color, on: bool) -> void:
 	h.draw_line(p + Vector2(-6, 16), p + Vector2(6, 16), c, 3.0)
 	h.draw_line(p + Vector2(0, 16), p + Vector2(0, 3), c, 3.0)
@@ -193,7 +224,7 @@ func _anchor(p: Vector2, c: Color) -> void:
 
 ## The name of a ship as her crew says it.
 static func short(s: String) -> String:
-	for t: String in ["USS ", "Admiral ", "Marshal ", "Theodore ", "Abraham ", "Arleigh ", "Pyotr "]:
+	for t: String in ["USS ", "Admiral ", "Marshal ", "Theodore ", "Abraham ", "Arleigh ", "Pyotr ", "Dwight D. ", "John C. ", "Harry S. ", "George ", "Carl ", "Curtis ", "Donald "]:
 		s = s.trim_prefix(t)
 	return s
 
@@ -330,7 +361,7 @@ func _subs(r: Rect2) -> void:
 	h.draw_line(r.position - Vector2(0, 2), Vector2(r.end.x, r.position.y - 2), Color(SEA, 0.35), 1.0)
 	h.txt(r.position + Vector2(0, 18), "SUBMARINES" if n == 0 else "SUBS", LOW, SEA.lightened(0.3), Hud.BOLD)
 	if n == 0:
-		h.txt(r.position + Vector2(0, 42), "None. You can buy them in REINFORCE.", LOW, Hud.DIM.lightened(0.15))
+		h.txt(r.position + Vector2(0, 42), "None. You can buy them in REINFORCE." if b.me.alive else "None.", LOW, Hud.DIM.lightened(0.15))
 		return
 	cap(r.position + Vector2(20, 26), "G", SEA.lightened(0.3))
 	var x := r.position.x + 49
@@ -571,7 +602,7 @@ func _lane(i: int, r: Rect2, jets: Dictionary, n: int, raid: int) -> void:
 	for k in 2:
 		var more := k == 1
 		var o := partner(i, more)
-		var can: bool = b.me.alive and (now[o] if more else now[i]) > 0
+		var can: bool = b.leads() and (now[o] if more else now[i]) > 0
 		var q := Rect2(x + k * 64, r.position.y + 3, 30, r.size.y - 6)
 		h.button("air%d%d" % [i, k], q, c, false, can, step.bind(i, more), Callable(),
 			("%s for %s, taken from %s." if more else "%s from %s to %s.") % [["One more jet", "Two more jets"][int(now[o] > 1)] if more else ["One jet", "Two jets"][int(now[i] > 1)], LANES[i], LANES[o]] + "\nJets on deck with the wrong weapons need 8 seconds to change them.")
@@ -721,7 +752,7 @@ func _strike(r: Rect2) -> void:
 	fit(card.position + Vector2(92, 20), short(t.name), LOW, foe.lightened(0.7), Hud.BOLD, card.size.x - 94)
 	var op: Dictionary = b.me.op
 	var looks: String = b.ship_views[t.id].looks() if b.ship_views.has(t.id) and (seen or b.reveal) else ""
-	if op and b.me.alive and (b.sim.tick < op.hit or h.holding()):
+	if op and b.leads() and (b.sim.tick < op.hit or h.holding()):
 		h.txt(card.position + Vector2(92, 41), "hits in %d s" % ((op.hit - b.sim.tick) / Sim.TPS) if op.hit - b.sim.tick >= Sim.TPS else "hits any moment", LOW, Hud.GOLD, Hud.BOLD)
 	elif looks:
 		fit(card.position + Vector2(92, 41), looks, LOW, Color(1, 0.7, 0.4), Hud.FONT, card.size.x - 94)

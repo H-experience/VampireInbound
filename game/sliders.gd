@@ -1,6 +1,6 @@
 class_name Sliders
 extends Control
-## Music, sounds, screen shake, nameplates and the first steps. The same panel sits in the main menu and in the pause menu.
+## Music, sounds, screen shake, nameplates, the first steps and the action window. The same panel sits in the main menu and in the pause menu.
 
 const ROWS := [["music", "Music"], ["sfx", "Sounds"], ["shake", "Screen shake"]]
 const ROW := 34.0
@@ -8,7 +8,7 @@ var _drag := -1
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(420, ROW * 5)
+	custom_minimum_size = Vector2(420, ROW * 6)
 	size = custom_minimum_size
 
 
@@ -19,7 +19,7 @@ func _bar(i: int) -> Rect2:
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed and e.position.y > ROW * 3:
-			var k := "names" if e.position.y < ROW * 4 else "first"
+			var k: String = ["names", "first", "window"][clampi(int(e.position.y / ROW) - 3, 0, 2)]
 			Sfx.set_level(k, 1.0 - Sfx.level[k])
 			Sfx.save()
 			Sfx.play("click", -4.0, 0.0)
@@ -56,6 +56,7 @@ func _draw() -> void:
 		draw_string(Hud.BOLD, Vector2(b.end.x + 14, b.position.y + 12), "Off" if v <= 0.0 else "%d%%" % roundi(v * 100), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Hud.GOLD if v > 0.0 else Hud.DIM)
 	_tick("names", tick_box(), "Nameplates", "or hold Alt. Alt twice keeps them")
 	_tick("first", tick_box(1), "First steps", "what to do in your first battle")
+	_tick("window", tick_box(2), "Action window", "shows hits while you look elsewhere")
 
 
 func _tick(key: String, q: Rect2, what: String, more: String) -> void:

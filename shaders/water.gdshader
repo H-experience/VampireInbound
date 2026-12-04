@@ -1,5 +1,6 @@
 shader_type canvas_item;
 // The sea, with the parts nobody of ours can see kept dark.
+uniform float chart = 1.0;                                               // The lines of the map and the edge of what is seen.
 uniform vec2 size;                 // World size in pixels.
 uniform vec4 sensors[96];          // x, y, radius in world pixels.
 uniform int sensor_count = 0;
@@ -26,7 +27,7 @@ float sea(vec2 p) {
 }
 void vertex() { wp = VERTEX - vec2(2500.0); }
 void fragment() {
-	vec2 p = floor(wp / 2.0) * 2.0;
+	vec2 p = wp;
 	float big = noise(p / 1100.0 + 7.0) * 0.6 + noise(p / 370.0) * 0.4;
 	vec3 deep = mix(vec3(0.018, 0.115, 0.19), vec3(0.03, 0.18, 0.245), big);
 	vec3 shallow = mix(vec3(0.05, 0.27, 0.345), vec3(0.085, 0.36, 0.40), big);
@@ -43,7 +44,8 @@ void fragment() {
 	col = mix(col, vec3(dot(col, vec3(0.35, 0.45, 0.2))) * vec3(0.75, 1.0, 1.08), rough * 0.55);
 	col += glint * smoothstep(0.12, 0.75, slope) * (0.35 + 0.65 * smoothstep(0.3, 0.8, noise(p / 620.0 + 3.0))) * 0.6;
 	col = mix(col, vec3(0.74, 0.86, 0.88), cap * 0.75);                                       // White horses.
-	float sparkle = step(0.988, hash(floor(p / 3.0) + floor(now * 3.0))) * smoothstep(0.25, 0.6, slope);
+	vec3 s3 = fract((floor(wp / 3.0) + 17.0 * mod(floor(now * 3.0), 64.0)).xyx * 0.1031); s3 += dot(s3, s3.yzx + 33.33);
+	float sparkle = step(0.994, fract((s3.x + s3.y) * s3.z)) * smoothstep(0.3, 0.7, slope) * smoothstep(1.6, 0.4, length(mod(wp, 3.0) - 1.5));
 	col += vec3(0.35, 0.36, 0.30) * sparkle;
 	float lit = 0.0, edge = 1e9;
 	for (int i = 0; i < sensor_count; i++) {
@@ -52,9 +54,9 @@ void fragment() {
 		edge = min(edge, -d);
 	}
 	col = mix(vec3(dot(col, vec3(0.3, 0.5, 0.2))) * vec3(0.27, 0.47, 0.64), col, lit);
-	col += vec3(0.05, 0.16, 0.15) * smoothstep(7.0, 0.0, abs(edge)) * 0.7;
+	col += vec3(0.05, 0.16, 0.15) * smoothstep(7.0, 0.0, abs(edge)) * 0.7 * chart;
 	vec2 g = abs(fract(wp / 960.0 + 0.5) - 0.5) * 960.0;
-	col += vec3(0.012, 0.03, 0.033) * smoothstep(2.5, 0.5, min(g.x, g.y));
+	col += vec3(0.012, 0.03, 0.033) * smoothstep(2.5, 0.5, min(g.x, g.y)) * chart;
 	vec2 b = max(-wp, wp - size);
 	if (max(b.x, b.y) > 0.0) col *= 0.35;
 	COLOR = vec4(col, 1.0);

@@ -61,7 +61,7 @@ const SCRIPT := {
 		"low": [[2.5, -6, 0.24, -0.08, 84], [5, 14, 0.25, -0.02, 104], [9, 46, 0.22, 0.0, 128], [12, 68, 0.21, 0.01, 140], [13.5, 72, 0.2, 0.0, 144], [17.5, 83, 0.2, -0.4, 160, 1.9]],
 		"high": [[1.4, -4, 0.26, 0.004, 78, 2.4], [2.4, 4, 0.27, -0.014, 88], [4, 3, 0.275, -0.006, 82], [7, 18, 0.27, -0.008, 76], [11, 50, 0.25, 0.006, 64], [14, 74, 0.24, 0.022, 58], [17, 80, 0.24, 0.012, 54], [22.5, 88, 0.24, -0.42, 30, 2.0]],
 		"crash": [[1.4, 1]], "end": 23.0},
-	How.GRAND_BLAST: {"snap": 5.0, "cut": 0.05, "whole": [[2, 1, 0.0, 3], [4, 4, -0.006, 6], [5.1, 7, -0.01, 7]],
+	How.GRAND_BLAST: {"snap": 5.0, "cut": 0.05, "whole": [[0.35, -2, 0.014, -4, 0.6], [1.3, 2, -0.014, 4, 1.7], [2.4, 1, -0.004, 2], [4, 4, -0.006, 6], [5.1, 7, -0.01, 7]],
 		"low": [[0.8, 16, 0.28, 0.03, -4, 0.6], [1.8, 7, 0.3, -0.018, 0, 1.8], [3.4, 11, 0.3, -0.006, 5], [8, 40, 0.28, -0.004, 9], [11.5, 66, 0.25, 0.012, 12], [13.5, 72, 0.24, 0.0, 14], [18, 83, 0.24, -0.4, 28, 1.9]],
 		"high": [[0.9, 20, 0.28, 0.045, 10, 0.6], [2.1, 5, 0.31, -0.02, 4, 1.8], [3.8, 9, 0.31, -0.006, -2], [8.5, 30, 0.29, -0.002, -6], [13, 60, 0.27, 0.014, -9], [16, 78, 0.26, 0.025, -10], [18.5, 82, 0.26, 0.005, -12], [23.5, 89, 0.26, -0.42, -42, 2.0]],
 		"crash": [[1.8, 0], [2.1, 1]], "end": 24.0},
@@ -245,7 +245,7 @@ func _script() -> void:
 	_keys[0] = [first]
 	for k: Array in SCRIPT[how].whole:
 		var q := k.duplicate()
-		if k[1] < 20.0:
+		if k[1] < 20.0 and not (how == How.GRAND_BLAST and k[0] < 1.0):      # Only a magazine lifts her.
 			q[2] = minf(k[2], first[2])
 		q[1] = maxf(k[1], first[1])
 		q[3] = maxf(k[3], first[3])
@@ -568,12 +568,13 @@ func _moments() -> void:
 	# The blast comes first, and when it clears she is breaking.
 	if sc.snap < 90.0 and _once("blast", maxf(0.0, sc.snap - (1.5 if big else 0.7)) if not hard else sc.snap):
 		var p := on_map(where(cut, high * 0.5, 0))
-		b.explode(p, 1.5 if big or hard else 0.55, true)
+		if not hard: b.explode(p, 1.5 if big else 0.7, true)
+		elif big: b.blasts.magazine(p, 1.1, v.along(1.0).normalized(), v.l * 0.3, true)      # The second one breaks her.
 		for i in 16 if big else 8:
 			b._sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(50, 210) * f - Vector2(0, 80), 0.0, randf_range(0.6, 1.5), randf_range(0.8, 1.5)])
 		b._flash = maxf(b._flash, 0.14 if big else 0.04)
 		b._kick += Vector2.from_angle(randf() * TAU) * (9.0 if big else 4.0)
-		b.sound("sunk" if big else "hit", p, 2.0 if big else -2.0)
+		b.sound("granit" if big or hard else "second", p, 1.0 if hard else 2.0)
 		_white = 0.6 if hard else 0.25
 	if snapped and _once("snap", 0.0):
 		var n := 9 if big else 5
@@ -583,7 +584,7 @@ func _moments() -> void:
 			for k in 4:
 				b._sparks.append(["scrap", q, Vector2.from_angle(randf() * TAU) * randf_range(30, 140) * f - Vector2(0, 60), 0.0, randf_range(0.5, 1.3), randf_range(0.6, 1.2)])
 		b._kick += Vector2.from_angle(randf() * TAU) * (7.0 if big else 3.0)
-		b.sound("snap", on_map(where(cut, high, 0)), 3.0)
+		b.sound("rip", on_map(where(cut, high, 0)), 2.0 if big else -2.0)
 	for c: Array in sc.crash:
 		if snapped and _once("crash%d" % c[1], sc.snap + c[0]):
 			_slam(c[1] + 1, 1.0 if big else 0.8)
@@ -613,7 +614,7 @@ func _slam(i: int, power: float) -> void:
 	b.foam.add(mid, v.l * 1.8 * power, 3.2, Puffs.RING, Color(0.9, 0.97, 1, 0.5))
 	b.wave(mid, v.l * 1.4 * power, 1.1, 0.006 * power * _px())
 	b._kick += Vector2(0, 5.0 * f)
-	b.sound("sunk", mid, 0.0 if v.s.slot < 0 else -5.0)
+	b.sound("slam", mid, 2.0 if v.s.slot < 0 else -4.0)
 
 
 func _effects(delta: float) -> void:
@@ -637,11 +638,14 @@ func _effects(delta: float) -> void:
 		if w.y > 2.0:
 			b.explode(on_map(w), randf_range(0.35, 0.8), false)
 			b.light.add(on_map(w), 200, 0.25, Puffs.GLOW, Color(1, 0.7, 0.35, 0.8))
-			b.sound("hit", on_map(w), -7.0)
+			b.sound("second", on_map(w), -1.0)
 			for i in 3:
 				b._sparks.append(["scrap", on_map(w), Vector2.from_angle(randf() * TAU) * randf_range(40, 150) - Vector2(0, 60), 0.0, randf_range(0.5, 1.1), 1.0])
 			_white = maxf(_white, 0.12)
 	# Fire and smoke, wherever that part of her is now.
+	var burning := 0.0
+	for i in h.n: burning += minf(h.fire[i] / 1000.0, 0.6) * 2.0
+	var crowd := minf(1.0, 2.0 / maxf(0.1, burning))
 	for i in h.n:
 		var hot: float = minf(h.fire[i] / 1000.0, 0.6)
 		var x := (0.46 - 0.92 * (i + 0.5) / h.n) * long
@@ -649,17 +653,17 @@ func _effects(delta: float) -> void:
 			hot = maxf(hot, 0.3)
 		if how in [How.GRAND, How.GRAND_ROLL, How.GRAND_BLAST, How.BLAST] and (i * 7 + v.s.id) % 3 == 0:
 			hot = maxf(hot, 0.4)
-		if hot < 0.06 or randf() > delta * (1.5 + 5.0 * hot):
+		if hot < 0.06:
 			continue
-		x += randf_range(-0.5, 0.5) * long / h.n
-		var w := where(x, high + 1.0, randf_range(-0.6, 0.6) * wide)
-		if w.y < 2.5:
-			continue
-		var p := on_map(w)
-		var g := minf(f, 1.15)
-		b.smoke.add(p - Vector2(0, 18 * g), randf_range(34, 72) * g, randf_range(2.0, 4.2), Puffs.PLUME, Color(0.09, 0.085, 0.08, 0.45))
-		if randf() < 0.6:
-			b.smoke.add(p, randf_range(15, 30) * g, 0.6, Puffs.FIRE, Color.WHITE)
+		for k in 2:
+			var w := where(x + (k - 0.5) * 0.45 * long / h.n, high + 1.0, sin(i * 2.4 + k * 2.0) * 0.5 * wide)
+			if w.y < 2.5:
+				# The sea puts it out, and what is left of the oil burns on.
+				if w.y > -14.0: b.pyro.slick(on_map(Vector3(w.x, 0, w.z)) + Vector2(cos(i * 5.0 + k) * 16.0, sin(i * 3.0) * 12.0), hot * (1.0 + w.y / 14.0) * 0.8, delta * 0.6, v.s.id * 31 + i + k * 400, minf(f, 1.2))
+				if w.y > -1.0 and randf() < delta * 5.0: b.pyro.puff(on_map(w), randf_range(40, 80) * f, 3.0, Color(Pyro.STEAM, 0.7), Vector2(randf_range(-12, 18), -34), 0.2, 0.4)
+				continue
+			b.pyro.burn(on_map(w), minf(1.0, hot * 1.25), delta * 0.75, v.s.id * 31 + i + k * 400, minf(f, 1.25), Pyro.SOOT, crowd)
+			if k == 0 and i % 2 == 0: b.pyro.shine(on_map(w), 130.0 * f, hot * 1.2, i * 0.3, w.y * v.m1 * Art.RISE)
 	# Foam and air wherever the hull goes through the surface.
 	var parts: Array = [0] if not snapped else [1, 2]
 	for i: int in parts:
@@ -716,7 +720,7 @@ func _air(p: Vector2, power: float) -> void:
 	b.foam.add(p, 210 * f, 1.4, Puffs.RING, Color(0.9, 0.97, 1, 0.8))
 	b.foam.add(p, 330 * f, 2.4, Puffs.RING, Color(0.9, 0.97, 1, 0.5))
 	b.wave(p, 300 * f, 0.9, 0.004)
-	b.sound("splash", p, -3.0)
+	b.sound("blow", p, -8.0)
 
 
 func _last_breath() -> void:
@@ -912,10 +916,7 @@ func _slide(delta: float) -> void:
 		var w: Vector3 = _pose[i] * j.at
 		if j.hot > 0.0 and v.shown > 0.0 and w.y > 1.0:      # Burning.
 			j.hot -= delta
-			if randf() < delta * 22.0:
-				b.smoke.add(on_map(w), randf_range(14, 30), randf_range(0.35, 0.6), Puffs.FIRE, Color.WHITE)
-			if randf() < delta * 9.0:
-				b.smoke.add(on_map(w) - Vector2(0, 10), randf_range(26, 48), randf_range(1.5, 2.8), Puffs.PLUME, Color(0.07, 0.065, 0.06, 0.55))
+			b.pyro.burn(on_map(w), minf(0.45, j.hot * 0.2), delta, int(j.spin * 1000.0) % 977 + 900, 0.75)
 		var off: bool = absf(j.at.z) > wide * 0.93 or absf(j.at.x) > long * 0.5 or (snapped and _part(j.at.x) != i) or g.y > -1.0
 		if afloat and j.id >= 0:
 			continue
