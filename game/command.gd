@@ -276,6 +276,10 @@ func _hulk(s: Sim.Ship, r: Rect2) -> void:
 func _strip(hull: Hull, r: Rect2) -> void:
 	h.draw_rect(r.grow(1), Color(0, 0, 0, 0.55))
 	var cw := r.size.x / hull.n
+	if hull.sound():
+		for i in hull.n:
+			h.draw_rect(Rect2(r.position.x + i * cw, r.position.y, cw - 1, r.size.y), FINE)
+		return
 	for i in hull.n:
 		h.draw_rect(Rect2(r.position.x + (hull.n - 1 - i) * cw, r.position.y, cw - 1, r.size.y), cell_colour(hull, i))
 

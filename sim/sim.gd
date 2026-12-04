@@ -46,6 +46,8 @@ class Ship:
 	var tight := false
 	var push_x := 0
 	var push_y := 0
+	var vx := 0                 ## How others expect her to move, for Helm.look.
+	var vy := 0
 	var half := 0               ## Half its length and half its beam, as large as it is drawn.
 	var beam := 0
 	var hull: Hull
@@ -252,6 +254,13 @@ var _rng: int
 var _next_id := 1
 var _sense: Array = [PackedInt64Array(), PackedInt64Array()]  ## Per team: x, y, ship range, air range, skim range.
 var _last_vampire := [-99999, -99999]
+## Per team, new in every tick: enemy anti-ship missiles in the air, those of them it sees, and the enemy aircraft it sees.
+## In the same order as in missiles and planes. Whoever uses them still has to ask who is alive.
+var _inbound: Array[Array] = [[], []]
+var _threats: Array[Array] = [[], []]
+var _bandits: Array[Array] = [[], []]
+var _cos := IMath.COS              ## Quicker to reach from here.
+var _sin := IMath.SIN
 var _weapon := {}                  ## Weapon numbers turned into map units and ticks.
 
 
@@ -960,6 +969,7 @@ func _launch_asm(from, weapon: String, t: Ship, fan: int, dir: int) -> bool:
 	m.fan = fan
 	m.dies = tick + w.range * 2 / w.speed + 100
 	m.src = _who(from)
+	_inbound[1 - m.team].append(m)
 	if from is Jet:
 		_dropped(m, from, w)
 	from.fleet.stat.asm += 1
@@ -1101,6 +1111,10 @@ func _seen_by(team: int, x: int, y: int, which: int, pct: int) -> bool:
 
 func _detect() -> void:
 	var now := tick % 10
+	for team in 2:
+		_inbound[team] = [] as Array[Missile]
+		_threats[team] = [] as Array[Missile]
+		_bandits[team] = [] as Array[Jet]
 	for s in ships:
 		if s.alive and s.id % 10 == now and _seen_by(1 - s.team, s.x, s.y, 2, signature(s)):
 			if tick - s.seen > 20 * TPS:
@@ -1113,10 +1127,17 @@ func _detect() -> void:
 			s.lx = s.x
 			s.ly = s.y
 	for p in planes:
-		if p.alive and p.id % 10 == now and p.st >= P.AIR and p.st <= P.HOME and _seen_by(1 - p.team, p.x, p.y, 3, Data.LOW if p.asw else 100):
+		if p.st < P.AIR or p.st > P.HOME or not p.alive:
+			continue
+		if p.id % 10 == now and _seen_by(1 - p.team, p.x, p.y, 3, Data.LOW if p.asw else 100):
 			p.seen = tick
+		if tick - p.seen <= VIS:
+			_bandits[1 - p.team].append(p)
 	for m in missiles:
-		if m.kind == 0 and m.id % 10 == now and _seen_by(1 - m.team, m.x, m.y, 4 if m.skim else 3, 100):
+		if m.kind != 0:
+			continue
+		_inbound[1 - m.team].append(m)
+		if m.id % 10 == now and _seen_by(1 - m.team, m.x, m.y, 4 if m.skim else 3, 100):
 			m.seen = tick
 			for f in fleets:
 				if f.team != m.team and f.alive:
@@ -1127,6 +1148,8 @@ func _detect() -> void:
 			if tick - _last_vampire[1 - m.team] > 20 * TPS:
 				events.append(["vampire", 1 - m.team, m])
 			_last_vampire[1 - m.team] = tick
+		if tick - m.seen <= VIS:
+			_threats[1 - m.team].append(m)
 
 
 func _step_ship(s: Ship) -> void:
@@ -1142,6 +1165,7 @@ func _step_ship(s: Ship) -> void:
 			s.asm_n -= 1
 			s.loud_until = tick + 8 * TPS
 			_launch_asm(s, q[1], q[2], q[3], s.dir)
+	var empty := 0               # Nothing to shoot at within this distance.
 	for k in s.sams.size():
 		var g: Array = s.sams[k]
 		if g[1] > 0 and tick >= g[4]:
@@ -1149,12 +1173,14 @@ func _step_ship(s: Ship) -> void:
 			if runs == 0:
 				g[4] = tick + 10
 				continue
-			var t = _pick_threat(s, _weapon[g[0]].range)
+			var r: int = _weapon[g[0]].range
+			var t = _pick_threat(s, r) if r > empty else null
 			if t:
 				g[1] -= 1
 				g[4] = tick + g[3] * 100 / runs * (1 if s.hull.works("radar") > 0 else 3)
 				_launch_interceptor(s, g[0], t)
 			else:
+				empty = maxi(empty, r)
 				g[4] = tick + 4
 	if tick % 4 == s.id % 4:
 		_ciws(s)
@@ -1167,13 +1193,14 @@ func _pick_threat(s: Ship, r: int):
 	var best = null
 	var bs := 1 << 60
 	var r2 := r * r
-	for m in missiles:
-		if m.kind != 0 or m.team == s.team or not m.alive or m.fooled or tick - m.seen > VIS or m.engaged > m.want:
-			continue
-		var dx := m.x - s.x
-		var dy := m.y - s.y
+	var x := s.x
+	var y := s.y
+	var seen: Array[Missile] = _threats[s.team]
+	for m in seen:
+		var dx := m.x - x
+		var dy := m.y - y
 		var d := dx * dx + dy * dy
-		if d <= r2:
+		if d <= r2 and m.engaged <= m.want and m.alive and not m.fooled:
 			# One interceptor each first, the doubles later.
 			var score := d + (r2 if m.engaged >= m.want else 0)
 			if score < bs:
@@ -1181,13 +1208,12 @@ func _pick_threat(s: Ship, r: int):
 				best = m
 	if best:
 		return best
-	for p in planes:
-		if p.team == s.team or not p.alive or p.st < P.AIR or p.st > P.HOME or tick - p.seen > VIS or p.engaged >= p.hp:
-			continue
-		var dx := p.x - s.x
-		var dy := p.y - s.y
+	var jets: Array[Jet] = _bandits[s.team]
+	for p in jets:
+		var dx := p.x - x
+		var dy := p.y - y
 		var d := dx * dx + dy * dy
-		if d <= r2 and d < bs:
+		if d <= r2 and d < bs and p.engaged < p.hp and p.alive:
 			bs = d
 			best = p
 	return best
@@ -1196,14 +1222,16 @@ func _pick_threat(s: Ship, r: int):
 func _ciws(s: Ship) -> void:
 	var best: Missile = null
 	var bd := 4 * U * U
-	for m in missiles:
-		if m.kind == 0 and m.team != s.team and m.alive and not m.fooled:
-			var dx := m.x - s.x
-			var dy := m.y - s.y
-			var d := dx * dx + dy * dy
-			if d < bd:
-				bd = d
-				best = m
+	var x := s.x
+	var y := s.y
+	var all: Array[Missile] = _inbound[s.team]
+	for m in all:
+		var dx := m.x - x
+		var dy := m.y - y
+		var d := dx * dx + dy * dy
+		if d < bd and m.alive and not m.fooled:
+			bd = d
+			best = m
 	if best and s.hull.works("ciws") > 0:
 		events.append(["ciws", s, best])
 		if rnd(1000000) < s.ciws * s.hull.works("ciws") * (100 - best.evade):
@@ -1218,8 +1246,14 @@ func _guns(s: Ship) -> void:
 	var r := roundi(s.gun[0] * U)
 	var best: Ship = null
 	var bd := r
-	for t in ships + subs.filter(func(o: Sub) -> bool: return o.up):
-		if t.team != s.team and t.alive and visible(t):
+	for t in ships:
+		if t.team != s.team and tick - t.seen <= VIS and t.alive:
+			var d := IMath.dist(t.x - s.x, t.y - s.y)
+			if d < bd:
+				bd = d
+				best = t
+	for t: Sub in subs:
+		if t.up and t.team != s.team and tick - t.seen <= VIS and t.alive:
 			var d := IMath.dist(t.x - s.x, t.y - s.y)
 			if d < bd:
 				bd = d
@@ -1473,12 +1507,12 @@ func _step_plane(p: Jet) -> void:
 				p.out_until = tick + roundi(Data.PLANES[p.type].stay * TPS)
 				# Over the bow, not over the middle of the ship.
 				var bow := roundi(Data.SHIPS[c.type].size * 6200)
-				p.x = c.x + IMath.COS[c.dir] * bow / IMath.ONE
-				p.y = c.y + IMath.SIN[c.dir] * bow / IMath.ONE
+				p.x = c.x + _cos[c.dir] * bow / IMath.ONE
+				p.y = c.y + _sin[c.dir] * bow / IMath.ONE
 				p.px = p.x
 				p.py = p.y
-				p.gx = c.x + IMath.COS[p.dir] * 4
-				p.gy = c.y + IMath.SIN[p.dir] * 4
+				p.gx = c.x + _cos[p.dir] * 4
+				p.gy = c.y + _sin[p.dir] * 4
 				p.next_shot = tick + 20
 				p.timer = 0
 				p.dip = 0
@@ -1496,8 +1530,8 @@ func _step_plane(p: Jet) -> void:
 				return
 			# Comes round to approach from behind.
 			var back := mini(6 * U, IMath.dist(p.x - c.x, p.y - c.y) * 6 / 10)
-			p.gx = c.x - IMath.COS[c.dir] * back / IMath.ONE
-			p.gy = c.y - IMath.SIN[c.dir] * back / IMath.ONE
+			p.gx = c.x - _cos[c.dir] * back / IMath.ONE
+			p.gy = c.y - _sin[c.dir] * back / IMath.ONE
 			_move_plane(p)
 			if absi(p.x - c.x) + absi(p.y - c.y) < 15000 and tick >= f.trap_free:
 				f.trap_free = tick + (16 if c.hull.works("wires") > 0 else 90)     # Without wires every landing goes into the net.
@@ -1630,15 +1664,15 @@ func _move_plane(p: Jet) -> void:
 		want = p.notch_dir
 		rate += 2
 	p.dir = IMath.turn(p.dir, want, rate)
-	p.x += IMath.COS[p.dir] * p.speed / IMath.ONE
-	p.y += IMath.SIN[p.dir] * p.speed / IMath.ONE
+	p.x += _cos[p.dir] * p.speed / IMath.ONE
+	p.y += _sin[p.dir] * p.speed / IMath.ONE
 
 
 func _circle(p: Jet, cx: int, cy: int, r: int) -> void:
 	var a := IMath.angle(p.x - cx, p.y - cy)
 	a = (a + 120) & 1023
-	p.gx = cx + IMath.COS[a] * r / IMath.ONE
-	p.gy = cy + IMath.SIN[a] * r / IMath.ONE
+	p.gx = cx + _cos[a] * r / IMath.ONE
+	p.gy = cy + _sin[a] * r / IMath.ONE
 
 
 ## Bombers wait behind the carrier, covered by the fleet and still close enough to join its salvo.
@@ -1766,6 +1800,10 @@ func _stand_off(p: Jet, t: Ship, r: int) -> void:
 
 ## Picks an enemy in the air, chases it and shoots. Runs for every fighter, whatever its job.
 func _dogfight(p: Jet) -> void:
+	var jets: Array[Jet] = _bandits[p.team]
+	var seen: Array[Missile] = _threats[p.team]
+	if jets.is_empty() and (seen.is_empty() or p.role != Role.DEFEND):
+		return
 	var leash := 19 * U
 	var cx := p.fleet.carrier.x
 	var cy := p.fleet.carrier.y
@@ -1788,10 +1826,10 @@ func _dogfight(p: Jet) -> void:
 		cy = p.y
 	var best = null
 	var bd := 1 << 60
-	for o in planes:
-		if o.team == p.team or not o.alive or o.st < P.AIR or o.st > P.HOME or tick - o.seen > VIS or (o.engaged >= o.hp and shots > 0):
-			continue
+	for o in jets:
 		if absi(o.x - cx) > leash or absi(o.y - cy) > leash:
+			continue
+		if not o.alive or o.st < P.AIR or o.st > P.HOME or (o.engaged >= o.hp and shots > 0):
 			continue
 		var dx := o.x - p.x
 		var dy := o.y - p.y
@@ -1800,10 +1838,8 @@ func _dogfight(p: Jet) -> void:
 			bd = d
 			best = o
 	if p.role == Role.DEFEND and not p.on_strike and shots > 0:
-		for m in missiles:
-			if m.kind != 0 or m.team == p.team or not m.alive or tick - m.seen > VIS or m.engaged >= m.want:
-				continue
-			if absi(m.x - cx) > leash or absi(m.y - cy) > leash:
+		for m in seen:
+			if absi(m.x - cx) > leash or absi(m.y - cy) > leash or m.engaged >= m.want or not m.alive:
 				continue
 			var dx := m.x - p.x
 			var dy := m.y - p.y
@@ -1856,8 +1892,8 @@ func _step_missile(m: Missile) -> void:
 		_spent(m)
 		return
 	if tick < m.lit:
-		m.x += IMath.COS[m.dir] * m.speed / IMath.ONE
-		m.y += IMath.SIN[m.dir] * m.speed / IMath.ONE
+		m.x += _cos[m.dir] * m.speed / IMath.ONE
+		m.y += _sin[m.dir] * m.speed / IMath.ONE
 		return
 	if m.speed < m.full:
 		m.speed = mini(m.full, m.speed + m.full / 14)
@@ -1891,8 +1927,8 @@ func _step_missile(m: Missile) -> void:
 					return
 		var a := IMath.angle(dx, dy)
 		m.dir = IMath.turn(m.dir, a, m.agile + (tick - m.lit) * 10)
-		m.x += IMath.COS[m.dir] * m.speed / IMath.ONE
-		m.y += IMath.SIN[m.dir] * m.speed / IMath.ONE
+		m.x += _cos[m.dir] * m.speed / IMath.ONE
+		m.y += _sin[m.dir] * m.speed / IMath.ONE
 		return
 	var t: Ship = m.target
 	var dx := m.gx - m.x
@@ -1935,8 +1971,8 @@ func _step_missile(m: Missile) -> void:
 		return
 	var a := IMath.angle(dx, dy) + m.fan * mini(d, m.d0) / m.d0
 	m.dir = IMath.turn(m.dir, a & 1023, 10 + (tick - m.lit) / 2 if d > 4 * U else 400)
-	m.x += IMath.COS[m.dir] * m.speed / IMath.ONE
-	m.y += IMath.SIN[m.dir] * m.speed / IMath.ONE
+	m.x += _cos[m.dir] * m.speed / IMath.ONE
+	m.y += _sin[m.dir] * m.speed / IMath.ONE
 
 
 func _by(m: Missile) -> Fleet:
@@ -1991,12 +2027,12 @@ func _defend(t: Jet, m: Missile) -> bool:
 	if not m.ir and not big and side:
 		# Lost between the waves: it flies on into nothing.
 		m.notched = true
-		m.gx = m.x + IMath.COS[m.dir] * 5 * U / IMath.ONE
-		m.gy = m.y + IMath.SIN[m.dir] * 5 * U / IMath.ONE
+		m.gx = m.x + _cos[m.dir] * 5 * U / IMath.ONE
+		m.gy = m.y + _sin[m.dir] * 5 * U / IMath.ONE
 		events.append(["notched", m, t])
 	else:
-		m.gx = t.x - IMath.COS[t.dir] * 5000 / IMath.ONE
-		m.gy = t.y - IMath.SIN[t.dir] * 5000 / IMath.ONE
+		m.gx = t.x - _cos[t.dir] * 5000 / IMath.ONE
+		m.gy = t.y - _sin[t.dir] * 5000 / IMath.ONE
 	return true
 
 
@@ -2012,8 +2048,8 @@ func _ship_decoys(t: Ship, m: Missile) -> bool:
 	m.fooled = true
 	# Into the cloud beside the ship.
 	var side := 1 if m.id % 2 == 0 else -1
-	m.gx = t.x - IMath.SIN[t.dir] * side * 24000 / IMath.ONE
-	m.gy = t.y + IMath.COS[t.dir] * side * 24000 / IMath.ONE
+	m.gx = t.x - _sin[t.dir] * side * 24000 / IMath.ONE
+	m.gy = t.y + _cos[t.dir] * side * 24000 / IMath.ONE
 	return true
 
 
@@ -2029,8 +2065,8 @@ func _chase_decoy(m: Missile) -> void:
 			_wound(m.target, [m.src, m.type])
 		return
 	m.dir = IMath.turn(m.dir, IMath.angle(dx, dy), 120)
-	m.x += IMath.COS[m.dir] * m.speed / IMath.ONE
-	m.y += IMath.SIN[m.dir] * m.speed / IMath.ONE
+	m.x += _cos[m.dir] * m.speed / IMath.ONE
+	m.y += _sin[m.dir] * m.speed / IMath.ONE
 
 
 func _spent(m: Missile) -> void:
@@ -2043,8 +2079,9 @@ func _spent(m: Missile) -> void:
 func _retarget(m: Missile):
 	var best = null
 	var bd := 5 * U
-	for o in missiles:
-		if o.kind == 0 and o.team != m.team and o.alive and o.engaged <= o.want and tick - o.seen <= VIS:
+	var seen: Array[Missile] = _threats[m.team]
+	for o in seen:
+		if o.alive and o.engaged <= o.want:
 			var d := IMath.dist(o.x - m.x, o.y - m.y)
 			if d < bd:
 				bd = d

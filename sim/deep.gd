@@ -218,12 +218,12 @@ static func _listen(sim: Sim) -> void:
 			continue
 		var n := noise(sim, s)
 		var how := "radar" if s.up and sim._seen_by(1 - s.team, s.x, s.y, 2, 120) else ""
-		for o: Sim.Ship in sim.ships + sim.subs:
-			if how != "":
-				break
-			if o.team != s.team and o.alive and o.hull.works("power") > 0 and _near(s.x, s.y, o, o.sonar * n / (100 if o.hull.works("sonar") > 0 else 400)):
-				how = o.name
-				break
+		for all: Array[Sim.Ship] in [sim.ships, sim.subs]:
+			for o in all:
+				if how != "":
+					break
+				if o.team != s.team and _near(s.x, s.y, o, o.sonar * n / 100) and o.alive and o.hull.works("power") > 0 and (o.hull.works("sonar") > 0 or _near(s.x, s.y, o, o.sonar * n / 400)):
+					how = o.name
 		if how == "":      # A sonar in the water sends out its own sound: being quiet helps less.
 			for p in sim.planes:
 				if p.team != s.team and p.alive and p.dip > sim.tick and p.st == Sim.P.AIR and _near(s.x, s.y, p, p.sonar * maxi(n, 85) / 100):
