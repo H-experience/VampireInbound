@@ -19,6 +19,7 @@
 - The bomber is the B-52H (five people, no tail gun), because the game plays in the late 1990s.
 - Polish first, then 1 against 1 over the network.
 - Multiplayer is lockstep with the host as the one who orders the steps. No dedicated server; a relay at most.
+- Several fleets on a side: own ships have a green ring and filled symbols, those of friends empty ones. Nobody commands the ships of a friend. Who loses the carrier keeps the other ships, aircraft in the air go to the closest friend, and the side loses with its last carrier. Russia gets 9% more points there (Data.TEAM_INCOME), in a duel nothing.
 
 # Known and left
 

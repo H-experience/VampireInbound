@@ -57,6 +57,12 @@ func arsenal() -> void:
 	add_child(a)
 
 
+## Two computers fight, and the camera finds the action.
+func watch() -> void:
+	Battle.config = Director.another("hard")
+	Loading.open(get_tree())
+
+
 func lobby() -> void:
 	var a := Lobby.new()
 	_page = a
@@ -174,6 +180,11 @@ func _draw() -> void:
 	draw_rect(mp, Color(1, 1, 1, 0.25), false, 2)
 	_txt(mp.position + Vector2(0, 35), "Multiplayer", 21, Color.WHITE, 200)
 	_hot.append([mp, lobby])
+	var wa := Rect2(w / 2 - 610, 828, 200, 54)
+	draw_rect(wa, Color(0.12, 0.24, 0.28) if wa.has_point(m) else Color(0.05, 0.11, 0.14))
+	draw_rect(wa, Color(1, 1, 1, 0.25), false, 2)
+	_txt(wa.position + Vector2(0, 35), "Watch a battle", 21, Color.WHITE, 200)
+	_hot.append([wa, watch])
 	var v := "Version %s" % ProjectSettings.get_setting("application/config/version")
 	_txt(Vector2(w - 24 - _wide(v, false), h - 18), v, 17, Color(0.45, 0.58, 0.6), 0.0, false)
 	_txt(Vector2(0, 798), WHAT[_level], 18, Color(0.6, 0.75, 0.76), w, false)
