@@ -22,7 +22,7 @@ static var folder := HOME
 var sim: Sim
 var head := {}                   ## Who, where, when and how it ended. The first line of the file.
 var rows: Array = []
-var units := {}                  ## id: {id, side, type, kind: ship, sub or jet, name, t, end, fate, state when it was over}
+var units := {}                  ## id: {id, side, f: fleet, type, kind: ship, sub or jet, name, t, end, fate, state when it was over}
 var samples: Array = []          ## [tick, then for both sides: points' worth afloat and flying, ships, aircraft, anti-ship missiles in the air]
 var strikes: Array = []          ## {n, s, t, plan: missiles, ships, jets, escorts}
 var path := ""                   ## The file, once it is written.
@@ -100,7 +100,7 @@ func _place(k: String, s: int, p: Variant, o: Dictionary = {}) -> Dictionary:
 func _unit(o: Variant) -> int:
 	if units.has(o.id):
 		return o.id
-	var u := {"id": o.id, "side": o.team, "type": o.type, "kind": "jet" if o is Sim.Jet else ("sub" if o is Sim.Sub else "ship"), "t": sim.tick, "end": -1, "fate": ""}
+	var u := {"id": o.id, "side": o.team, "f": o.fleet.id, "type": o.type, "kind": "jet" if o is Sim.Jet else ("sub" if o is Sim.Sub else "ship"), "t": sim.tick, "end": -1, "fate": ""}
 	var name: String = Data.PLANES[o.type].name.get_slice(" ", 0) if o is Sim.Jet else o.name
 	_count[name] = _count.get(name, 0) + 1
 	if o is Sim.Jet:
@@ -179,17 +179,19 @@ func _event(e: Array) -> void:
 			for o: Variant in f.ships + f.subs + f.planes:
 				if not units.has(o.id):
 					got.append(_unit(o))
-			_row("bought", f.team, {"what": e[2], "got": got})
+			_row("bought", f.team, {"f": f.id, "what": e[2], "got": got})
 		"strike":
 			_strike(sim.fleets[e[1]], e)
 		"now", "recall":
-			_row(e[0], sim.fleets[e[1]].team)
+			_row(e[0], sim.fleets[e[1]].team, {"f": e[1]})
 		"spotted":
 			_place("spotted", e[1], e[2], {"at": _unit(e[2])})
 		"found":
 			_place("found", 1 - sim.fleets[e[1]].team, e[2], {"at": _unit(e[2])})
+		"joined":
+			_row("joined", sim.fleets[e[1]].team, {"f": e[1], "to": e[2], "n": e[3]})
 		"vampire":
-			_place("vampire", e[1], e[2], {"m": e[2].id})
+			_place("vampire", e[1], e[2], {"m": e[2].id, "f": e[2].target.fleet.id})
 		"sub_found":
 			_place("heard", e[1], e[2], {"at": _unit(e[2]), "how": e[3]})
 		"torpedo":
@@ -234,7 +236,7 @@ func _fire(m: Sim.Missile, from: Variant) -> void:
 	var r := _place("fire", m.team, m, {"id": m.id, "by": _unit(from), "w": m.type, "at": m.target.id, "fate": "", "end": -1, "st": _busy.get(from, 0)})
 	if r.st == 0 and m.kind == 0:            # It fired everything in the very tick the strike was ordered.
 		for s: Dictionary in strikes:
-			if s.s == m.team:
+			if s.get("f", -1) == m.fleet.id:
 				r.st = s.n
 	_shots[m.id] = r
 	_live[m.id] = [m, r]
@@ -419,7 +421,7 @@ func _sunk(s: Sim.Ship, src: String, w: String, up: bool) -> void:
 	if s.slot < 0:
 		var got := []
 		for p: Sim.Jet in _jets.values():
-			if p.team == s.team and not p.alive:
+			if p.fleet == s.fleet and not p.alive:
 				got.append(p.id)
 				_gone(p, "ship")
 		if got:
@@ -511,7 +513,7 @@ func _sample() -> void:
 
 
 func _strike(f: Sim.Fleet, e: Array) -> void:
-	var s := {"n": strikes.size() + 1, "s": f.team, "t": sim.tick, "plan": e[2], "ships": 0, "jets": 0, "escorts": 0}
+	var s := {"n": strikes.size() + 1, "s": f.team, "f": f.id, "t": sim.tick, "plan": e[2], "ships": 0, "jets": 0, "escorts": 0}
 	for o: Sim.Ship in f.ships + f.subs:
 		if not o.asm_queue.is_empty() and not _busy.has(o):
 			_busy[o] = s.n
@@ -521,7 +523,7 @@ func _strike(f: Sim.Fleet, e: Array) -> void:
 			_busy[p] = s.n
 			s["jets" if p.asm_n > 0 else "escorts"] += 1
 	strikes.append(s)
-	_row("strike", f.team, {"st": s.n, "n": e[2], "first": e[3], "eta": e[4], "ships_n": e[5]})
+	_row("strike", f.team, {"f": f.id, "st": s.n, "n": e[2], "first": e[3], "eta": e[4], "ships_n": e[5]})
 
 
 # ---------------------------------------------------------------- the end, and the file

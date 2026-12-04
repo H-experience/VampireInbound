@@ -13,7 +13,7 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("=")
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if args.has("bots"):
-		_bots(int(args.bots), args.get("a", "normal"), args.get("b", "normal"), int(args.get("from", 0)))
+		_bots(int(args.bots), args.get("a", "normal"), args.get("b", "normal"), int(args.get("from", 0)), int(args.get("size", 1)))
 	elif args.has("load"):
 		_load()
 	elif args.has("sail"):
@@ -29,8 +29,10 @@ func check(ok: bool, what: String) -> void:
 		_fails += 1
 
 
-static func duel(seed_: int) -> Sim:
-	return Sim.new([{"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}], seed_)
+static func duel(seed_: int, each := 1) -> Sim:
+	var players := []
+	for i in each: players.append_array([{"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}])
+	return Sim.new(players, seed_)
 
 
 func _run(seed_: int, ticks: int) -> Sim:
@@ -305,6 +307,7 @@ func _checks() -> void:
 	check(w.parts[0].broken == 1000, "what is destroyed needs new parts")
 
 	_journal()
+	_teams()
 
 	print("Teams")
 	var players := []
@@ -319,6 +322,46 @@ func _checks() -> void:
 
 
 ## Everything the debrief says has to agree with the battle itself.
+func _teams() -> void:
+	print("Several fleets on each side")
+	var s := duel(3, 4)
+	var all := {}
+	for o in s.ships + s.subs: all[o.name] = true
+	check(all.size() == s.ships.size() + s.subs.size(), "no two ships at sea have the same name")
+	check(s.subs.all(func(o: Sim.Ship) -> bool: return o.x > 0 and o.x < Sim.W and o.y > 0 and o.y < Sim.H), "all submarines start on the map")
+	var two := duel(3, 2)
+	var ai := range(4).map(func(i: int) -> Admiral: return Admiral.new(two, i, "normal", i + 3))
+	var told := {}
+	for t in 2400:
+		for a: Admiral in ai: a.step()
+		two.step()
+		for e: Array in two.events:
+			if e[0] == "vampire": told[e[2].target.fleet.id] = true
+		two.events.clear()
+	check(told.size() > 1, "every fleet that is fired at has its own alarm")
+	var f := two.fleets[0]
+	var up := f.planes.filter(func(p: Sim.Jet) -> bool: return p.alive).size()
+	var had := two.fleets[2].planes.size()
+	f.carrier.hull.fate = Hull.Fate.SUNK
+	two._fate(f.carrier)
+	check(two.winner < 0 and not f.alive, "with one carrier of two lost the battle goes on")
+	check(up > 0 and two.events.any(func(e: Array) -> bool: return e[0] == "joined" and e[2] == 2) and two.fleets[2].planes.size() > had, "what is in the air goes on with a friend")
+	check(f.planes.all(func(p: Sim.Jet) -> bool: return not p.alive) and two.fleets[2].planes.all(func(p: Sim.Jet) -> bool: return p.fleet == two.fleets[2]), "every aircraft belongs to one fleet")
+	var ship: Sim.Ship = f.ships.filter(func(o: Sim.Ship) -> bool: return o.alive)[0]
+	var at := Vector2i(ship.x, ship.y)
+	two.order(0, {"t": "marker", "x": 10 * Sim.U, "y": 50 * Sim.U})
+	two.order(0, {"t": "buy", "item": "f14b"})
+	for t in 1200:
+		two.step()
+		two.events.clear()
+	check(f.earned == 0 and f.planes.all(func(p: Sim.Jet) -> bool: return not p.alive), "without a carrier there are no points and nothing can be bought")
+	check(not ship.alive or IMath.dist(ship.x - at.x, ship.y - at.y) > Sim.U, "but the other ships still sail where they are sent")
+	two.fleets[2].carrier.hull.fate = Hull.Fate.SUNK
+	two._fate(two.fleets[2].carrier)
+	check(two.winner == 1, "the side loses with its last carrier")
+	for x: Sim in [s, two]: x.dispose()
+
+
 func _journal() -> void:
 	print("Journal")
 	var end := [0, 0]
@@ -394,35 +437,44 @@ func _journal() -> void:
 	Journal.folder = Journal.HOME
 
 
-func _bots(n: int, la: String, lb: String, from: int) -> void:
+func _bots(n: int, la: String, lb: String, from: int, each := 1) -> void:
 	var wins := [0, 0, 0]
 	var mins := 0.0
 	var sums := [{}, {}]
 	var slow := 0.0
+	var took := 0
+	var ticks := 0
 	for g in range(from, from + n):
-		var sim := duel(100 + g)
+		var ends := []             # When every carrier was lost.
+		var sim := duel(100 + g, each)
 		var ai := []
-		if la != "passive": ai.append(Admiral.new(sim, 0, la, g))
-		if lb != "passive": ai.append(Admiral.new(sim, 1, lb, g))
+		for f in sim.fleets:
+			if [la, lb][f.team] != "passive": ai.append(Admiral.new(sim, f.id, [la, lb][f.team], g))
 		while sim.winner < 0 and sim.tick < 40 * 60 * Sim.TPS:
 			for a: Admiral in ai:
 				a.step()
 			var t0 := Time.get_ticks_usec()
 			sim.step()
 			slow = maxf(slow, (Time.get_ticks_usec() - t0) / 1000.0)
+			took += Time.get_ticks_usec() - t0
+			ticks += 1
+			for e: Array in sim.events:
+				if e[0] == "sunk" and e[1].slot < 0: ends.append("%s %.1f" % [e[1].fleet.nation, sim.tick / 1200.0])
 			sim.events.clear()
 		wins[sim.winner] += 1  # A draw is -1, the last entry.
 		mins += sim.tick / 1200.0
-		for t in 2:
-			for k: String in sim.fleets[t].stat:
-				sums[t][k] = sums[t].get(k, 0) + sim.fleets[t].stat[k]
-		if n <= 8: print("  %2d  %s  %.1f min  USA %s  Russia %s" % [g, ["USA", "Russia", "draw"][sim.winner], sim.tick / 1200.0, sim.fleets[0].stat, sim.fleets[1].stat])
+		var stat := [{}, {}]
+		for f in sim.fleets:
+			for k: String in f.stat:
+				stat[f.team][k] = stat[f.team].get(k, 0) + f.stat[k]
+				sums[f.team][k] = sums[f.team].get(k, 0) + f.stat[k]
+		if n <= 8: print("  %2d  %s  %.1f min  USA %s  Russia %s%s" % [g, ["USA", "Russia", "draw"][sim.winner], sim.tick / 1200.0, stat[0], stat[1], "  carriers lost: " + ", ".join(ends) if each > 1 else ""])
 		sim.dispose()
 	for t in 2:
 		for k: String in sums[t]:
 			sums[t][k] /= n
 	print("  average USA %s  Russia %s" % sums)
-	print("USA %s %d, Russia %s %d, draws %d, %.1f min on average, slowest tick %.1f ms" % [la, wins[0], lb, wins[1], wins[2], mins / n, slow])
+	print("USA %s %d, Russia %s %d, draws %d, %.1f min on average, %.2f ms a tick, the slowest %.1f" % [la, wins[0], lb, wins[1], wins[2], mins / n, took / 1000.0 / maxi(1, ticks), slow])
 
 
 func _load() -> void:

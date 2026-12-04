@@ -6,13 +6,14 @@ You never order a single ship or jet, you only decide where the fleet goes, what
     godot --path .                                              play
     godot --headless res://tests/run_tests.tscn                 checks
     godot --headless res://tests/run_tests.tscn -- --load       how many missiles it can handle
-    python3 tests/balance.py 60 "normal normal" "passive easy"  AI battles, USA level first
+    python3 tests/balance.py 60 "normal normal" "passive easy"  AI battles, USA level first. "normal normal 4": four fleets on each side
     python3 qa/record.py [clip ...]                             record the QA clips into build/qa
 
     godot --resolution 1600x900 res://tests/input.tscn          clicks through a whole game with real input, needs a screen
     godot --headless res://tests/usage.tscn                     how often each weapon and decoy is used in a battle
     godot --headless res://tests/damage.tscn                    what a number of hits does to each ship
     godot --disable-vsync --fixed-fps 60 res://tests/fps.tscn   how long a frame takes with 0, 300 and 1000 missiles (-- --play=90: a battle and its slowest frames)
+    godot --resolution 1600x900 res://qa/teams.tscn -- --size=4   pictures of a battle with several fleets on each side, see qa/teams.gd
     godot --headless res://tests/same.tscn                      plays six battles and prints their fingerprints, to compare two versions
 
 The unit pictures are rendered from models written in Python (`art/ships.py`, `planes.py`, `missiles.py`). After a change:
