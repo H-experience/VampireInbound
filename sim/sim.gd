@@ -34,6 +34,20 @@ class Ship:
 	var py: int
 	var dir: int
 	var speed := 0
+	var gx := 0                 ## Where it is going, and how it gets there. See sim/helm.gd.
+	var gy := 0
+	var post_x := 0             ## Its place in the formation. Something may lie there.
+	var post_y := 0
+	var want := 0
+	var course := 0
+	var veer := 0
+	var late := 0               ## Ticks it has been sailing around others. Who looks for a way for too long takes a narrow one.
+	var brake := false
+	var tight := false
+	var push_x := 0
+	var push_y := 0
+	var half := 0               ## Half its length and half its beam, as large as it is drawn.
+	var beam := 0
 	var hull: Hull
 	var by: Fleet               ## Who hit it last.
 	var by_what := ["", ""]     ## And with what: [ship or aircraft, weapon]. Only for the log.
@@ -63,8 +77,6 @@ class Ship:
 
 ## For a submarine, seen, lx and ly are the last time the enemy heard it. See sim/deep.gd.
 class Sub extends Ship:
-	var gx := 0
-	var gy := 0
 	var pace := 190
 	var noise := 100
 	var torp := ""
@@ -225,6 +237,7 @@ var tick := 0
 var fleets: Array[Fleet] = []
 var ships: Array[Ship] = []
 var subs: Array[Ship] = []        ## All of them are Sub. Apart from the ships, because hardly anything can touch them.
+var wrecks: Array = []             ## What still floats of lost ships: [x, y, half its length, the tick it is gone, dir, half its beam]
 var torps: Array[Torpedo] = []
 var drops: Array = []              ## Torpedoes under a parachute: [tick, type, x, y, target, fleet, who]
 var planes: Array[Jet] = []      ## Only those off the deck or on it and alive; all of them.
@@ -474,6 +487,10 @@ func _fit(s: Ship, f: Fleet, type: String, x: int, y: int, slot: int) -> void:
 	s.team = f.team
 	s.x = x; s.y = y; s.px = x; s.py = y
 	s.dir = 0 if f.face == 1 else 512
+	s.course = s.dir
+	s.gx = x; s.gy = y
+	s.half = roundi(d.size * U * 0.65)
+	s.beam = s.half * (23 if slot < 0 else 13) / 100
 	s.hull = Hull.new(d)
 	s.slot = slot
 	if d.asm:
@@ -1015,6 +1032,7 @@ func step() -> void:
 	if tick % 5 == 0:
 		_rebuild_sensors()
 	_detect()
+	Helm.look(self)
 	for s in ships:
 		_step_ship(s)
 	for p in planes:
@@ -1115,42 +1133,7 @@ func _step_ship(s: Ship) -> void:
 	s.py = s.y
 	if not s.alive:
 		return
-	var f := s.fleet
-	# Sail to the place in the formation.
-	var gx := f.mx
-	var gy := f.my
-	if f.stance == Stance.BACK:
-		gx = f.hx
-		gy = f.hy
-	if s.slot >= 0:
-		gx += SLOTS[s.slot][0] * U * f.face
-		gy += SLOTS[s.slot][1] * U
-	gx = clampi(gx, 2 * U, W - 2 * U)
-	gy = clampi(gy, 2 * U, H - 2 * U)
-	var dx := gx - s.x
-	var dy := gy - s.y
-	var want := 0
-	if absi(dx) + absi(dy) > 6000:
-		var d := IMath.dist(dx, dy)
-		want = SHIP_SPEED if d > 2 * U else SHIP_SPEED * d / (2 * U) + 10
-		# Escorts that are far from the carrier hurry up.
-		if s.slot >= 0 and IMath.dist(s.x - f.carrier.x, s.y - f.carrier.y) > 13 * U:
-			want = want * 5 / 2
-		want = want * s.hull.works("engine") / 100
-		if s.hull.flooded() > 40:
-			want = want * 2 / 3
-		var a := IMath.angle(dx, dy)
-		if s.hull.works("rudder") > 0:
-			s.dir = IMath.turn(s.dir, a, 3)
-		else:                   # Circles until the steering gear is repaired.
-			s.dir = (s.dir + int(tick % 3 == 0)) & 1023
-			want = want / 2
-		var off := absi(((a - s.dir + 512) & 1023) - 512)
-		if off > 128:
-			want = want / 3
-	s.speed += clampi(want - s.speed, -4, 4)
-	s.x += IMath.COS[s.dir] * s.speed / IMath.ONE
-	s.y += IMath.SIN[s.dir] * s.speed / IMath.ONE
+	Helm.sail(self, s)
 	# Anti-ship missiles waiting for their moment.
 	while not s.asm_queue.is_empty() and s.asm_queue[0][0] <= tick and s.hull.works("asm") > 0:
 		var q: Array = s.asm_queue.pop_front()
@@ -1432,6 +1415,7 @@ func _fate(t: Ship) -> void:
 		Deep.lost(self, t)
 		return
 	t.alive = false
+	Helm.wreck(self, t)
 	var by := t.by if t.by else _enemy(t.team)
 	by.stat.ships += 1
 	by.points += Data.worth(t.type) * 200
@@ -2108,6 +2092,9 @@ func _sweep() -> void:
 			break
 	for s in subs:
 		if not s.alive:
+			for o: Sub in subs:
+				if not o.alive and o.up:
+					Helm.wreck(self, o)
 			subs = subs.filter(func(o: Ship) -> bool: return o.alive)
 			for f in fleets:
 				f.subs = f.subs.filter(func(o: Ship) -> bool: return o.alive)
@@ -2232,5 +2219,6 @@ func dispose() -> void:
 	ships.clear()
 	planes.clear()
 	missiles.clear()
+	wrecks.clear()
 	shells.clear()
 	events.clear()

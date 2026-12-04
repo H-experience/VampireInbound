@@ -31,6 +31,10 @@ Jets on deck: every parked jet has a place (`Data.PARK`, `_deck` in `sim/sim.gd`
 
 Submarines: `sim/deep.gd` is everything under water, `game/depths.gd` draws it. `Sim.subs` is a list of its own, so radar, guns and anti-ship missiles can't touch a submerged boat. There is one order for all of them, hunt or guard (key G). They fire torpedoes on their own; their missiles are a row in the strike plan, and firing gives them away. They are found by sonar of ships and of other boats, by the sonar that helicopters lower into the water, and by their own noise (`noise` in `sim/data.gd`). A hit opens sections and breaks systems like on a ship (`Hull.crush`), but the pressure lets the water in much faster (`PRESS`). A boat that floods blows its tanks and comes up, where its crew can get out and everybody can shoot at it. `skin` is what the outer hull keeps away, `sinks` how much of the boat may be under water.
 
+Sailing: `sim/helm.gd` gives every ship her place in the formation and a free course to it, around wrecks and other ships. Wrecks stay in `Sim.wrecks` as long as `game/sinking.gd` can show them. `-- --sail` runs only the checks for that. Life rafts (`game/rafts.gd`) drift away from hulls.
+
+Jets on a sinking deck are 3D models, whole and in pieces. After a change to an aircraft: `blender -b --python art/jets.py -- su33 && godot --headless --import .`
+
 Strikes: `plan_salvo` in `sim/sim.gd` takes targets with shares and a number of missiles for each kind of shooter. `plan_strike` is the quick version behind Q, E and R, which the computer player also uses. Bombers wait behind the carrier (`_hold`). `Fleet.op` and `strike_state` say how far a strike is, the order `now` ends the waiting (`_fire_now`). A B-52 fires from further away (`reach`) than a ship with the same missile.
 
 Wrecks: `art/wrecks.py` cuts the aircraft models into pieces and films them tumbling, `art/pack_wrecks.py` packs them. After a change to an aircraft:
