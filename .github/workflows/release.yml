@@ -149,7 +149,7 @@ jobs:
           cd build/export/macos
           unzip -q VampireInbound.zip
           rm VampireInbound.zip
-          mv VampireInbound.app "VampireInbound-$VERSION.app"
+          mv ./*.app "VampireInbound-$VERSION.app"
           # The finished game has to start.
           cd ../linux
           "./VampireInbound-$VERSION.x86_64" --headless --quit-after 60 > "$RUNNER_TEMP/start.txt" 2>&1
