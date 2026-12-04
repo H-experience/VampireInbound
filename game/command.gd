@@ -213,11 +213,7 @@ func _ship(s: Sim.Ship, q: Rect2, small: bool) -> void:
 	for g: Array in s.sams:
 		sam += g[1]
 		sam_max += g[2]
-	var tip := "%s\n%s, %s" % [s.name, Data.label(s.type), Data.SHIPS[s.type].role.to_lower()]
-	if s.asm: tip += "\n%d of %d %s left to fire at ships." % [s.asm_n, s.asm_max, Data.WEAPONS[s.asm].name]
-	if s.sams: tip += "\n%d of %d air defence missiles left." % [sam, sam_max]
-	tip += "\nThe strip is the ship from stern to bow: blue is water, orange is fire, yellow is something broken.\nClick to look after her: her crew works three times as fast."
-	_card(s, q, tip)
+	_card(s, q, _ship_tip(s, sam, sam_max) if q.has_point(h.mouse) else "")
 	var low := q.end.y - 2
 	if small:
 		_hulk(s, Rect2(q.position + Vector2(3, 2), Vector2(q.size.x - 6, q.size.y - 28)))
@@ -239,6 +235,14 @@ func _ship(s: Sim.Ship, q: Rect2, small: bool) -> void:
 		low -= 18
 	if s.asm:
 		_shots(Rect2(q.position.x + 5, low - 18, q.size.x - 10, 18), s.asm, s.asm_n, s.asm_max, Hud.ROLE[2])
+
+
+func _ship_tip(s: Sim.Ship, sam: int, sam_max: int) -> String:
+	var tip := "%s\n%s, %s" % [s.name, Data.label(s.type), Data.SHIPS[s.type].role.to_lower()]
+	if s.asm: tip += "\n%d of %d %s left to fire at ships." % [s.asm_n, s.asm_max, Data.WEAPONS[s.asm].name]
+	if s.sams: tip += "\n%d of %d air defence missiles left." % [sam, sam_max]
+	tip += "\nThe strip is the ship from stern to bow: blue is water, orange is fire, yellow is something broken.\nClick to look after her: her crew works three times as fast."
+	return tip
 
 
 ## The plate of one ship. Its edge says whether something is wrong.
@@ -276,6 +280,10 @@ func _hulk(s: Sim.Ship, r: Rect2) -> void:
 func _strip(hull: Hull, r: Rect2) -> void:
 	h.draw_rect(r.grow(1), Color(0, 0, 0, 0.55))
 	var cw := r.size.x / hull.n
+	if hull.sound():
+		for i in hull.n:
+			h.draw_rect(Rect2(r.position.x + i * cw, r.position.y, cw - 1, r.size.y), FINE)
+		return
 	for i in hull.n:
 		h.draw_rect(Rect2(r.position.x + (hull.n - 1 - i) * cw, r.position.y, cw - 1, r.size.y), cell_colour(hull, i))
 
@@ -349,7 +357,7 @@ func _sub(s: Sim.Sub, q: Rect2) -> void:
 	elif heard: what = "heard!"
 	elif b.sim.tick < s.away_until: what = "sneaks off"
 	elif s.torps == 0: what = "reloading"
-	_card(s, q, "%s, %s\n%s, %s\n%d of %d %s left, they are part of your strikes. Firing them shows everybody where it is.\n%d of %d torpedoes ready to fire.\nClick to look after it: the crew works three times as fast." % [s.name, what, Data.label(s.type), Data.SHIPS[s.type].role.to_lower(), s.asm_n, s.asm_max, Data.WEAPONS[s.asm].name, s.torps, s.tubes])
+	_card(s, q, "" if not q.has_point(h.mouse) else "%s, %s\n%s, %s\n%d of %d %s left, they are part of your strikes. Firing them shows everybody where it is.\n%d of %d torpedoes ready to fire.\nClick to look after it: the crew works three times as fast." % [s.name, what, Data.label(s.type), Data.SHIPS[s.type].role.to_lower(), s.asm_n, s.asm_max, Data.WEAPONS[s.asm].name, s.torps, s.tubes])
 	var loud := heard or s.up or s.wound
 	if loud and s != b.picked: h.draw_rect(q.grow(-1), Color(1, 0.5, 0.3), false, 2.0)
 	var pw := minf(q.size.x - 6, 92.0)
@@ -637,13 +645,9 @@ func _shop(r: Rect2) -> void:
 		var rep: bool = b.me.repeat.has(id)
 		var q := Rect2(r.position.x + i % cols * (bw + 4), r.position.y + 23 + i / cols * (bh + 4), bw, bh)
 		var d: Dictionary = Data.SHIPS[id] if ship else Data.PLANES[id]
-		var more := ""
-		if d.get("raid", false): more = "\nFlies in from a land base and waits behind your carrier until you send it on a strike. Then it goes home."
-		elif d.get("sub", false): more = "\nHunts on its own or guards the fleet, see FLEET. Its missiles are part of your strikes."
-		elif d.get("asw", false): more = "\nLooks for submarines around the fleet on its own and attacks them."
 		h.button("buy" + id, q, Hud.GOLD if rep else Color(0.35, 0.65, 0.75), rep, why == "", b.buy.bind(id), func() -> void:
 			b.order({"t": "repeat", "item": id, "on": not rep})
-			click(), "%s%s. %s.\n%s%s%s\nRight-click: keep buying it automatically." % ["%d x " % it.n if it.n > 1 else "", d.name, d.role, Arsenal.load_text(id), more, "\n%s." % b.why_not(id) if why else ""])
+			click(), _shop_tip(it, d, why) if q.has_point(h.mouse) else "")
 		# Units are shown in colour, like production icons.
 		var box := Rect2(q.position + Vector2(3, 3), Vector2(bw - 6, bh - 39))
 		h.draw_rect(box, Color(0.14, 0.36, 0.42) if d.get("sub", false) else (Color(0.08, 0.25, 0.35) if ship else Color(0.16, 0.36, 0.5)))
@@ -661,6 +665,14 @@ func _shop(r: Rect2) -> void:
 	for k: Dictionary in b.sim.zones:
 		z += int(k.owner == b.me.team)
 	h.txt(Vector2(r.position.x, r.end.y - 4), "%d of %d sea zones held, each brings points" % [z, b.sim.zones.size()], 16, Hud.DIM.lightened(0.15))
+
+
+func _shop_tip(it: Dictionary, d: Dictionary, why: String) -> String:
+	var more := ""
+	if d.get("raid", false): more = "\nFlies in from a land base and waits behind your carrier until you send it on a strike. Then it goes home."
+	elif d.get("sub", false): more = "\nHunts on its own or guards the fleet, see FLEET. Its missiles are part of your strikes."
+	elif d.get("asw", false): more = "\nLooks for submarines around the fleet on its own and attacks them."
+	return "%s%s. %s.\n%s%s%s\nRight-click: keep buying it automatically." % ["%d x " % it.n if it.n > 1 else "", d.name, d.role, Arsenal.load_text(it.id), more, "\n%s." % b.why_not(it.id) if why else ""]
 
 
 ## The name of a class or an aircraft as everybody says it.

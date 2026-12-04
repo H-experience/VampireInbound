@@ -434,7 +434,7 @@ func _load() -> void:
 		for t in ticks:
 			while sim.missiles.size() < size:
 				var from: Sim.Ship = sim.fleets[sim.rnd(2)].ships[0]
-				var to: Sim.Ship = sim.fleets[1 - from.team].ships[sim.rnd(4)]
+				var to: Sim.Ship = sim.fleets[1 - from.team].ships[sim.rnd(sim.fleets[1 - from.team].ships.size())]
 				to.seen = sim.tick; to.lx = to.x; to.ly = to.y
 				sim._launch_asm(from, "granit", to, sim._fan(), from.dir)
 				sim.missiles[-1].x = sim.rnd(100) * Sim.U

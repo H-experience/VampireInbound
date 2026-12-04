@@ -241,9 +241,36 @@ func _snap(k: Array) -> void:
 
 # ---------------------------------------------------------------- the stage
 
-func _stage() -> void:
-	var big: bool = v.s.slot < 0
-	_port.size = Vector2i.ONE * (1400 if big else 960)
+## A small ship that nobody sees, with aircraft. The first time something is drawn the driver has to get ready for it,
+## and that should happen at the start and not when the first ship goes down.
+static func warm(at: Node, p: Vector2, types: Array) -> void:
+	var o := Sinking.new()
+	o.position = p
+	o._view(64)
+	o._pic.scale = Vector2.ONE / 64.0
+	o._pic.modulate = Color(0, 0, 0, 0)
+	var all := [[mesh("burke"), [PAINT, DEPTH, SOLID, SHADE]]]
+	for type: String in types:
+		all.append([jet(type).whole[0], [JET, SOLID]])
+	for a: Array in all:
+		for sh: Shader in a[1]:
+			var x := MeshInstance3D.new()
+			x.mesh = a[0]
+			x.material_override = ShaderMaterial.new()
+			x.material_override.shader = sh
+			x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if sh == SOLID else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			o._ship.add_child(x)
+	at.add_child(o)
+	for i in 3:
+		await at.get_tree().process_frame
+		if not is_instance_valid(o):
+			return
+	o.queue_free()
+
+
+## What the models are seen with: a picture of their own world.
+func _view(side_: int) -> void:
+	_port.size = Vector2i.ONE * side_
 	_port.transparent_bg = true
 	_port.own_world_3d = true
 	_port.msaa_3d = Viewport.MSAA_4X
@@ -268,6 +295,16 @@ func _stage() -> void:
 	_light(Vector3(-0.85, 1.05, -0.55), Color(1.0, 0.95, 0.85), 1.5, true)
 	_light(Vector3(0.9, 0.5, 0.8), Color(0.75, 0.86, 1.0), 0.22, false)
 	_port.add_child(_ship)
+	_pic.texture = _port.get_texture()
+	_pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var blend := CanvasItemMaterial.new()
+	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	_pic.material = blend
+	add_child(_pic)
+
+
+func _stage() -> void:
+	_view(1400 if v.s.slot < 0 else 960)
 	var m := mesh(v.s.type)
 	var meta: Dictionary = Art.meta[v.s.type]
 	var rest := [0.0]
@@ -307,13 +344,7 @@ func _stage() -> void:
 		n.visible = i == 0
 		_half.append(n)
 		_mats.append(mats)
-	_pic.texture = _port.get_texture()
 	_pic.scale = Vector2.ONE * SPAN * long * v.m1 / _port.size.x
-	_pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var blend := CanvasItemMaterial.new()
-	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
-	_pic.material = blend
-	add_child(_pic)
 	_top.material = Art.material(v.s.team)
 	_top.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_top.draw.connect(_draw_jets)

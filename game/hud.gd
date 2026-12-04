@@ -89,9 +89,10 @@ func _process(delta: float) -> void:
 				_plans[pct] = b.sim.plan_strike(b.me, b.target, pct)
 		_replan()
 	_sliders.visible = menu and over < 0.0
-	# Text and icons are the most expensive part of a frame, and thirty times a second is enough for them.
+	# Text and icons are the most expensive part of a frame, and twenty or thirty times a second is enough for them.
+	# If possible not in the same frame as a tick of the battle.
 	_drawn += delta
-	if _drawn >= 0.03 or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or over >= 0.0:
+	if _drawn >= (0.045 if b.ticked else 0.03) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or over >= 0.0:
 		_drawn = 0.0
 		queue_redraw()
 
@@ -186,8 +187,7 @@ func _to_map(p: Vector2) -> Vector2:
 func txt(p: Vector2, s: String, sz := 15, c := INK, f: Font = FONT, align := 0, w := 0.0) -> void:
 	var x := p.x
 	if align:
-		var tw := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
-		x += (w - tw) * (0.5 if align == 1 else 1.0)
+		x += (w - command.wide(s, sz, f)) * (0.5 if align == 1 else 1.0)
 	draw_string(f, Vector2(x, p.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
 
 
@@ -255,15 +255,13 @@ func _minimap(r: Rect2) -> void:
 		x += q.size.x + 2
 	plate(r.grow(3), Color(0.12, 0.18, 0.2))
 	draw_rect(r, Color(0.02, 0.07, 0.1))
-	var a := b.sim.sensors(b.me.team)
 	var k := r.size.x / Sim.W
-	for i in range(0, a.size(), 5):
-		_clipped_circle(r, r.position + Vector2(a[i], a[i + 1]) * k, a[i + 2] * k, Color(0.12, 0.3, 0.34, 0.35))
+	_sight(r, b.sim.sensors(b.me.team), k)
 	for z: Dictionary in b.sim.zones:
 		draw_arc(_to_map(b.pos(z.x, z.y)), Sim.ZONE_R * k, 0, TAU, 24, Color(0.6, 0.7, 0.7, 0.6) if z.owner < 0 else Art.TEAM[z.owner], 2.0)
 	for m in b.sim.missiles:
 		if m.kind == 0 and b._can_see(m):
-			draw_rect(Rect2(_to_map(b.pos(m.x, m.y)) - Vector2.ONE, Vector2(2.5, 2.5)), Color(1, 0.9, 0.4) if m.team == b.me.team else Color(1, 0.35, 0.8))
+			draw_rect(Rect2(_to_map(Vector2(m.x, m.y) * Battle.K) - Vector2.ONE, Vector2(2.5, 2.5)), Color(1, 0.9, 0.4) if m.team == b.me.team else Color(1, 0.35, 0.8))
 	for p in b.sim.planes:
 		if (p.st == Sim.P.AIR or p.st == Sim.P.HOME) and (p.team == b.me.team or b.sim.visible(p)):
 			var q := _to_map(b.pos(p.x, p.y))
@@ -297,12 +295,27 @@ func _minimap(r: Rect2) -> void:
 	draw_rect(v, Color(1, 1, 1, 0.85), false, 1.5)
 
 
-func _clipped_circle(r: Rect2, c: Vector2, rad: float, col: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in 24:
-		pts.append((c + Vector2.from_angle(i * TAU / 24) * rad).clamp(r.position, r.end))
-	if Geometry2D.triangulate_polygon(pts).size() > 0:
-		draw_colored_polygon(pts, col)
+var _sensors := PackedInt64Array()
+var _circles := PackedVector2Array()      ## What we see on the small map: circles of 24 points, cut off at its edge.
+var _order := PackedInt32Array()
+
+
+func _sight(r: Rect2, a: PackedInt64Array, k: float) -> void:
+	if a != _sensors:
+		_sensors = a
+		_circles.clear()
+		_order.clear()
+		for i in range(0, a.size(), 5):
+			var c := r.position + Vector2(a[i], a[i + 1]) * k
+			var first := _circles.size()
+			for j in 24:
+				_circles.append((c + Vector2.from_angle(j * TAU / 24) * (a[i + 2] * k)).clamp(r.position, r.end))
+				if j > 1:
+					_order.append(first)
+					_order.append(first + j - 1)
+					_order.append(first + j)
+	if _circles:
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _order, _circles, [Color(0.12, 0.3, 0.34, 0.35)])
 
 
 var _care_at := Rect2()

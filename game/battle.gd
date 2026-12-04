@@ -41,6 +41,7 @@ var journal: Journal                      ## Everything that happens, for the de
 var me: Sim.Fleet
 var admirals: Array = []
 var alpha := 0.0
+var ticked := false                       ## The battle went on in this frame.
 var now := 0.0
 var paused := false
 var speed := 0
@@ -114,6 +115,7 @@ var _tags: Array = []                     ## [place, text, colour, age]
 var _sparks: Array = []                   ## Flares and chaff: [kind, place, speed, age, life, size]
 var _last_alert := Vector2.ZERO
 var _fx_tick := 0
+var _lit := PackedInt64Array()            ## What the water shader knows about who sees what.
 var _spawn: Array = []
 var _tp := PackedVector2Array()
 var _tc := PackedColorArray()
@@ -226,6 +228,7 @@ func _ready() -> void:
 	Sfx.battle(0.0)
 	for s in sim.ships:
 		_add_ship(s)
+	Sinking.warm(over, cam.position, JET.keys().filter(func(n: String) -> bool: return ResourceLoader.exists("res://assets/jets/%s.glb" % n)))
 	announce("SINK THE ENEMY CARRIER", "Your scouts are already searching for her", false, 5.0)
 
 
@@ -305,6 +308,7 @@ func _process(delta: float) -> void:
 			_slow -= delta
 			game = delta * 0.3
 	_acc += game * Sim.TPS
+	ticked = _acc >= 1.0
 	var steps := 0
 	while _acc >= 1.0:
 		_acc -= 1.0
@@ -384,18 +388,16 @@ func best_target() -> Sim.Ship:
 
 func _water() -> void:
 	var a := sim.sensors(me.team)
-	var v: Array[Vector4] = []
-	for i in range(0, mini(a.size(), 96 * 5), 5):
-		v.append(Vector4(a[i] * K, a[i + 1] * K, a[i + 2] * K, 0))
-	var n := v.size()
-	while v.size() < 96:
-		v.append(Vector4.ZERO)
-	water.material.set_shader_parameter("sensors", v)
-	water.material.set_shader_parameter("sensor_count", 0 if reveal else n)
 	if reveal:
-		v[0] = Vector4(SIZE.x / 2, SIZE.y / 2, 99999, 0)
+		a = [SIZE.x / K / 2, SIZE.y / K / 2, 99999 / K, 0, 0]
+	if a != _lit:
+		_lit = a
+		var v: Array[Vector4] = []
+		for i in range(0, mini(a.size(), 96 * 5), 5):
+			v.append(Vector4(a[i] * K, a[i + 1] * K, a[i + 2] * K, 0))
+		water.material.set_shader_parameter("sensor_count", v.size())
+		v.resize(96)
 		water.material.set_shader_parameter("sensors", v)
-		water.material.set_shader_parameter("sensor_count", 1)
 	water.material.set_shader_parameter("now", now)
 	clouds.material.set_shader_parameter("now", now)
 	clouds.material.set_shader_parameter("eye", cam.get_screen_center_position())
