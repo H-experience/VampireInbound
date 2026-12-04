@@ -38,6 +38,7 @@ class Piece:
 	var crew: Array = []      ## Who still sits in it, see Pilots.CREW.
 	var wait := 0.0           ## Until the next one leaves.
 	var roll := INF           ## How far it was turned over when the first one left. The others go right after.
+	var key := 0              ## Of its smoke.
 	var late := 0.0           ## How long they have waited for it to turn upright.
 
 	func at() -> Vector2:
@@ -220,7 +221,6 @@ func step(delta: float) -> void:
 		return
 	for w: Piece in all.duplicate():
 		var d: Array = PARTS[w.part]
-		var puff := int(w.t * 45.0) != int((w.t + delta) * 45.0)
 		w.t += delta
 		w.v *= exp(-d[0] * delta)
 		w.vh -= (34.0 if w.big else 46.0) * d[1] * delta
@@ -238,8 +238,7 @@ func step(delta: float) -> void:
 			w.h += cos(w.turn) * r * delta
 		if w.crew and w.h > 3.0:
 			_leave(w, delta)
-		if puff:
-			_burn(w, d[2])
+		_burn(w, d[2])
 		if w.t > w.breaks and w.h > 12.0:
 			w.breaks = INF
 			all.erase(w)
@@ -258,10 +257,9 @@ func _burn(w: Piece, fire: float) -> void:
 		var f := Vector2.from_angle(w.dir)
 		q += Vector2(f.y, -f.x) * (-1.0 if w.flip else 1.0) * cos(w.turn) * Battle.JET[w.type] * 0.1
 	var hot := fire * clampf(1.5 - w.t * (0.25 if fire > 0.6 else 0.8), 0.0, 1.0)
-	if hot > 0.05:
-		b.light.add(q, 95 * k, 0.1, Puffs.GLOW, Color(1.0, 0.5, 0.18, 0.13 * hot))
-		b.smoke.add(q + Vector2.from_angle(randf() * TAU) * 4 * k, randf_range(16, 30) * k, randf_range(0.25, 0.45), Puffs.FIRE, Color.WHITE)
-	b.smoke.add(q - w.v * 0.03, randf_range(22, 40) * k, randf_range(1.6, 3.4) * (0.5 + 0.5 * fire), Puffs.SMOKE, Color(0.08, 0.075, 0.07, 0.35 + 0.42 * fire))
+	if not w.key: w.key = 1000000 + randi() % 1000000000
+	if hot > 0.05: b.pyro.comet(q, w.v - Vector2(0, w.vh), 0.95 * k, hot, w.key % 991)
+	b.pyro.exhaust.streak(w.key, q, randf_range(34, 46) * k, (2.2 + 3.0 * fire), Color(0.09, 0.085, 0.08, 0.45 + 0.6 * fire))
 
 
 ## One piece of an aircraft, wherever somebody wants to have it.

@@ -3,6 +3,7 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
+	"fires": [34.0, "usa", 1.5], "launches": [46.0, "russia", 1.15],
 	"blasts": [33.0, "usa", 1.7], "magazine": [34.0, "usa", 1.25],
 	"night": [44.0, "usa", 0.6], "storm": [34.0, "russia", 0.6], "dusk": [18.0, "usa", 0.8],
 	"first": [60.0, "usa", 0.8],
@@ -58,14 +59,14 @@ func _ready() -> void:
 	if clip == "debrief":
 		_debrief()
 		return
-	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": clip if clip in Mood.ALL else "day"}
+	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": arg("mood", clip if clip in Mood.ALL else {"fires": "dusk", "launches": "night"}.get(clip, "day"))}
 	for a in OS.get_cmdline_user_args():      # --mood=night shows any clip at another time of day.
 		if a.begins_with("--mood="): Battle.config.mood = a.trim_prefix("--mood=")
 	b = load("res://game/battle.tscn").instantiate()
 	add_child(b)
 	b.frozen_hud = true
 	b.hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.cam.zoom = Vector2.ONE * CLIPS[clip][2]
+	b.cam.zoom = Vector2.ONE * float(arg("zoom", str(CLIPS[clip][2])))
 	b.admirals.clear()
 	call("_" + clip)
 	# Pictures for the page of the game: --still=12.5,20 saves them at these seconds, --bare leaves out everything written.
@@ -80,6 +81,13 @@ func _ready() -> void:
 					get_viewport().get_texture().get_image().save_png("res://build/tmp/still_%s_%s%s.png" % [clip, x, "" if b.mood.kind == "day" or clip in Mood.ALL else "_" + b.mood.kind])])
 			cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 			left = cue[-1][0] + 0.5
+
+
+## --mood=night and --zoom=0.4 show a clip in another light and from further away.
+static func arg(name_: String, other: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--%s=" % name_): return a.get_slice("=", 1)
+	return other
 
 
 func _process(delta: float) -> void:
@@ -736,6 +744,101 @@ func _strike_at(s: Sim.Ship, weapon: String, cell: int, from: int) -> void:
 	var w: Dictionary = Data.WEAPONS[weapon]
 	s.hull.hit(b.sim, cell, int(w.dmg) * 1000 / int(Data.SHIPS[s.type].stand), from != 0, from)
 	b._event(["hit", s, cell, from, weapon])
+
+
+## How fires look: one that begins, one the crew fights, one nobody stops, and jets on a carrier. Then a destroyer goes down burning.
+func _fires() -> void:
+	var s := _victim("ticonderoga")
+	b.hud.visible = false
+	var c := b.me.carrier
+	var small: Sim.Ship = b.me.ships.filter(func(o: Sim.Ship) -> bool: return o.type == "burke")[0]
+	var put := func(o: Sim.Ship, x: float, y: float, dir: int) -> void:
+		o.x = int(x * Sim.U); o.y = int(y * Sim.U); o.px = o.x; o.py = o.y; o.dir = dir
+	put.call(small, 44.6, 27.6, 20)
+	put.call(c, 49.5, 36.0, 1000)
+	var keep := func(o: Sim.Ship, fires: Dictionary, crew: Array) -> void:
+		for i in o.hull.n:
+			o.hull.fire[i] = fires.get(i, 0)
+			o.hull.burnt[i] = maxi(o.hull.burnt[i], int(fires.get(i, 0) * 0.8))
+		o.hull.busy = crew
+		o.hull.hopeless = 0
+	at(1.0, func() -> void: _strike_at(s, "harpoon", 6, 1))
+	at(27.0, func() -> void: small.hull.fate = Hull.Fate.SUNK; b.sim._fate(small))
+	follow = func() -> void:
+		var g := smoothstep(1.0, 7.0, t)
+		if small.alive: keep.call(small, {3: int(60 + 240 * g), 7: int(90 * g)} if t < 13.0 else {2: 600, 3: 900, 4: 1000, 5: 950, 6: 800, 7: 900, 8: 500}, [])
+		keep.call(s, {5: int(500 * g), 6: int(850 * g), 7: int(650 * g)}, [6, 5] if t > 7.0 else [])
+		keep.call(c, {9: 700, 10: 900, 11: 800, 12: 400} if t > 14.0 else {10: 200}, [])
+		b.cam.zoom = Vector2.ONE * float(arg("zoom", "1.7" if t < 14.0 else ("0.8" if t < 24.0 else "1.5")))
+		if small.alive: eye = Vector2(small.x, small.y) / Sim.U
+		if t < 14.0: look(s.x / float(Sim.U) + 0.5, s.y / float(Sim.U) - 0.2)
+		elif t < 24.0: look((s.x + c.x) / 2.0 / Sim.U, (s.y + c.y) / 2.0 / Sim.U)
+		else: look(eye.x + 0.4, eye.y - 0.2)
+
+
+## Every way a missile starts, and what the close-in guns do about it.
+func _launches() -> void:
+	place(0, 30, 30)
+	place(1, 60, 30)
+	b.hud.visible = false
+	b.sim.zones.clear()
+	for o in b.sim.fleets: o.planes.clear()
+	b.sim.planes.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	for f in b.sim.fleets:
+		for o in f.ships:
+			o.asm_n = 0
+			o.hull.hands = 1 << 20
+	know(0)
+	know(1)
+	var by := {}
+	for f in b.sim.fleets:
+		for o in f.ships: by[o.type] = o
+	var at_: Array = [by.get("kirov", b.me.ships[1])]
+	var asm := func(o, kind: String, n: int) -> void:
+		var foe := b.sim.fleets[1 - o.team]
+		for i in n: at(t + i * 0.45, func() -> void:
+			var to: Sim.Ship = foe.ships[i % foe.ships.size()]
+			to.seen = b.sim.tick; to.lx = to.x; to.ly = to.y
+			b.sim._launch_asm(o, kind, to, b.sim._fan() / 4, 0 if o.team == 0 else 512))
+		cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	var sam := func(o: Sim.Ship, kind: String, n: int) -> void:
+		for i in n: at(t + i * 0.5, func() -> void:
+			var all := b.sim.missiles.filter(func(m: Sim.Missile) -> bool: return m.kind == 0 and m.team != o.team)
+			if all: b.sim._launch_interceptor(o, kind, all[i % all.size()]))
+		cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	var boss := boat(0, 0, 34, 40, 30)
+	boss.skin = 92
+	var show := func(o: Sim.Ship) -> void: at_[0] = o
+	at(1.0, func() -> void: show.call(by.kirov if by.has("kirov") else b.me.carrier); asm.call(at_[0], "granit", 4))
+	at(6.0, func() -> void: launch(8, "harpoon", 1, 0, 42, 30); sam.call(at_[0], "s300f", 6))
+	if by.has("sovremenny"): at(11.0, func() -> void: show.call(by.sovremenny); asm.call(at_[0], "moskit", 4))
+	at(16.0, func() -> void: show.call(boss); asm.call(boss, "granit", 4))
+	at(21.0, func() -> void: show.call(by.get("ticonderoga", b.sim.fleets[1].ships[1])); launch(8, "moskit", 0, 1, 46, 30); sam.call(at_[0], "sm2", 6); asm.call(at_[0], "harpoon", 4))
+	at(27.0, func() -> void:
+		show.call(b.sim.fleets[1].carrier)
+		for f in b.sim.fleets:
+			for o in f.ships: o.sams.clear()
+		for i in 5: at(t + i * 1.6, func() -> void:
+			launch(2, "moskit", 0, 1, b.sim.fleets[1].carrier.x / float(Sim.U) - 8.0, b.sim.fleets[1].carrier.y / float(Sim.U))
+			for m in b.sim.missiles.slice(-2): m.target = b.sim.fleets[1].carrier; m.y = m.target.y + randi_range(-2, 2) * Sim.U; m.py = m.y; m.gx = m.target.x; m.gy = m.target.y)
+		cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0]))
+	at(36.0, func() -> void:
+		var o: Sim.Ship = by.get("kirov", b.me.carrier)
+		show.call(o)
+		for i in 5: at(t + i * 1.4, func() -> void:
+			launch(3, "harpoon", 1, 0, o.x / float(Sim.U) + 4.5, o.y / float(Sim.U) + 1.0)
+			for m in b.sim.missiles.slice(-3):
+				m.target = o; m.gx = o.x; m.gy = o.y)
+		cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0]))
+	eye = Vector2(at_[0].x, at_[0].y) / Sim.U
+	follow = func() -> void:
+		for f in b.sim.fleets[1].ships: f.seen = b.sim.tick
+		var o: Sim.Ship = at_[0]
+		var to := Vector2(o.x, o.y) / Sim.U + Vector2(0.9 if o.team == 0 else -0.9, -0.3) * (1.0 if o.slot >= 0 or t < 26.0 else 1.4)
+		eye = to if eye.distance_to(to) > 6.0 else eye.lerp(to, 0.04)
+		b.hud.over = -1.0
+		look(eye.x, eye.y)
 
 
 ## Everything that can blow up, one after the other.

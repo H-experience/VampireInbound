@@ -74,6 +74,13 @@ Multiplayer: every computer plays the whole battle itself and only orders travel
     python3 tests/duo.py [plain|pause|crash|spoil|many|find] [seconds]      real games against each other, pictures in build/tmp/duo
     python3 tools/relay.py 41399 127.0.0.1 & godot --headless res://tests/relay.tscn      two players through the relay
 
+Fires and missiles: `game/pyro.gd` draws what burns and what is fired (fires by section with the crew's hoses, burning oil, launches, boosters, close-in guns, falling pieces, flares, chaff, burners), `game/exhaust.gd` motors, trails and wakes. Flames are put down anew in every frame (`game/flames.gd`), smoke and trails only once, the shaders move them. One draw call for each kind. The flames and puffs are filmed from simulated gas:
+
+    python3 art/fires.py --look                   films them into build/art
+    python3 art/pack_fires.py && godot --headless --import .
+
+The lab shows them in the clips `fires` and `launches`, also with `--mood=night` and `--zoom=0.4`.
+
 Time of day and weather: `game/mood.gd` picks one of five from the seed. It is only light, so it changes nothing in the battle. Whatever the sky lights is tinted by a `CanvasModulate`; fire, smoke and texts are drawn unshaded.
 
 Releases: `tools/release.sh` builds Windows, Linux, macOS and the browser version, `tools/itch.sh` also uploads them to itch.io (`butler login` once). A tag `v0.10.0` does the same on GitHub (`.github/workflows/release.yml`).
