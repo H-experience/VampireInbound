@@ -65,7 +65,7 @@ func battles() -> void:
 func _start() -> void:
 	last = {"side": _side, "level": _level}
 	Battle.config = {"nation": _side, "level": _level, "seed": 0}
-	get_tree().change_scene_to_file("res://game/battle.tscn")
+	Loading.open(get_tree())
 
 
 func _txt(p: Vector2, s: String, sz: int, c: Color, w := 0.0, bold := true) -> void:

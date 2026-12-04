@@ -249,7 +249,7 @@ func _draw() -> void:
 	_t(Vector2(x, 66), "DEBRIEF" if h.winner < 0 else ("VICTORY" if won else "DEFEAT"), 50, INK if h.winner < 0 else (Hud.GREEN if won else Color(1, 0.45, 0.36)), Hud.BOLD)
 	var tx := x + _wide("DEBRIEF" if h.winner < 0 else ("VICTORY" if won else "DEFEAT"), 50, Hud.BOLD) + 28
 	_t(Vector2(tx, 44), "%s against %s, %s" % [t.nation(me), t.nation(1 - me), h.level], 22, INK, Hud.BOLD)
-	_t(Vector2(tx, 70), "%s after %s.   %s   Battle %d" % ["You left" if h.winner < 0 else ("The enemy carrier is gone" if won else "Your carrier is gone"), Tally.clock(h.tick), str(h.date).left(16), h.seed], LOW, DIM)
+	_t(Vector2(tx, 70), "%s %s.   %s   Battle %d" % ["You left after" if h.winner < 0 else ("The enemy carrier was lost at" if won else "Your carrier was lost at"), Tally.clock(h.tick), str(h.date).left(16), h.seed], LOW, DIM)
 	var bx := x + w
 	for b: Array in buttons:
 		bx -= 190
@@ -314,10 +314,10 @@ func _overview(r: Rect2) -> void:
 		draw_rect(q, Color(0.09, 0.17, 0.205) if q.has_point(mouse) else Color(0.055, 0.11, 0.138))
 		draw_rect(Rect2(q.position, Vector2(5, q.size.y)), Art.paint(o.s))
 		_t(q.position + Vector2(20, 28), o.title, 18, GOLD, Hud.BOLD)
-		var ih := q.size.y - 130
+		var ih := q.size.y - 144
 		_icon(o.icon, o.s, Rect2(q.position + Vector2(20, 42), Vector2(q.size.x - 40, ih - 8)))
 		_t(q.position + Vector2(20, ih + 60), o.name, 20, Color.WHITE, Hud.BOLD, 0, q.size.x - 36)
-		_para(q.position + Vector2(20, ih + 68), o.text, q.size.x - 36, LOW, INK, 2)
+		_para(q.position + Vector2(20, ih + 68), o.text, q.size.x - 36, LOW, INK, 3)
 		_hot.append([q, func() -> void:
 			if o.has("strike"):
 				strike = o.strike
@@ -335,6 +335,7 @@ func _numbers(r: Rect2) -> void:
 	var sorties := [0, 0]
 	var sam := [0, 0]
 	var zones := [0, 0]
+	var gone := [j.head.lost[1][1], j.head.lost[0][1]]      # Also those that burnt in the hangar or went down with the carrier.
 	for m: Dictionary in t.marks:
 		if m.k == "zone": zones[m.s] += 1
 	for s in 2:
@@ -346,7 +347,7 @@ func _numbers(r: Rect2) -> void:
 			sorties[s] += t.types[s][id].sorties
 	var of := func(k: String) -> Array: return [t.side[0][k], t.side[1][k]]
 	var rows := [["Strikes", of.call("strikes")], ["Anti-ship missiles fired", of.call("asm")], ["Hits on ships", of.call("hits")], ["Ships and submarines sunk", of.call("ships")], ["Missiles and torpedoes stopped", of.call("stopped")],
-		["Air defence missiles fired", sam], ["Aircraft destroyed", of.call("planes")], ["Aircraft sorties", sorties], ["Air-to-air missiles fired", air], ["Sea zones taken", zones]]
+		["Air defence missiles fired", sam], ["Aircraft destroyed", gone], ["Aircraft sorties", sorties], ["Air-to-air missiles fired", air], ["Sea zones taken", zones]]
 	var mid := 300.0
 	var side := (r.size.x - 40 - mid) / 2 - 64
 	var cx := r.get_center().x
@@ -416,7 +417,7 @@ func _timeline(r: Rect2) -> void:
 	var near: Array = j.samples[clampi(roundi(now / float(Journal.EVERY)), 0, j.samples.size() - 1)]
 	_tip = [[Tally.clock(now), GOLD]]
 	for s: int in [me, 1 - me]:
-		_tip.append(["%s: %d points, %d ships, %d aircraft, %d missiles in the air" % [t.nation(s), near[1 + s * 4], near[2 + s * 4], near[3 + s * 4], near[4 + s * 4]], Color.WHITE, s])
+		_tip.append(["%s: %s, %s, %d aircraft, %s in the air" % [t.nation(s), Tally.many(near[1 + s * 4], "point"), Tally.many(near[2 + s * 4], "ship"), near[3 + s * 4], Tally.many(near[4 + s * 4], "missile")], Color.WHITE, s])
 	var close: Array = t.marks.filter(func(m: Dictionary) -> bool: return absf(tx.call(m.t) - mouse.x) < 11.0)
 	var lane := -1
 	if lanes.has_point(mouse):
@@ -458,10 +459,10 @@ func _mark(p: Vector2, k: String, s: int) -> void:
 func _mark_text(m: Dictionary) -> String:
 	if m.k == "strike":
 		var s: Dictionary = t.strikes[m.i - 1]
-		return "Strike %d: %d missiles, %s" % [s.n, s.shots.size(), Tally.many(s.hits.size(), "hit")]
+		return "Strike %d: %s, %s" % [s.n, Tally.many(s.shots.size(), "missile"), Tally.many(s.hits.size(), "hit")]
 	if m.k == "sunk":
 		return "%s lost" % t.who(m.i)
-	return "%s takes the sea zone in %s" % [t.nation(m.s), Tally.where(m)]
+	return "%s takes the sea zone in %s" % [t.the_side(m.s), Tally.where(m)]
 
 
 ## From the right.
@@ -556,7 +557,7 @@ func _strikes(r: Rect2) -> void:
 		_t(Vector2(left.position.x + cols[1], y), Tally.clock(s.t), 18)
 		var by := {}
 		for f: Dictionary in s.shots: by[f.w] = by.get(f.w, 0) + 1
-		_t(Vector2(left.position.x + cols[2], y), ", ".join(by.keys().map(func(w: String) -> String: return "%d %s" % [by[w], _short(w)])) if by else "none", 18, INK if by else DIM, Hud.FONT, 0, 272)
+		_t(Vector2(left.position.x + cols[2], y), ", ".join(by.keys().map(func(w: String) -> String: return "%d %s" % [by[w], _short(w, by[w])])) if by else "none", 18, INK if by else DIM, Hud.FONT, 0, 272)
 		_stack(Rect2(left.position.x + cols[3], y - 13, 196, 16), _layers(s))
 		_t(Vector2(left.position.x + cols[4], y), str(s.hits.size()), 19, Color.WHITE if s.hits else DIM, Hud.BOLD, 2, 32)
 		_hot.append([q, func() -> void:
@@ -566,9 +567,11 @@ func _strikes(r: Rect2) -> void:
 
 
 ## Short enough for a table: the last word of the name, or all of it.
-static func _short(w: String) -> String:
-	var n := Tally.weapon(w)
-	return n.get_slice(" ", 1) if w in ["granit", "bazalt", "moskit", "phoenix", "amraam", "sidewinder"] else n
+static func _short(w: String, n := 1) -> String:
+	var name := Tally.weapon(w)
+	if Tally.GUNS.has(w):
+		return name.to_lower()
+	return Tally.plural(name.get_slice(" ", 1) if w in ["granit", "bazalt", "moskit", "phoenix", "amraam", "sidewinder"] else name, n)
 
 
 func _strike(r: Rect2, s: Dictionary) -> void:
@@ -579,14 +582,7 @@ func _strike(r: Rect2, s: Dictionary) -> void:
 	_flag(Vector2(x, y + 4), s.s, 28)
 	_t(Vector2(x + 16, y), "Strike %d, %s, ordered at %s" % [s.n, t.nation(s.s), Tally.clock(s.t)], 26, Color.WHITE, Hud.BOLD)
 	_btn(Rect2(r.end.x - 180, r.position.y + 12, 160, 38), "In the log", false, _look_up.bind(s.t), Color(0.35, 0.75, 0.72), 18)
-	var plan := []
-	if s.ships: plan.append(Tally.many(s.ships, "ship"))
-	if s.jets: plan.append(Tally.many(s.jets, "aircraft", "aircraft"))
-	var line := "Planned: %s from %s%s." % [Tally.many(s.plan, "missile"), Tally.list(plan) if plan else "ships", ", with %s" % Tally.many(s.escorts, "escort") if s.escorts else ""]
-	if s.shots:
-		line += " Fired: %d, the first at %s, the last one ended at %s." % [s.shots.size(), Tally.clock(s.first), Tally.clock(s.last if s.last > 0 else int(j.head.tick))]
-	if s.plan > s.shots.size():
-		line += " %s never left%s." % [Tally.many(s.plan - s.shots.size(), "missile"), ": %s of this strike shot down" % Tally.many(s.lost.size(), "aircraft was", "aircraft were") if s.lost else ""]
+	var line := _strike_line(s)
 	y += 18 + _para(Vector2(x, y + 16), line, w, 18) + 14
 	# From whom.
 	var from := {}
@@ -605,7 +601,7 @@ func _strike(r: Rect2, s: Dictionary) -> void:
 			draw_rect(q, Color(0.055, 0.11, 0.138))
 			_icon(o.u.type, s.s, Rect2(q.position + Vector2(8, 4), Vector2(q.size.x - 16, 54)))
 			_t(q.position + Vector2(0, 78), o.u.name if o.u.kind != "jet" else "%d x %s" % [o.who.size(), Data.PLANES[o.u.type].name.get_slice(" ", 0)], LOW, Color.WHITE, Hud.BOLD, 1, q.size.x)
-			_t(q.position + Vector2(0, 102), "%d %s" % [o.n, _short(o.w)], LOW, INK, Hud.FONT, 1, q.size.x)
+			_t(q.position + Vector2(0, 102), "%d %s" % [o.n, _short(o.w, o.n)], LOW, INK, Hud.FONT, 1, q.size.x)
 			i += 1
 		y += 132
 	# What became of them.
@@ -629,6 +625,19 @@ func _strike(r: Rect2, s: Dictionary) -> void:
 	if not _stories.has(key):
 		_stories[key] = _effects(s)
 	_story("effects", rest, _stories[key])
+
+
+func _strike_line(s: Dictionary) -> String:
+	var plan := []
+	if s.ships: plan.append(Tally.many(s.ships, "ship"))
+	if s.jets: plan.append(Tally.many(s.jets, "aircraft", "aircraft"))
+	var line := "Planned: %s from %s%s." % [Tally.many(s.plan, "missile"), Tally.list(plan) if plan else "ships", ", with %s" % Tally.many(s.escorts, "escort") if s.escorts else ""]
+	if s.shots:
+		line += " Fired: %d, the first at %s, the last one ended at %s." % [s.shots.size(), Tally.clock(s.first), Tally.clock(s.last if s.last > 0 else int(j.head.tick))]
+	if s.plan > s.shots.size():
+		var early: int = s.lost.filter(func(r: Dictionary) -> bool: return r.left > 0).size()
+		line += " %s never fired%s." % [Tally.many(s.plan - s.shots.size(), "missile was", "missiles were"), ": %s shot down with missiles on board" % Tally.many(early, "aircraft was", "aircraft were") if early else ""]
+	return line
 
 
 ## With what, and who did most of it.
@@ -658,6 +667,8 @@ func _effects(s: Dictionary) -> Array:
 	var out := []
 	for r: Dictionary in s.hits + s.sunk + s.lost + s.kills:
 		out.append([r.t, r.s, t.say(r)])
+	for id: int in t.wrecked(s):
+		out.append([j.units[id].end, s.s, "%s is lost later: %d of the %d hits on her came from this strike." % [t.who(id), s.hits.filter(func(r: Dictionary) -> bool: return r.at == id).size(), t.u[id].hits.size()]])
 	if out.is_empty():
 		out.append([-1, -1, "No hits, and nobody was lost."])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
@@ -817,7 +828,7 @@ func _ship(r: Rect2, o: Dictionary, d: Dictionary) -> void:
 	var end := ""
 	if o.fate:
 		for q: Dictionary in d.story:
-			if q.k == "sunk" and q.at == o.id: end = "Lost at %s: %s%s." % [Tally.clock(q.t), Tally.FATE[q.how].trim_prefix("was "), " (%s)" % q.why if q.how == 1 and q.why else ""]
+			if q.k == "sunk" and q.at == o.id: end = "Lost at %s: %s%s." % [Tally.clock(q.t), Tally.FATE[q.how].trim_prefix("was "), " because %s" % Tally.WHY.get(q.why, q.why) if q.how == 1 and q.why else ""]
 	else:
 		var n: Array = o.state.out
 		var bits := []
@@ -923,7 +934,7 @@ func _wing(r: Rect2, s: int) -> void:
 func _most(d: Dictionary) -> Array:
 	var a := d.keys()
 	a.sort_custom(func(p: String, q: String) -> bool: return d[p] > d[q])
-	var out := a.slice(0, 3).map(func(k: String) -> String: return "%d %s" % [d[k], _short(k)])
+	var out := a.slice(0, 3).map(func(k: String) -> String: return "%d %s" % [d[k], _short(k, d[k])])
 	var rest := 0
 	for k: String in a.slice(3): rest += d[k]
 	if rest: out.append(Tally.many(rest, "other"))

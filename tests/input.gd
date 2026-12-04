@@ -96,6 +96,9 @@ func _ready() -> void:
 	check(absf(Sfx.level.sfx - 0.5) < 0.03, "the sound slider in the main menu (%.2f)" % Sfx.level.sfx)
 	Sfx.set_level("sfx", was_); Sfx.save()
 	await click(m._hot[5][0].get_center())
+	for i in 200:      # The first time on a machine the shaders take a few seconds.
+		await wait(0.1)
+		if scene() is Battle and not get_tree().root.get_children().any(func(n: Node) -> bool: return n is Loading): break
 	await wait(0.6)
 	b = scene() as Battle
 	check(b != null and b.me.nation == "usa", "SET SAIL starts the battle")

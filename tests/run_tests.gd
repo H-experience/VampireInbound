@@ -373,6 +373,15 @@ func _journal() -> void:
 	if back:
 		check(back.rows == j.rows and back.head == j.head and back.samples == j.samples, "without losing anything")
 		check(str(back.replay().fingerprint()) == back.head.print, "and the battle can be played again from it")
+	var whole := FileAccess.get_file_as_string(j.path)
+	var cut := FileAccess.open(Journal.folder + "/cut.jsonl", FileAccess.WRITE)
+	cut.store_string(whole.get_slice("\n", 0) + "\n")
+	cut.close()
+	check(Journal.read(Journal.folder + "/cut.jsonl") == null, "a file that was cut off is left alone")
+	DirAccess.remove_absolute(Journal.folder + "/cut.jsonl")
+	check(not Array(DirAccess.get_files_at(Journal.folder)).any(func(f: String) -> bool: return f.ends_with(".part")), "and nothing half written stays")
+	check(Tally.some(1, "kh22") == "1 Kh-22" and Tally.some(2, "kh22") == "2 Kh-22s", "weapons have a plural")
+	check(not j.rows.any(func(q: Dictionary) -> bool: return y.say(q).contains("nobody") or y.say(q).contains("  ")), "no sentence has a hole")
 	for k in Journal.KEEP + 3:
 		var c := Journal.new(duel(k), 0, "easy", k)
 		c.sim.tick = 5000

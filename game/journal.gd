@@ -210,6 +210,8 @@ func _event(e: Array) -> void:
 			_ends(e[1], "stop", e[3], _burst_row.by)
 		"asroc":
 			var r := _place("fire", e[1].team, e[1], {"id": -rows.size() - 1, "by": _unit(e[1]), "at": 0, "w": e[2], "fate": "", "end": -1, "st": 0})
+			for d: Array in sim.drops:
+				if d[2] == e[3] and d[3] == e[4]: r.at = _unit(d[4])
 			_shots[r.id] = r
 			_falling.append([r, e[3], e[4]])
 		"torps", "drop":
@@ -564,10 +566,10 @@ func save() -> void:
 	_saved = true
 	DirAccess.make_dir_recursive_absolute(folder)
 	var file := "%s/%s_%s_%s_%d.jsonl" % [folder, str(head.date).replace(":", "").replace(" ", "_"), head.players[int(head.side)].nation, head.level, head.seed]
-	var f := FileAccess.open(file, FileAccess.WRITE)
+	var half := file + ".part"               # If the game ends while it writes, no half battle stays in the list.
+	var f := FileAccess.open(half, FileAccess.WRITE)
 	if not f:
 		return
-	path = file
 	f.store_line(JSON.stringify(head, "", false))
 	for u: Dictionary in units.values():
 		f.store_line(JSON.stringify({"unit": u}, "", false))
@@ -576,6 +578,10 @@ func save() -> void:
 	for r: Dictionary in rows:
 		f.store_line(JSON.stringify(r, "", false))
 	f.close()
+	if f.get_error() != OK or DirAccess.rename_absolute(half, file) != OK:
+		DirAccess.remove_absolute(half)
+		return
+	path = file
 	var all := files()
 	for i in range(KEEP, all.size()):
 		DirAccess.remove_absolute(all[i])
@@ -598,7 +604,7 @@ static func peek(file: String) -> Dictionary:
 	return d if d is Dictionary and d.get("k") == "battle" and d.get("v") == VERSION else {}
 
 
-## A battle from a file, or null.
+## A battle from a file, or null if it is none or if the file ends too early.
 static func read(file: String) -> Journal:
 	var first := peek(file)
 	if first.is_empty():
@@ -621,7 +627,7 @@ static func read(file: String) -> Journal:
 			j.strikes = d.strikes
 		elif d.has("k"):
 			j.rows.append(d)
-	return j
+	return j if j.units and j.samples else null
 
 
 static func _parse(line: String) -> Variant:
