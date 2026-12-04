@@ -60,6 +60,7 @@ func _checks() -> void:
 	check(c.fingerprint() == a.fingerprint(), "replaying only the recorded orders gives the same battle")
 	check(_run(6, 6000).fingerprint() != a.fingerprint(), "another seed gives another battle")
 
+	_sounds()
 	print("Deck")
 	var d := duel(1)
 	d.order(0, {"t": "air", "scout": 20, "defend": 80})
@@ -423,6 +424,45 @@ func _bots(n: int, la: String, lb: String, from: int) -> void:
 			sums[t][k] /= n
 	print("  average USA %s  Russia %s" % sums)
 	print("USA %s %d, Russia %s %d, draws %d, %.1f min on average, slowest tick %.1f ms" % [la, wins[0], lb, wins[1], wins[2], mins / n, slow])
+
+
+## Nobody hears anything here, but who plays and who has to be quiet can be counted.
+func _sounds() -> void:
+	print("Sounds")
+	var missing: Array = []
+	var find := RegEx.create_from_string("(?:sound|Sfx\\.play|Sfx\\.at)\\(\"(\\w+)\"")
+	for f in DirAccess.get_files_at("res://game"):
+		if f.get_extension() == "gd":
+			for m in find.search_all(FileAccess.get_file_as_string("res://game/" + f)):
+				if not Sfx.KINDS.has(m.get_string(1)): missing.append(m.get_string(1))
+	for w: String in Data.WEAPONS:
+		if Data.WEAPONS[w].kind in ["asm", "sam", "rocket"] and not Sfx.KINDS.has(Sfx.LAUNCH.get(w, "")): missing.append(w)
+	for a: Array in Sfx._sounds.values():
+		if a.any(func(x: AudioStream) -> bool: return x == null): missing.append("a file")
+	check(missing.is_empty(), "every sound that is asked for exists %s" % [missing])
+	var count := func(key: String) -> int: return Sfx.voices.filter(func(v: Sfx.Voice) -> bool: return v.busy and (v.key == key or not key)).size()
+	var mid := Vector2(1000, 1000)
+	var run := func(time: float, rate: float) -> void:
+		for i in int(time * 60.0):
+			Sfx.hear(mid, 1.0, Vector2(1920, 1080), rate)
+			Sfx._process(1.0 / 60.0)
+	run.call(0.1, 1.0)
+	for i in 100:
+		for k: String in ["pop", "gun", "sam", "ciws", "fox", "flare", "rail", "cold", "snap", "splash"]: Sfx.at(k, mid + Vector2(i, 0), -8.0)
+		run.call(0.02, 1.0)
+	check(count.call("pop") <= 4 and count.call("") <= Sfx.voices.size(), "of a thousand small ones only a few play (%d)" % count.call(""))
+	Sfx.at("magazine", mid, 4.0)
+	check(count.call("magazine") == 1, "a magazine always finds a place")
+	run.call(0.15, 1.0)
+	check(Sfx._low[0] > 12.0 and Sfx._low[Sfx.TOP] == 0.0, "and everything else becomes quiet (-%d dB)" % Sfx._low[0])
+	run.call(0.5, 0.0)
+	var age: float = Sfx.voices.filter(func(v: Sfx.Voice) -> bool: return v.key == "magazine")[0].age
+	run.call(2.0, 0.0)
+	check(count.call("magazine") == 1 and is_equal_approx(age, Sfx.voices.filter(func(v: Sfx.Voice) -> bool: return v.key == "magazine")[0].age), "a paused battle keeps its sounds where they are")
+	run.call(0.5, 0.3)
+	check(Sfx._bend < 0.7, "slow motion is lower")
+	for i in 120: Sfx._process(1.0 / 60.0)
+	check(count.call("") == 0, "without a battle there is silence")
 
 
 func _load() -> void:

@@ -77,6 +77,7 @@ var _told := {}
 var rafts: Array = []                     ## [place, drift, age, size if not 1]
 var _rafts := 0                           ## How many are drawn.
 var mood: Mood                            ## Time of day and weather.
+var ears := Ears.new(self)                ## What there is to hear besides single events.
 var heat := 0.0                           ## How hot the music is.
 var _fight := 0.0
 var banner := ""
@@ -482,6 +483,7 @@ func _process(delta: float) -> void:
 	_jets(game)
 	_fall(game)
 	_music(delta)
+	ears.step(game, delta)
 	_water()
 	_follow()
 	mood.step(delta)
@@ -584,11 +586,8 @@ func wave(p: Vector2, radius: float, life: float, power: float) -> void:
 		_waves.pop_front()
 
 
-## Quieter the further a thing is from the middle of the screen.
 func sound(key: String, p: Vector2, volume := 0.0) -> void:
-	var d := p.distance_to(cam.get_screen_center_position())
-	var r := get_viewport_rect().size.x / cam.zoom.x * 0.5
-	Sfx.play(key, volume - 14.0 * maxf(0.0, d / r - 0.4) - 6.0 * maxf(0.0, 0.8 - cam.zoom.x))
+	Sfx.at(key, p, volume)
 
 
 func explode(p: Vector2, size: float, ring: bool) -> void:
@@ -667,6 +666,7 @@ func note(e: Array) -> void:
 
 func _event(e: Array) -> void:
 	depths.event(e)
+	ears.event(e)
 	note(e)
 	match e[0]:
 		"asm":
@@ -680,7 +680,7 @@ func _event(e: Array) -> void:
 				light.add(p, 190, 0.4, Puffs.GLOW, Color(1, 0.8, 0.5, 0.9))
 				for i in 5:
 					smoke.add(p + Vector2(randf_range(-22, 22), randf_range(-14, 14)), randf_range(70, 130), randf_range(1.5, 3.2), Puffs.SMOKE, Color(0.85, 0.86, 0.86, 0.7))
-				sound("asm", p, -5.0)
+				sound(Sfx.LAUNCH[m.type], p, Sfx.BLARE[Sfx.LAUNCH[m.type]])
 				if e[2] is Sim.Sub:      # Out of the water in a column of steam.
 					for i in 6:
 						smoke.add(p + Vector2(randf_range(-14, 14), -i * 16.0), 62 - i * 6, randf_range(0.8, 1.4), Puffs.SMOKE, Color(0.92, 0.98, 1.0, 0.8))
@@ -691,14 +691,14 @@ func _event(e: Array) -> void:
 				var p := pos(m.x, m.y)
 				light.add(p, 100, 0.25, Puffs.GLOW, Color(1, 0.9, 0.7, 0.8))
 				smoke.add(p, 70, 1.4, Puffs.SMOKE, Color(0.9, 0.9, 0.9, 0.6))
-				sound("sam", p, -11.0)
+				sound(Sfx.LAUNCH[m.type], p, -8.5)
 		"aam":
 			_let_go(e[1], e[2])
 		"ciws":
 			var s: Sim.Ship = e[1]
 			if s.team == me.team or sim.visible(s):
 				_tracers(s, e[2])
-				sound("ciws", pos(s.x, s.y), -9.0)
+				sound("ciws" if s.fleet.nation == "usa" else "ak", pos(s.x, s.y), -8.0)
 		"gun":
 			if e[1].team == me.team or sim.visible(e[1]) or reveal:
 				var from: ShipView = ship_views.get(e[1].id)
@@ -733,7 +733,7 @@ func _event(e: Array) -> void:
 				smoke.add(p, 100 * big, 2.2, Puffs.SMOKE, Color(0.2, 0.19, 0.18, 0.7))
 				for i in 3:
 					foam.add(p + Vector2(randf_range(-50, 50), randf_range(10, 60)), 34, 0.9, Puffs.RING, Color(0.9, 0.95, 1, 0.7))
-				sound("pop", p, -9.0)
+				sound("pop", p, -7.0)
 		"missed":      # It loses the target, shoots past and blows itself up.
 			var m: Sim.Missile = e[1]
 			if _can_see(m):
@@ -794,9 +794,6 @@ func _event(e: Array) -> void:
 				Sfx.play("buy", -8.0, 0.0)
 		"down":
 			_jet_down(e[1])
-		"launched":
-			if e[1].team == me.team:
-				sound("jet", pos(e[1].x, e[1].y), -12.0)
 		"spotted":
 			if e[1] == me.team:
 				var s: Sim.Ship = e[2]
@@ -879,7 +876,7 @@ func _ship_hit(s: Sim.Ship, cell: int, from: int, weapon: String) -> void:
 		_sparks.append(["scrap", p, Vector2.from_angle(randf() * TAU) * randf_range(60, 190) + out * 70 - Vector2(0, 60), 0.0, randf_range(0.5, 1.1), 1.0])
 	_flash = minf(0.1, _flash + 0.035 * size * clampf(cam.zoom.x, 0.2, 1.0))
 	_kick += Vector2.from_angle(randf() * TAU) * 2.5 * size
-	sound("hit", p, -2.0)
+	sound(Sfx.IMPACT.get(weapon, "hit"), p, 3.0)
 	if s.team == me.team:
 		_last_alert = p
 
@@ -933,7 +930,7 @@ func _ship_sunk(s: Sim.Ship, how: int) -> void:
 		_flash = maxf(_flash, 0.17)
 	else:
 		explode(p + (v.section(randi() % s.hull.n) if v else Vector2.ZERO), 1.1, true)
-	sound("sunk", p, 0.0)
+	sound("magazine" if how == Hull.Fate.EXPLODED else "sunk", p, 4.0 if how == Hull.Fate.EXPLODED else (4.0 if s.slot < 0 else 0.0))
 	Sfx.play("radio", -9.0)
 	hud.ping(p, Color(1, 1, 1))
 	if s.slot < 0 and (sim.winner >= 0 or not link):
@@ -989,7 +986,7 @@ func _burst(j: Sim.Jet, o: Sim.Jet) -> void:
 	for i in 16:
 		_sparks.append(["tracer", p + Vector2.from_angle(a) * 24, q + Vector2.from_angle(randf() * TAU) * randf() * 20 + (q - p) * 0.25, -i * 0.03, 0.2, a])
 	_tags.append([p - Vector2(0, 24), "GUNS GUNS GUNS", Color(1.0, 0.9, 0.4), 0.0])
-	sound("ciws", p, -6.0)
+	sound("m61" if j.fleet.nation == "usa" else "gsh", p, -7.0)
 
 
 ## Where an aircraft is on screen, with its height.
@@ -1018,7 +1015,7 @@ func _ignite(m: Sim.Missile) -> void:
 	if m.kind == 1 and _tags.size() < 12 and cam.zoom.x > 0.45:
 		_tags.append([p + Vector2(randf_range(-10, 10), -16), TAGS[m.type], c.lerp(Color.WHITE, 0.35), 0.0])
 	if m.kind == 0:
-		sound("asm", p, -8.0)
+		sound(Sfx.LAUNCH[m.type], p, Sfx.BLARE[Sfx.LAUNCH[m.type]] - 3.0)
 	else:
 		sound("fox2" if m.ir else ("phoenix" if m.type == "phoenix" else "fox"), p, -13.0)
 
