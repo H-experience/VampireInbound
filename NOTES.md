@@ -1,6 +1,8 @@
 # Where this is
 
-- Rounds 1 to 8 are approved and on `main`. Round 9 (polish: colours by nation, B-52H, leaning decks, loading screen, larger texts, finds of a review) is on the branch `round9`, PR #7, waiting for QA. The QA page is "Vampire Inbound QA"; notes are in its collection `notes_round9`.
+- Rounds 1 to 9 are approved and on `main`. Round 10 (multiplayer, times of day and weather, guided first battle, exports, page on itch.io) is on the branch `round10`, waiting for QA. The QA page is "Vampire Inbound QA"; notes are in its collection `notes_round10`.
+- https://hexperienced.itch.io/vampire-inbound is a draft. The admiral has to log butler in (`butler login`), then `tools/itch.sh` uploads, and has to type the password of the page.
+- The relay (`tools/relay.py`) works but runs nowhere yet.
 - Every change ends with a new QA round: clips from `qa/lab.gd`, recorded by `qa/record.py`, and `qa/page.html` with `ROUND` and `CLIPS` changed.
 
 # What the admiral (the user) wants
@@ -16,6 +18,7 @@
 - The colours belong to the nations: Russia is red, also for the player. Own ships are round symbols, enemy ships diamonds.
 - The bomber is the B-52H (five people, no tail gun), because the game plays in the late 1990s.
 - Polish first, then 1 against 1 over the network.
+- Multiplayer is lockstep with the host as the one who orders the steps. No dedicated server; a relay at most.
 
 # Known and left
 

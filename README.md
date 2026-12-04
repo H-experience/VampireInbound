@@ -59,6 +59,17 @@ The debrief: `game/journal.gd` reads the events after every tick and writes down
 
     godot --resolution 1600x900 res://qa/debrief.tscn -- --side=usa --seed=501 --out=build/tmp
 
+Multiplayer: every computer plays the whole battle itself and only orders travel (`net/match.gd`). The host collects them and says which order belongs to which of the 20 steps a second, so all battles stay the same; fingerprints every five seconds prove it, and a player whose battle differs plays it again from the start. About 2 KB a second for each player. Who loses the connection can come back, after 45 seconds the computer takes over. One team is American, the other Russian, 1 against 1 to 4 against 4. All need the same version (`Match.build`). Lines: `net/line.gd` is UDP, port 41337, and finds games in the home network; `net/relay.gd` goes through `tools/relay.py` on a server, then guests only type a code and the browser version can play too. The address of such a server belongs into `application/config/relay` in `project.godot`; while it is empty there are no codes.
+
+    godot --headless res://tests/net.tscn       whole battles over a bad network that only exists in memory
+    python3 tests/duo.py [plain|pause|crash|spoil|many|find] [seconds]      real games against each other, pictures in build/tmp/duo
+    python3 tools/relay.py 41399 127.0.0.1 & godot --headless res://tests/relay.tscn      two players through the relay
+
+Time of day and weather: `game/mood.gd` picks one of five from the seed. It is only light, so it changes nothing in the battle. Whatever the sky lights is tinted by a `CanvasModulate`; fire, smoke and texts are drawn unshaded.
+
+Releases: `tools/release.sh` builds Windows, Linux, macOS and the browser version, `tools/itch.sh` also uploads them to itch.io (`butler login` once). A tag `v0.10.0` does the same on GitHub (`.github/workflows/release.yml`).
+
+- `net/` multiplayer, `net/net.gd` keeps the connection while scenes change.
 - `sim/` the battle in whole numbers, without graphics. Everything, also the AI, acts through `Sim.order()`, so a seed and the order log replay exactly. That is the base for multiplayer.
 - `sim/data.gd` every unit and weapon.
 - `sim/deep.gd` submarines, torpedoes, sonar and helicopters.

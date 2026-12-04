@@ -3,6 +3,7 @@ extends Node
 ## Watch one live with:  godot res://qa/lab.tscn -- --clip=salvo
 
 const CLIPS := {   # seconds, side, zoom
+	"night": [44.0, "usa", 0.6], "storm": [34.0, "russia", 0.6], "dusk": [18.0, "usa", 0.8],
 	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
 	"lean": [66.0, "usa", 2.6], "lean_rus": [44.0, "russia", 2.6], "low": [40.0, "usa", 0.78], "surfaced": [56.0, "usa", 1.3],
 	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
@@ -51,7 +52,7 @@ func _ready() -> void:
 	if clip == "debrief":
 		_debrief()
 		return
-	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": "day"}
+	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": clip if clip in Mood.ALL else "day"}
 	b = load("res://game/battle.tscn").instantiate()
 	add_child(b)
 	b.frozen_hud = true
@@ -377,6 +378,18 @@ func _strike_rus() -> void:
 		if far > 0.0:
 			var c: float = (b.cam.position.x) / Battle.PX
 			look(lerpf(c, clampf(far - 4.0, 27, 58), 0.05), 30)
+
+
+func _night() -> void:
+	_strike_usa()
+
+
+func _storm() -> void:
+	_strike_rus()
+
+
+func _dusk() -> void:
+	_dogfight()
 
 
 func _strike_usa() -> void:
