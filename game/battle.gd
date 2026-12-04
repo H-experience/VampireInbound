@@ -682,7 +682,7 @@ func _water() -> void:
 	water.material.set_shader_parameter("now", now)
 	clouds.material.set_shader_parameter("now", now)
 	clouds.material.set_shader_parameter("eye", cam.get_screen_center_position())
-	clouds.material.set_shader_parameter("power", smoothstep(0.15, 0.9, cam.zoom.x))
+	clouds.material.set_shader_parameter("power", smoothstep(0.15, 0.6, cam.zoom.x) * (1.0 - 0.85 * smoothstep(0.75, 1.5, cam.zoom.x)))      # Close up you are below them.
 
 
 func _screen(delta: float) -> void:

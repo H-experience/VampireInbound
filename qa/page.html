@@ -54,8 +54,14 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div class="two"><button id="prev">Previous</button><button id="next">Next clip</button></div>
 </section></div>
 <div id="groups"></div>
-<h3><label for="overall">After playing a whole battle: is it fun, is it too long, and what did you miss?</label></h3>
-<textarea id="overall" placeholder="What would you love to see blow up better? Should the fleets start closer together, since the first 100 seconds are quiet? And a carrier can take 20 Granits and fight on for minutes. Too tough?"></textarea>
+<h3><label for="overall">Your decisions, and everything else</label></h3>
+<ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
+<li>The first 100 seconds are quiet. Should the fleets start closer together?</li>
+<li>A carrier can take 20 Granits and still fight for minutes. Too tough?</li>
+<li>May the relay for internet matches run on your Hetzner server? Without it, players have to open a port.</li>
+<li>Shall I put this cover and new screenshots on itch.io and delete the old ones?<br><img src="clips/cover.jpg" alt="New cover: a destroyer explodes under a wall of missiles at night" style="width:min(315px,100%);margin-top:8px;border-radius:4px"></li>
+</ol>
+<textarea id="overall" placeholder="Answers by number, and whatever you would love to see blow up better"></textarea>
 </main><script>
 {
 const ROUND=10;
@@ -66,6 +72,8 @@ const CLIPS=[["Just watching",[
 	["blasts","Explosions","Simulated fire, smoke and water for every size of hit. What looks fake?"],
 	["magazine","Magazines","The rarest and biggest one: hatches blow, then the ship breaks."],
 	["fires","Fires and smoke","Flames, smoke in the wind, embers, light on the water."],
+	["endings","How ships go down","The old sinkings with the new fires, oil and smoke."],
+	["crash","Aircraft that are hit","Burning pieces, thick smoke, ejection seats with rocket flames."],
 	["launches","Launches and trails","Every missile leaves in its own way and has its own trail."]]],
 ["Sound",[
 	["listen","Listen","Every weapon has its own sound, and far away they are dull and late. Nobody has heard them yet, I can only measure. Can you tell the missiles apart? Is the magazine the biggest? Do the groans of a sinking ship sound real? Does anything annoy you after ten minutes?"]]],
@@ -74,7 +82,7 @@ const CLIPS=[["Just watching",[
 	["dusk","Dusk","Low red sun."],
 	["storm","Storm","Rain, lightning, rough sea."]]],
 ["Multiplayer",[
-	["online","A match over the network","Two players, each on their own computer. Up to 4 against 4 work now, and computers fill empty seats."],
+	["online","A match over the network","Two players, each on their own computer. Up to 4 against 4 work now, and computers fill empty seats. This film is from before the new explosions."],
 	["first","First battle","What new players see."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;

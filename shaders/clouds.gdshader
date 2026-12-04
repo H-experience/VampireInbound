@@ -19,7 +19,7 @@ const mat2 R = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));                  // Every 
 float cloud(vec2 p) {
 	p += 120.0 * vec2(noise(p / 350.0 + 11.0), noise(R * p / 330.0 + 29.0));
 	float where = noise(R * p / 1500.0 + 7.0) * 0.65 + noise(R * R * p / 700.0 + 3.0) * 0.35;
-	where = smoothstep(0.50 - 0.22 * (thick - 1.0), 0.80 - 0.22 * (thick - 1.0), where);
+	where = smoothstep(0.53 - 0.25 * (thick - 1.0), 0.83 - 0.25 * (thick - 1.0), where);
 	if (where <= 0.0) return 0.0;
 	p += 36.0 * vec2(noise(p / 90.0 + 5.0), noise(R * p / 84.0 + 17.0));
 	float n = noise(R * p / 260.0) * 0.40 + noise(R * R * p / 118.0 + 3.0) * 0.28 + noise(p / 53.0) * 0.18 + noise(R * p / 23.0) * 0.14;
