@@ -11,12 +11,13 @@ extends RefCounted
 
 signal told(from: String, text: String)      ## A message for the people at this computer. from is "" for the game itself.
 
-const PROTO := 1
+const PROTO := 2
 const QUICK := 50                ## Milliseconds between packets in a battle,
 const CALM := 200                ## and before.
 const GONE := 5000               ## Nothing heard for so long: the battle waits for this player.
 const PATIENCE := 45000          ## After that the computer takes over.
 const LOST := 8000               ## A guest says that the host can't be reached.
+const BEHIND := 3                ## Seconds a guest may lag before the battle gets slower, see _keeps_up().
 const ROOM := 1100               ## Bytes of turns in a packet, so that it fits through everywhere.
 const CHECK := 5 * Sim.TPS       ## Ticks between two comparisons of the battles.
 const SEATS := 8
@@ -63,14 +64,17 @@ var _sent := 0
 var _heard := 0
 var _clock := 0                  ## The clock of the host, sent back so that it can measure the way.
 var _clock_at := 0
+var _id := randi() | 1           ## The host: tells this game from the one before it was closed and started again.
+var _host_id := 0
 var _prints := {}                ## tick: fingerprint
 var _print := [0, 0]             ## A guest: the last one.
 var _speak := 0
 var _wait_at := 0
+var _dry := 0                    ## A guest: since when there is no turn to play, or 0.
 var _last := 0
 var _lines := 0
 var _gives_up := {}              ## A guest has given up this battle: {game: true}
-var _since := 0                  ## Since when the host waits for players to load.
+var _shut := {}                  ## The host: {token: why this guest can't come in again}
 var _bye := false
 
 
@@ -78,8 +82,9 @@ class Peer:
 	var at: String               ## Address.
 	var token: String
 	var seat: int
+	var name: String
 	var heard := 0
-	var got := 0                 ## Its last order that has arrived.
+	var got := -1                ## Its last order that has arrived. Below zero: the next one counts, whatever its number.
 	var acked := 0               ## Turns it has.
 	var sent := 0                ## Turns on their way.
 	var sent_at := 0
@@ -93,6 +98,12 @@ class Peer:
 	var drops := 0
 	var waiting := 0             ## Since when the battle waits for it.
 	var done := false            ## Has gone back to the lobby.
+	var played := 0              ## Turns it has played.
+	var late_at := 0             ## Since when it lags,
+	var late := false            ## and so much that the battle waits for it.
+	var most := 2                ## The speed its computer can do,
+	var most_at := 0             ## and since when we think so.
+	var hush := 0                ## Messages cost a second each, see _chatty().
 
 
 ## Both computers have to play with the same numbers.
@@ -181,6 +192,7 @@ func ask(o: Dictionary) -> void:
 
 ## An order for the battle. The host calls Sim.order() itself.
 func order(o: Dictionary) -> void:
+	if now - _wait_at >= 3000: wait = {}      # Whatever is still missing was never carried out.
 	wait[o.t] = wait.get(o.t, 0) + 1
 	_wait_at = now
 	ask(o)
@@ -201,7 +213,7 @@ func _wish(seat: int, o: Dictionary) -> void:
 	match o.get("t"):
 		"say":
 			var t := Orders.text(o.get("text"), 120)
-			if t: _tell(s.name, t)
+			if t and not _chatty(seat): _tell(s.name, t)
 		"nation":
 			if not on and seat == you and o.get("v") in Data.NATIONS:      # One side is American, the other Russian.
 				for x: Dictionary in seats: x.nation = o.v if x.team == s.team else other(o.v)
@@ -218,7 +230,7 @@ func _wish(seat: int, o: Dictionary) -> void:
 				p.done = true
 				if not over: _take_over(p)
 		"pause":
-			if on and not over:
+			if on and not over and not (Orders.yes(o, "on") and _chatty(seat)):
 				var was := paused_by
 				paused_by = s.name if Orders.yes(o, "on") else ""
 				if not paused_by:        # Go on, also without those who are not there.
@@ -229,7 +241,15 @@ func _wish(seat: int, o: Dictionary) -> void:
 		_:
 			if on and s.who == Who.HUMAN:
 				var c := Orders.clean(o)
-				if c: _inbox.append([seat, c])
+				if c and _inbox.filter(func(x: Array) -> bool: return x[0] == seat).size() < 40: _inbox.append([seat, c])
+
+
+## A guest may send a few messages at once, then one a second.
+func _chatty(seat: int) -> bool:
+	var p := peer_of(seat)
+	if not p or p.hush > now + 4000: return p != null
+	p.hush = maxi(p.hush, now) + 1000
+	return false
 
 
 ## Two players, or a player and an empty place, change over.
@@ -265,7 +285,6 @@ func start(seed__ := 0) -> void:
 	on = true
 	seed_ = seed__ if seed__ else randi() % 1000000 + 1
 	_fresh()
-	_since = now
 	for s: Dictionary in seats:
 		s.here = false
 		s.speed = 0
@@ -277,6 +296,10 @@ func start(seed__ := 0) -> void:
 		p.lobby = 0
 		p.done = false
 		p.drops = 0
+		p.played = 0
+		p.late_at = 0
+		p.late = false
+		p.most = 2
 
 
 func _fresh() -> void:
@@ -290,6 +313,7 @@ func _fresh() -> void:
 	wait = {}
 	reload = false
 	over = false
+	_dry = 0
 	_inbox = []
 	_prints = {}
 	_print = [0, 0]
@@ -297,18 +321,20 @@ func _fresh() -> void:
 
 ## The battle is over or the host has had enough: everybody back to the lobby.
 func stop() -> void:
+	if on and not over: _tell("", "%s ends the battle" % name)
 	on = false
 	here = false
 	halt = ""
 	for s: Dictionary in seats:
 		s.set = s == seats[you]
 		s.here = false
+		if s.who == Who.CPU and s.name: s.merge({"who": Who.OPEN, "name": ""}, true)      # Left in the battle, and may come back now.
 	for p: Peer in _peers.values():
 		var s: Dictionary = seats[p.seat]
 		if now - p.heard > GONE:
 			s.merge({"who": Who.OPEN, "name": "", "away": false}, true)
 			_peers.erase(p.at)
-		else: s.merge({"who": Who.HUMAN, "away": false}, true)
+		else: s.merge({"who": Who.HUMAN, "name": p.name, "away": false}, true)
 
 
 ## A guest goes back to the lobby, perhaps while the battle is still on elsewhere.
@@ -330,8 +356,7 @@ func close() -> void:
 	for i in 3:
 		if hosting:
 			for p: Peer in _peers.values(): _put(p.at, ["bye", "%s closed the game" % name])
-		elif you >= 0:
-			_put("", ["gone", _token])
+		else: _put("", ["gone", _token])
 	line.close()
 
 
@@ -340,8 +365,11 @@ func close() -> void:
 ## The host, before every step. Without a step: only the orders given during a pause.
 func turn(sim: Sim, step := true) -> void:
 	for o: Array in sim._orders: o[1] = Orders.clean(o[1])
-	for o: Array in _inbox: sim.order(o[0], o[1])
-	_inbox.clear()
+	var size := 0
+	while _inbox and size < ROOM * 2:        # A turn has to fit into a packet. The rest comes with the next one.
+		size += var_to_bytes(_inbox[0]).size()
+		sim.order(_inbox[0][0], _inbox[0][1])
+		_inbox.pop_front()
 	sim._orders = sim._orders.filter(func(o: Array) -> bool: return not o[1].is_empty())
 	if step and sim._orders.is_empty(): stream.append(EMPTY)
 	elif step or not sim._orders.is_empty(): stream.append([step, sim._orders.duplicate()])
@@ -363,6 +391,9 @@ func store() -> int:
 func next(sim: Sim) -> bool:
 	var t: Array = stream[played]
 	played += 1
+	if _dry:                         # A longer gap is a computer that hangs, more store does not help against that.
+		if now - _dry < 1000: cushion = minf(cushion + clampf((now - _dry) * Sim.TPS / 1000.0, 0.5, 2.0), 12.0)
+		_dry = 0
 	for o: Array in t[1]:
 		sim.order(o[0], o[1])
 		if o[0] == you and wait.get(o[1].t, 0) > 0: wait[o[1].t] -= 1
@@ -380,17 +411,18 @@ func stepped(sim: Sim) -> void:
 ## How fast a guest should play compared to the normal speed, so that its store stays small and never empty.
 func pace(steps_a_tick: float) -> float:
 	var more := store() - cushion * steps_a_tick
-	return clampf(1.0 + more * 0.05 / steps_a_tick, 0.8, 1.6) if more < 60.0 * steps_a_tick else 8.0
+	return clampf(1.0 + more * 0.05 / steps_a_tick, 0.8, 3.0) if more < 60.0 * steps_a_tick else 8.0
 
 
 ## The store was empty when a step was due.
 func starved() -> void:
-	if not halt: cushion = minf(cushion + 0.5, 12.0)
+	if not halt and not _dry: _dry = now
 
 
 # ---------------------------------------------------------------- the network
 
 func poll(ms: int) -> void:
+	cushion = maxf(1.5, cushion - (0.02 + (cushion - 1.5) * 0.01) * clampi(ms - now, 0, 1000) / 1000.0)
 	now = ms
 	if error or not line: return
 	if line.error:
@@ -404,7 +436,6 @@ func poll(ms: int) -> void:
 		if error: return
 	if hosting: _watch()
 	elif _heard and now - _heard > LOST: lost_at = _heard
-	if cushion > 1.5: cushion -= 0.0005
 	if now >= _next:
 		_last = now
 		_next = now + (QUICK if on else CALM)
@@ -445,11 +476,17 @@ func _tell(from: String, text: String) -> void:
 
 # ------------------------------------------- the host
 
-const GUEST := [TYPE_STRING, TYPE_INT, TYPE_INT, TYPE_STRING, TYPE_STRING, TYPE_STRING, TYPE_INT, TYPE_INT, TYPE_BOOL, TYPE_ARRAY, TYPE_ARRAY, TYPE_INT, TYPE_INT, TYPE_INT]
+const GUEST := [TYPE_STRING, TYPE_INT, TYPE_INT, TYPE_STRING, TYPE_STRING, TYPE_STRING, TYPE_INT, TYPE_INT, TYPE_BOOL, TYPE_ARRAY, TYPE_ARRAY, TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT]
 
 
 func _send_host() -> void:
-	_put("", ["g", PROTO, _build, _token, old_token, name, game if on or here else -1, stream.size(), here, _out.slice(0, 40), _print, _speak, now, _clock + now - _clock_at if _clock else 0])
+	var some := []
+	var size := 0
+	for o: Array in _out:
+		size += var_to_bytes(o).size()
+		if some.size() >= 40 or some and size > ROOM * 3: break
+		some.append(o)
+	_put("", ["g", PROTO, _build, _token, old_token, name, game if on or here else -1, stream.size(), here, some, _print, _speak, now, _clock + now - _clock_at if _clock else 0, played])
 
 
 func _from_guest(at: String, v: Array) -> void:
@@ -458,7 +495,9 @@ func _from_guest(at: String, v: Array) -> void:
 		return
 	if v[0] == "gone":
 		var q: Peer = _peers.get(at)
-		if q and v.size() > 1 and v[1] is String and v[1] == q.token: _leaves(q)
+		if q and v.size() > 1 and v[1] is String and v[1] == q.token:
+			_shut[q.token] = "You have left this game"      # Packets that were overtaken must not bring it back.
+			_leaves(q)
 		return
 	if v[0] != "g" or v.size() < 3: return
 	if not v[1] is int or not v[2] is int or v[1] != PROTO or v[2] != _build:
@@ -467,6 +506,9 @@ func _from_guest(at: String, v: Array) -> void:
 	if not _fits(v, GUEST) or v[3].length() != 16: return
 	var p: Peer = _peers.get(at)
 	if not p or p.token != v[3]:
+		if _shut.has(v[3]):
+			_put(at, ["no", _shut[v[3]]])
+			return
 		p = _welcome(at, v)
 		if not p: return
 	p.heard = now
@@ -479,13 +521,17 @@ func _from_guest(at: String, v: Array) -> void:
 	p.game = v[6]
 	p.said = maxi(p.said, v[11])
 	for o: Variant in v[9]:
-		if o is Array and o.size() == 2 and o[0] is int and o[1] is Dictionary and o[0] == p.got + 1:
-			p.got += 1
+		if o is Array and o.size() == 2 and o[0] is int and o[1] is Dictionary and (o[0] == p.got + 1 or p.got < 0):
+			p.got = o[0]
 			_wish(p.seat, o[1])
-	if not on or p.game != game: return
+	if p.game != game: return
 	p.acked = clampi(v[7], p.acked, stream.size())
+	if not on: return
+	if v[14] != p.played:
+		p.played = clampi(v[14], 0, stream.size())
+		if p.waiting: p.waiting = now      # It gets on, so it is worth waiting.
 	var s: Dictionary = seats[p.seat]
-	if v[8] and p.acked >= stream.size() - 3 * Sim.TPS:
+	if v[8] and p.acked >= stream.size() - 3 * Sim.TPS and (s.who == Who.HUMAN or _lag(p) < BEHIND * 1000):
 		if not s.here: s.here = true
 		if s.who != Who.HUMAN and not p.done:
 			s.who = Who.HUMAN
@@ -494,11 +540,13 @@ func _from_guest(at: String, v: Array) -> void:
 	elif not v[8]: s.here = false
 	if v[10].size() == 2 and v[10][0] is int and v[10][0] > p.checked and _prints.has(v[10][0]):
 		p.checked = v[10][0]
-		if v[10][1] != _prints[v[10][0]]:
+		if not v[10][1] is int or v[10][1] != _prints[v[10][0]]:
 			dropped += 1
 			p.drops += 1
 			push_warning("Not the same battle at tick %d" % p.checked)
-			if p.drops > 3: _kick(p, "The two computers do not calculate the same battle")
+			if p.drops > 3:
+				_take_over(p)
+				_kick(p, "The two computers do not calculate the same battle")
 			else: _put(at, ["again", game])
 			s.here = false
 
@@ -506,15 +554,18 @@ func _from_guest(at: String, v: Array) -> void:
 ## Somebody new, or somebody who was here before.
 func _welcome(at: String, v: Array) -> Peer:
 	for q: Peer in _peers.values():
-		if q.token == v[3] or v[4] and q.token == v[4] and now - q.heard > 2000:
+		if q.token == v[3] or v[4] and q.token == v[4]:
+			if q.token != v[3] and now - q.heard < 2000: return null      # It knocks again soon.
 			_peers.erase(q.at)
 			q.at = at
 			if q.token != v[3]:      # The game was restarted: its orders count from 1 again.
 				q.token = v[3]
-				q.got = 0
+				q.got = -1
 				q.said = 0
 				q.acked = 0
 				q.sent = 0
+				q.played = 0
+				q.lobby = 0
 				seats[q.seat].here = false
 			_peers[at] = q
 			return q
@@ -536,6 +587,7 @@ func _welcome(at: String, v: Array) -> Peer:
 	while free in taken:
 		free = "%s %d" % [n, k]
 		k += 1
+	p.name = free
 	seats[seat].merge({"who": Who.HUMAN, "name": free, "set": false, "here": false, "away": false, "ping": 0, "speed": 0}, true)
 	_peers[at] = p
 	_tell("", "%s joins" % free)
@@ -544,6 +596,7 @@ func _welcome(at: String, v: Array) -> Peer:
 
 func _kick(p: Peer, why: String) -> void:
 	for i in 3: _put(p.at, ["no", why])
+	_shut[p.token] = why
 	_peers.erase(p.at)
 
 
@@ -565,7 +618,29 @@ func _take_over(p: Peer) -> void:
 
 
 func _present(p: Peer) -> bool:
-	return seats[p.seat].here and now - p.heard <= GONE
+	return seats[p.seat].here and now - p.heard <= GONE and not p.late
+
+
+## How many milliseconds a guest has not played yet.
+func _lag(p: Peer) -> int:
+	return roundi((stream.size() - p.played) * 1000.0 / Sim.TPS / Battle.SPEEDS[speed])
+
+
+## A computer that can't play as fast as the battle goes would see an older and older one. First the battle gets slower, then it waits.
+func _keeps_up(p: Peer) -> void:
+	if p.late: p.late = stream.size() - p.played > Sim.TPS
+	if p.most < 2 and now - p.most_at > 120000:      # Perhaps it was only for a while.
+		p.most += 1
+		p.most_at = now
+	if _lag(p) < BEHIND * 1000: p.late_at = 0
+	elif not p.late_at: p.late_at = now
+	elif now - p.late_at > 3000 and not p.late:
+		p.late_at = 0
+		if speed > 0:
+			p.most = speed - 1
+			p.most_at = now
+			_tell("", "Slower, the computer of %s can't keep up" % seats[p.seat].name)
+		else: p.late = true
 
 
 ## Who is missing? Does the battle have to wait?
@@ -581,13 +656,15 @@ func _watch() -> void:
 			if not on:
 				_leaves(p)
 				continue
-		if not on or s.who != Who.HUMAN: continue
-		slow = mini(slow, s.get("speed", 0))
+		if not on or over or s.who != Who.HUMAN: continue
+		if s.here: _keeps_up(p)
+		slow = mini(slow, mini(s.get("speed", 0), p.most))
 		if _present(p): p.waiting = 0
 		elif not p.done:
 			if not p.waiting: p.waiting = now
 			if now - p.waiting > PATIENCE: _take_over(p)
-			else: missing.append(s.name)
+			else: missing.append(s.name + (", %d%%" % (p.played * 100 / stream.size()) if stream.size() > 200 and now - p.heard < GONE else ""))
+	if paused_by and not seats.any(func(s: Dictionary) -> bool: return s.name == paused_by and s.who == Who.HUMAN and not s.away): paused_by = ""
 	speed = mini(slow, seats[you].get("speed", 0)) if on else 0
 	if not on or over: halt = ""
 	elif paused_by: halt = "Paused by %s" % paused_by
@@ -623,7 +700,7 @@ func _send_guest(p: Peer) -> void:
 	var from := 0
 	var turns := []
 	var most := 1
-	if on and p.game == game:
+	if p.game == game:               # Also after the end: somebody may still be a little behind.
 		if p.sent < p.acked or now - p.sent_at > 250 + seats[p.seat].ping * 2:
 			p.sent = p.acked
 			p.sent_at = now
@@ -631,24 +708,25 @@ func _send_guest(p: Peer) -> void:
 		else: most = 8
 	for k in most:
 		from = p.sent
-		if on and p.game == game:
+		if p.game == game:
 			var r := _pack(from)
 			turns = r[0]
 			p.sent = r[1]
-		_put(p.at, ["h", p.seat, p.got, game, on, lobby, [halt, paused_by, speed, stream.size()], from, turns, talk if k == 0 else [], now, p.clock + now - p.clock_at])
+		_put(p.at, ["h", p.seat, p.got, game, on, lobby, [halt, paused_by, speed, stream.size()], from, turns, talk if k == 0 else [], now, p.clock + now - p.clock_at, _id])
 		lobby = []
 		if p.sent >= stream.size(): break
 
 
 # ------------------------------------------- a guest
 
-const HOST := [TYPE_STRING, TYPE_INT, TYPE_INT, TYPE_INT, TYPE_BOOL, TYPE_ARRAY, TYPE_ARRAY, TYPE_INT, TYPE_ARRAY, TYPE_ARRAY, TYPE_INT, TYPE_INT]
+const HOST := [TYPE_STRING, TYPE_INT, TYPE_INT, TYPE_INT, TYPE_BOOL, TYPE_ARRAY, TYPE_ARRAY, TYPE_INT, TYPE_ARRAY, TYPE_ARRAY, TYPE_INT, TYPE_INT, TYPE_INT]
 
 
 func _from_host(v: Array) -> void:
 	match v[0]:
 		"no", "bye":
-			if v.size() > 1 and (v[0] == "bye" or not on or you < 0): error = Orders.text(v[1], 120)
+			if v.size() > 1: error = Orders.text(v[1], 120)
+			if not error: error = "The host has closed the door"
 			return
 		"again":
 			if v.size() > 1 and v[1] is int and v[1] == game and here:
@@ -658,6 +736,10 @@ func _from_host(v: Array) -> void:
 				reload = true
 			return
 	if v[0] != "h" or not _fits(v, HOST): return
+	if _host_id and v[12] != _host_id:
+		error = "The game of the host was started again"
+		return
+	_host_id = v[12]
 	var fresh := _heard == 0 or lost_at > 0
 	_heard = now
 	lost_at = 0
@@ -671,25 +753,26 @@ func _from_host(v: Array) -> void:
 			game = v[3]
 			_fresh()
 		on = v[4]
-		you = v[1]
 		_seats(v[5])
+		you = v[1] if v[1] < seats.size() else -1
 		if v[6].size() == 4 and v[6][0] is String and v[6][1] is String and v[6][2] is int and v[6][3] is int:
-			halt = v[6][0]
-			paused_by = v[6][1]
+			halt = Orders.text(v[6][0], 250)
+			paused_by = Orders.text(v[6][1], 24)
 			speed = clampi(v[6][2], 0, 2)
 			total = maxi(v[6][3], stream.size())
 	_out = _out.filter(func(o: Array) -> bool: return o[0] > v[2])
 	for l: Variant in v[9]:
 		if l is Array and l.size() == 3 and l[0] is int and l[0] > _speak and l[1] is String and l[2] is String:
 			_speak = l[0]
-			log.append(l)
+			log.append([l[0], Orders.text(l[1], 24), Orders.text(l[2], 160)])
 			if log.size() > 30: log.pop_front()
-			told.emit(Orders.text(l[1], 20), Orders.text(l[2], 160))
+			told.emit(log[-1][1], log[-1][2])
 	if v[3] != game or v[7] > stream.size(): return
 	var i: int = v[7]
 	for t: Variant in v[8]:
+		if i - v[7] > 200000 or stream.size() > 1 << 20: return      # More than any battle has.
 		if t is int:
-			for k in mini(t, 100000):
+			for k in mini(t, 200000):
 				if i == stream.size(): stream.append(EMPTY)
 				i += 1
 		elif t is Array and t.size() == 2 and t[0] is bool and t[1] is Array:
@@ -706,13 +789,12 @@ func _from_host(v: Array) -> void:
 
 
 func _seats(v: Array) -> bool:
-	if v.size() != 2 or not v[0] is Array or not v[1] is int or v[0].size() < 2 or v[0].size() > 16: return false
+	if v.size() != 2 or not v[0] is Array or not v[1] is int or v[0].size() < 2 or v[0].size() > SEATS or v[0].size() % 2: return false
 	var all := []
 	for s: Variant in v[0]:
 		if not s is Dictionary or not s.get("nation") in Data.NATIONS or not s.get("level") in LEVELS: return false
-		all.append({"team": Orders.num(s, "team", 0, 1), "nation": s.nation, "who": Orders.num(s, "who", 0, 2), "level": s.level, "name": Orders.text(s.get("name"), 24),
+		all.append({"team": all.size() % 2, "nation": s.nation, "who": Orders.num(s, "who", 0, 2), "level": s.level, "name": Orders.text(s.get("name"), 24),
 			"set": Orders.yes(s, "set"), "here": Orders.yes(s, "here"), "away": Orders.yes(s, "away"), "ping": Orders.num(s, "ping", 0, 9999), "speed": Orders.num(s, "speed", 0, 2)})
 	seats = all
 	seed_ = v[1]
-	if you >= seats.size(): you = -1
 	return true

@@ -18,7 +18,7 @@ var _ear: Line                   ## Listens for games in the same network.
 var _found := {}                 ## address: [name, free places, places, under way, when]
 var _ask_at := 0
 var _joined := 0                 ## Since when we knock on the door.
-var _copied := 0.0
+var _copied := 0
 
 
 ## A text field in the style of the game.
@@ -50,7 +50,7 @@ func _ready() -> void:
 	_name = entry("Your name", 20)
 	_name.text = Net.name_
 	_name.text_changed.connect(func(t: String) -> void: Net.name_ = Orders.text(t, 20))
-	_where = entry("Address, for example 192.168.1.20", 80)
+	_where = entry("Code or address of the host" if Relay.where() else "Address, for example 192.168.1.20", 80)
 	_where.text = Net.last
 	_where.text_submitted.connect(func(_t: String) -> void: join(_where.text))
 	_chat = entry("Message, Enter sends it", 120)
@@ -61,22 +61,27 @@ func _ready() -> void:
 	for e: LineEdit in [_name, _where, _chat]:
 		e.visible = false
 		add_child(e)
-	if can_host(): _ear = Line.reach("")
+	if direct(): _ear = Line.reach("")
 
 
 func _exit_tree() -> void:
 	if _ear: _ear.close()
 
 
-## Browsers know neither UDP nor waiting for others.
-static func can_host() -> bool:
+## Browsers know neither UDP nor waiting for others. They need the relay.
+static func direct() -> bool:
 	return not OS.has_feature("web")
+
+
+static func can_play() -> bool:
+	return direct() or Relay.where() != ""
 
 
 # ---------------------------------------------------------------- what happens
 
 func host() -> void:
-	var line := Line.serve()
+	var line: Line = Line.serve() if direct() else null
+	if Relay.where(): line = Relay.hosting(line)
 	if line.error:
 		_note = line.error
 		return
@@ -89,9 +94,9 @@ func host() -> void:
 func join(where: String) -> void:
 	where = where.strip_edges()
 	if not where:
-		_note = "Write the address of the host into the field first"
+		_note = "Write the %s of the host into the field first" % ("code" if Relay.where() else "address")
 		return
-	var line := Line.reach(where)
+	var line: Line = Relay.joining(where) if Relay.where() and (Relay.is_code(where) or not direct()) else Line.reach(where)
 	if line.error:
 		_note = line.error
 		return
@@ -123,8 +128,8 @@ func _process(_d: float) -> void:
 	var now := Time.get_ticks_msec()
 	var m: Match = Net.link
 	var inside := m != null and m.you >= 0
-	_name.visible = m == null
-	_where.visible = m == null and can_host()
+	_name.visible = m == null and can_play()
+	_where.visible = m == null and can_play()
 	_chat.visible = inside
 	if m:
 		if not m.told.is_connected(_said): m.told.connect(_said)
@@ -218,7 +223,7 @@ func _foot(x: float, y: float) -> void:
 func _door(x: float) -> void:
 	_button(Rect2(x + 1250, 60, 150, 46), "Back", back)
 	var r := Rect2(x, 150, 680, 380)
-	if not can_host():
+	if not can_play():
 		_panel(Rect2(x, 150, 1400, 200), "NOT IN THE BROWSER")
 		_t(Vector2(x + 28, 240), "Multiplayer works in the version you download. A browser is not allowed to connect two players directly.", 20)
 		return
@@ -230,7 +235,7 @@ func _door(x: float) -> void:
 	_button(Rect2(r.position + Vector2(28, 250), Vector2(360, 74)), "HOST A GAME", host, Color(0.68, 0.18, 0.12), true, 26)
 	r.position.x += 720
 	_panel(r, "JOIN A GAME")
-	_t(r.position + Vector2(28, 82), "Games in your network. Click one to join.", 18, Debrief.DIM)
+	if direct(): _t(r.position + Vector2(28, 82), "Games in your network. Click one to join.", 18, Debrief.DIM)
 	var y := r.position.y + 100
 	for k: String in _found.keys().slice(0, 3):
 		var g: Array = _found[k]
@@ -239,8 +244,8 @@ func _door(x: float) -> void:
 		_t(q.position + Vector2(16, 30), "%s's game" % g[0], 20, Color.WHITE, Hud.BOLD)
 		_t(q.position + Vector2(330, 30), "battle under way" if g[3] else "%d of %d places free" % [g[1], g[2]], 18)
 		y += 52
-	if _found.is_empty(): _t(Vector2(r.position.x + 28, y + 40), "Searching" + ".".repeat(1 + Time.get_ticks_msec() / 500 % 3), 20, Debrief.DIM)
-	_t(r.position + Vector2(28, 284), "Or join by address, also over the internet", 18)
+	if _found.is_empty() and direct(): _t(Vector2(r.position.x + 28, y + 40), "Searching" + ".".repeat(1 + Time.get_ticks_msec() / 500 % 3), 20, Debrief.DIM)
+	_t(r.position + Vector2(28, 284), "Or join with the code your friend sees" if Relay.where() else "Or join by address, also over the internet", 18)
 	_where.position = r.position + Vector2(28, 300)
 	_where.size = Vector2(450, 44)
 	_button(Rect2(r.position + Vector2(492, 300), Vector2(160, 44)), "Join", func() -> void: join(_where.text))
@@ -292,6 +297,14 @@ func _host_panel(m: Match, g: Rect2) -> void:
 		_button(q, SIZES[i], m.resize.bind(i + 1), Color(0.12, 0.36, 0.33) if m.seats.size() == (i + 1) * 2 else Color(0.09, 0.15, 0.18), true, 18)
 	_t(g.position + Vector2(28, 110), "Click an open place to put a computer there.", 18, Debrief.DIM)
 	_button(Rect2(g.position + Vector2(502, 84), Vector2(150, 40)), "Swap sides", func() -> void: m.ask({"t": "nation", "v": Match.other(m.seats[m.you].nation)}), Color(0.09, 0.15, 0.18), true, 18)
+	var l := m.line as Relay
+	if l and l.url:
+		_t(g.position + Vector2(28, 170), "Your friends join with the code", 20)
+		_t(g.position + Vector2(330, 178), l.code if l.code else "...", 44, Hud.GOLD, Hud.BOLD)
+		if l.code: _button(Rect2(g.position + Vector2(502, 142), Vector2(150, 40)), "Copied" if Time.get_ticks_msec() < _copied else "Copy", _copy.bind(l.code), Color(0.09, 0.15, 0.18), true, 18)
+		_t(g.position + Vector2(28, 214), "In the same network your game also shows up by itself.", 18, Debrief.DIM)
+		_start_button(m, g)
+		return
 	_t(g.position + Vector2(28, 152), "How others find you", 18, Hud.GOLD, Hud.BOLD)
 	_t(g.position + Vector2(28, 182), "In the same network your game shows up by itself.", 18)
 	var mine := home_address()
@@ -300,9 +313,16 @@ func _host_panel(m: Match, g: Rect2) -> void:
 	if Net.door == Net.Door.SHUT or Net.door == Net.Door.STUCK:
 		_button(Rect2(g.position + Vector2(28, 262), Vector2(300, 44)), "Open for the internet", Net.open_door)
 	elif Net.door == Net.Door.OPEN:
-		_button(Rect2(g.position + Vector2(28, 262), Vector2(300, 44)), "Copied" if Time.get_ticks_msec() < _copied else "Copy the address", func() -> void:
-			DisplayServer.clipboard_set(Net.outside)
-			_copied = Time.get_ticks_msec() + 1500)
+		_button(Rect2(g.position + Vector2(28, 262), Vector2(300, 44)), "Copied" if Time.get_ticks_msec() < _copied else "Copy the address", _copy.bind(Net.outside))
+	_start_button(m, g)
+
+
+func _copy(t: String) -> void:
+	DisplayServer.clipboard_set(t)
+	_copied = Time.get_ticks_msec() + 1500
+
+
+func _start_button(m: Match, g: Rect2) -> void:
 	var can := m.can_start()
 	var why := "START THE BATTLE" if can else ("Waiting for players" if m.seats.any(func(s: Dictionary) -> bool: return s.who == Match.Who.OPEN) else "Not everybody is ready")
 	_button(Rect2(g.position.x + 28, g.end.y - 96, g.size.x - 56, 70), why, start, Color(0.68, 0.18, 0.12), can, 26)
@@ -313,7 +333,7 @@ func _guest_panel(m: Match, g: Rect2) -> void:
 	_t(g.position + Vector2(28, 52), "%s hosts this game" % m.seats[0].name if m.seats[0].who == Match.Who.HUMAN else "Connected", 20, Color.WHITE, Hud.BOLD)
 	_t(g.position + Vector2(28, 86), "Click a free place to take it.", 18, Debrief.DIM)
 	if m.lost_at: _t(g.position + Vector2(28, 126), "The host does not answer.", 18, Color(1, 0.62, 0.45))
-	elif m.on: _t(g.position + Vector2(28, 126), "The battle goes on without you. The next one starts when the host is back here.", 18, Hud.GOLD)
+	elif m.on: _t(g.position + Vector2(28, 126), "The host is still in the battle. The next one starts after it.", 18, Hud.GOLD)
 	_button(Rect2(g.position.x + 28, g.end.y - 96, g.size.x - 56, 70), "READY. Waiting for the host" if me.set else "I AM READY", func() -> void: m.ask({"t": "set", "on": not me.set}), Color(0.12, 0.36, 0.33) if me.set else Color(0.68, 0.18, 0.12), not m.on, 26)
 
 

@@ -48,6 +48,7 @@ func _ready() -> void:
 	var i := get_viewport().get_texture().get_image() if DisplayServer.get_name() != "headless" else null
 	if i: _still = ImageTexture.create_from_image(i)
 	var tips: Array = TIPS + OWN[Battle.config.nation]
+	if _tip < 0 and Sfx.level.first > 0.0: _tip = 1      # The sea zones, the first thing to do.
 	_tip = randi() % tips.size() if _tip < 0 else (_tip + 1) % tips.size()
 	_text = tips[_tip]
 	_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -97,6 +98,12 @@ func _run() -> void:
 		steps.append_array(_models())
 	await _work(steps, 0.3, 0.55)
 	if Net.link and Net.link.on and not Net.link.hosting: await _catch_up()
+	if Battle.config.level == "online" and (not Net.link or not Net.link.on):      # The host has called it off meanwhile.
+		Battle.past = []
+		if battle: battle.free()
+		get_tree().change_scene_to_file("res://game/menu.tscn")
+		queue_free()
+		return
 	await _work([_put_up], 0.55, 0.6)
 	if _still:
 		await _work(_parts.map(func(n: CanvasItem) -> Callable: return _show.bind(n)), 0.6, 1.0)
@@ -164,6 +171,9 @@ func _catch_up() -> void:
 	_worst = SLOW + 1
 	var sim := Sim.new(m.players(), m.seed_)
 	var j := Battle.new_journal(sim, m)
+	_new_battle()
+	battle.sim = sim
+	battle.me = sim.fleets[m.you]
 	while sim.winner < 0 and m.on and not m.error and (m.store() > Sim.TPS or m.stream.size() < m.total - Sim.TPS):
 		var t := Time.get_ticks_msec()
 		while m.store() > 0 and sim.winner < 0 and Time.get_ticks_msec() - t < 40:
@@ -172,18 +182,24 @@ func _catch_up() -> void:
 				if sim.winner < 0: m.stepped(sim)
 			else: sim.order_now()
 			j.take()
+			battle.now = sim.tick / float(Sim.TPS)
+			for e: Array in sim.events: battle.note(e)
 			sim.events.clear()
 		_part = 0.55 * m.played / maxf(1.0, m.total)
 		await _breathe()
 	Battle.past = [sim, j]
 
 
+func _new_battle() -> void:
+	battle = load("res://game/battle.tscn").instantiate()
+	battle.process_mode = PROCESS_MODE_DISABLED
+
+
 ## The battle takes the place of the menu. It stands still, and nothing of it is drawn yet.
 func _put_up() -> void:
 	var tree := get_tree()
 	tree.unload_current_scene()
-	battle = load("res://game/battle.tscn").instantiate()
-	battle.process_mode = PROCESS_MODE_DISABLED
+	if not battle: _new_battle()
 	tree.root.add_child(battle)
 	tree.root.move_child(self, -1)
 	tree.current_scene = battle
@@ -234,7 +250,7 @@ func _draw_page() -> void:
 	for i in row.size():
 		_unit(row[i], me, Rect2(r.position + Vector2(20 + i * cw, 285), Vector2(cw, 100)), (d.escorts + d.subs).count(row[i]))
 	if _what: _t(Vector2(0, y + 628), _what, 20, Hud.GOLD, Hud.BOLD, size.x)
-	var what: String = {"online": " against ".join([0, 1].map(func(team: int) -> String: return ", ".join(range(Net.link.seats.size()).filter(func(i: int) -> bool: return Net.link.seats[i].team == team).map(Net.link.called)))) if Net.link else "", "easy": "The enemy is slow to react and slow to buy.", "normal": "The enemy strikes when it can and spends what it has.", "hard": "The enemy reacts at once and spends every point at once."}[Battle.config.level]
+	var what: String = {"online": " against ".join([0, 1].map(func(team: int) -> String: return ", ".join(range(Net.link.seats.size()).filter(func(i: int) -> bool: return Net.link.seats[i].team == team).map(Net.link.called)))) if Net.link else "", "easy": "For your first battles. The enemy is slow and holds back.", "normal": "The enemy strikes when it can and spends what it has.", "hard": "The enemy reacts at once and spends every point at once."}[Battle.config.level]
 	var lw := Hud.BOLD.get_string_size(str(Battle.config.level).capitalize(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	_t(Vector2(x, r.end.y + 46), str(Battle.config.level).capitalize(), 20, Hud.GOLD, Hud.BOLD)
 	_t(Vector2(x + lw + 14, r.end.y + 46), what, 20, Hud.INK)

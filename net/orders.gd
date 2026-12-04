@@ -2,7 +2,7 @@ class_name Orders
 ## What may come in over the network. Everything is copied field by field, so that nobody can send something
 ## the battle stumbles over. Whatever is wrong comes back as {}.
 
-const MOST := 40             ## Entries in a list.
+const MOST := 12             ## Entries in a list.
 const ID := 1 << 40
 
 
@@ -48,8 +48,8 @@ static func clean(v: Variant) -> Dictionary:
 					aim.append([a[0], clampi(a[1], 1, 9)])
 			var fire := {}
 			for k: Variant in o.fire:
-				if k is String and o.fire[k] is int and fire.size() < MOST:
-					fire[k.left(40)] = clampi(o.fire[k], 0, 999)
+				if k is String and o.fire[k] is int and (Data.WEAPONS.has(k) or Data.SHIPS.has(k) or Data.PLANES.has(k)):
+					fire[k] = clampi(o.fire[k], 0, 999)
 			return {"t": t, "aim": aim, "fire": fire, "together": yes(o, "together"), "escort": yes(o, "escort")}
 	return {}
 

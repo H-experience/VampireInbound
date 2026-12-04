@@ -58,6 +58,10 @@ var aim: Array = []                       ## Its targets: [ship, share]
 var fire: Dictionary = {}                 ## Missiles per kind of shooter; all of them where nothing is set.
 var together := true
 var escort := true
+var _stay := true                         ## The view stays with the fleet.
+var _cam_was := Vector2.INF
+var _zoom_was := 0.0
+var _carrier_was := Vector2.ZERO
 var picked: Sim.Ship                      ## Own ship whose details are shown.
 var ship_views := {}
 var jet_looks := {}                       ## id: [direction, bank, how visible, height, what is left of the step from the deck, size on deck, seconds in the air, nose up, degrees left of a full roll, was evading]
@@ -75,7 +79,8 @@ var _told := {}
 var on_screen := Rect2()                  ## The part of the sea that can be seen, and a bit more. Nothing else has to be drawn.
 var rafts: Array = []                     ## [place, drift, age, size if not 1]
 var _rafts := 0                           ## How many are drawn.
-var mood := 0.0                           ## How hot the music is.
+var mood: Mood                            ## Time of day and weather.
+var heat := 0.0                           ## How hot the music is.
 var _fight := 0.0
 var banner := ""
 var banner_t := 0.0
@@ -174,6 +179,7 @@ func _ready() -> void:
 			link.played = 0
 		past = []
 		me = sim.fleets[link.you]
+		wish = link.seats[link.you].get("speed", 0)
 		Art.nations(link.players())
 		names = admirals_of(link)
 		if not journal: journal = new_journal(sim, link)
@@ -252,13 +258,17 @@ func _ready() -> void:
 	hud.b = self
 	top.add_child(hud)
 	add_child(top)
+	mood = Mood.new().setup(self, config.get("mood", "day" if config.get("first", false) else Mood.pick(seed_)) if not link else Mood.pick(link.seed_))
+	light.add_sibling(mood)
+	if not link and config.get("first", false): hud.guide = Guide.new(self)
 	Sfx.battle(0.0)
 	for s in sim.ships:
 		_add_ship(s)
 	Sinking.warm(over, cam.position, JET.keys().filter(func(n: String) -> bool: return ResourceLoader.exists("res://assets/jets/%s.glb" % n)))
+	if sim.winner >= 0: hud.over = 0.0      # Came back too late.
 	var more := sim.fleets.size() > 2
 	var with := friends().map(who)
-	announce("SINK THE ENEMY CARRIER%s" % ("S" if more else ""), "You fight with %s. Your ships have a green ring" % Tally.list(with) if with else "Your scouts are already searching for her", false, 7.0 if with else 5.0)
+	if sim.tick == 0: announce("SINK THE ENEMY CARRIER%s" % ("S" if more else ""), "You fight with %s. Your ships have a green ring" % Tally.list(with) if with else "Your scouts are already searching for her", false, 7.0 if with else 5.0)
 
 
 ## The names of all who lead a fleet. Several computers get numbers.
@@ -419,6 +429,7 @@ func alone(why: String) -> void:
 	link = null
 	Net.leave()
 	paused = false
+	config = {"nation": me.nation, "level": "normal", "seed": 0}      # For "Fight again".
 	for f in sim.fleets:
 		if f != me: admirals.append(Admiral.new(sim, f.id, "normal", f.id + 1))
 	if sim.winner < 0: announce("YOU SAIL ON ALONE", "%s. The computer takes command of the other fleets" % why, false, 6.0)
@@ -439,6 +450,9 @@ func _step() -> void:
 func _together(delta: float) -> float:
 	if link.error:
 		alone(link.error)
+		return 0.0
+	if not link.on and link.store() == 0 and link.stream.size() >= link.total:      # The host has called it off.
+		again.call_deferred()
 		return 0.0
 	if link.reload:
 		link.reload = false
@@ -523,6 +537,8 @@ func _process(delta: float) -> void:
 	_fall(game)
 	_music(delta)
 	_water()
+	_follow()
+	mood.step(delta)
 	_screen(delta)
 	if target and (not target.alive or not sim.known(target)):
 		target = null
@@ -550,6 +566,7 @@ func _process(delta: float) -> void:
 	_tags = _tags.filter(func(n: Array) -> bool: return n[3] < 1.5)
 	_decoys(game)
 	zones.step()
+	if hud.guide: hud.guide.step(delta)
 	if not rafts.is_empty() or _rafts > 0:
 		floats.queue_redraw()
 	_rafts = rafts.size()
@@ -690,8 +707,8 @@ func _log(kind: String, lost: int, what: String, who: String, with: String, p: V
 		kills.pop_front()
 
 
-func _event(e: Array) -> void:
-	depths.event(e)
+## What goes into the kill log. Also for what happened before this computer came.
+func note(e: Array) -> void:
 	match e[0]:
 		"hit":
 			_log("damage", e[1].team, tagged(e[1]), e[5] if e.size() > 5 else "", e[4], pos(e[1].x, e[1].y))
@@ -700,6 +717,7 @@ func _event(e: Array) -> void:
 		"down":
 			_log("kill", e[1].team, Data.PLANES[e[1].type].name.get_slice(" ", 0), e[2] if e.size() > 2 else "", e[3] if e.size() > 3 else "", pos(e[1].x, e[1].y))
 		"sunk":
+			if e[1].slot < 0: last_lost = e[1]
 			_log("kill", e[1].team, tagged(e[1]), e[3] if e.size() > 3 else "", e[4] if e.size() > 4 else "", pos(e[1].x, e[1].y))
 		"hangar":
 			if e[1].team == me.team or reveal or sim.visible(e[1]): _log("kill", e[1].team, Data.PLANES[e[2].type].name.get_slice(" ", 0), "Hangar fire", "", pos(e[1].x, e[1].y))
@@ -709,6 +727,11 @@ func _event(e: Array) -> void:
 				_log("damage" if e[3] == "hurt" else "kill", e[1].team, Data.PLANES[e[2].type].name.get_slice(" ", 0) + " on deck", e[4], "" if e[5] == "fire" else e[5], pos(e[1].x, e[1].y))
 		"stopped":
 			_log("stop", e[1].team, Data.WEAPONS[e[1].type].name, e[2] if e.size() > 2 else "", e[3] if e.size() > 3 else "", pos(e[1].x, e[1].y))
+
+
+func _event(e: Array) -> void:
+	depths.event(e)
+	note(e)
 	match e[0]:
 		"asm":
 			var m: Sim.Missile = e[1]
@@ -886,7 +909,7 @@ func _event(e: Array) -> void:
 			say("Sea zone %s." % ("secured, more points coming in" if mine else "lost to the enemy"), Color(0.6, 1.0, 0.7) if mine else Color(1, 0.7, 0.45))
 			hud.ping(pos(e[1].x, e[1].y), Art.paint(e[2]))
 		"defcon":
-			announce("DEFCON %d" % e[1], "No more new ships, repairs or air defence missiles" if e[1] == 1 else "Points, launchers and jets are now %d%% faster than at the start" % (sim.heat() - 100), false, 7.0 if e[1] == 1 else 4.5)
+			announce("DEFCON %d" % e[1], "No more new ships, repairs or air defence missiles" if e[1] == 1 else "Everything speeds up: points, reloading and jets are %d%% faster than at the start" % (sim.heat() - 100), false, 7.0 if e[1] == 1 else 4.5)
 			Sfx.play("defcon", -5.0, 0.0)
 		"over":
 			hud.over = 0.0
@@ -987,7 +1010,6 @@ func _ship_sunk(s: Sim.Ship, how: int) -> void:
 	sound("sunk", p, 0.0)
 	Sfx.play("radio", -9.0)
 	hud.ping(p, Color(1, 1, 1))
-	if s.slot < 0: last_lost = s
 	if s.slot < 0 and sim.winner < 0: _carrier_lost(s)
 	elif s.slot < 0:
 		_slow = 3.0
@@ -1097,8 +1119,8 @@ func _music(delta: float) -> void:
 	_fight -= delta
 	if inbound > 0 or sim.missiles.size() > 25:
 		_fight = maxf(_fight, 5.0)
-	mood = move_toward(mood, 1.0 if _fight > 0.0 and not paused else 0.0, delta * (0.5 if _fight > 0.0 else 0.2))
-	Sfx.battle(mood)
+	heat = move_toward(heat, 1.0 if _fight > 0.0 and not paused else 0.0, delta * (0.5 if _fight > 0.0 else 0.2))
+	Sfx.battle(heat)
 
 
 func _tracers(s: Sim.Ship, m: Sim.Missile) -> void:
@@ -1845,6 +1867,25 @@ func _camera(delta: float) -> void:
 	_clamp_cam()
 
 
+## Otherwise the fleet sails out of the picture. Looking anywhere else ends it, F starts it again.
+func _follow() -> void:
+	if not me.carrier or frozen_hud and not hud.guide: return      # The lab has its own camera.
+	var c := at(me.carrier, alpha)
+	if _cam_was != Vector2.INF and cam.position != _cam_was: _stay = cam.zoom.x != _zoom_was and in_view(c)      # Zooming does not count.
+	if cam.position.distance_to(c + Vector2(0, BOTTOM / 2 / cam.zoom.x)) < 12.0: _stay = true      # F was pressed.
+	if _stay and _cam_was != Vector2.INF and me.alive and cam.zoom.x > 0.3:      # Not while the whole map is shown.
+		cam.position += c - _carrier_was
+		_clamp_cam()
+	_carrier_was = c
+	_cam_was = cam.position
+	_zoom_was = cam.zoom.x
+
+
+func in_view(p: Vector2) -> bool:
+	var q := (p - cam.position) * cam.zoom.x + hud.size / 2.0
+	return Rect2(0, 0, hud.size.x, hud.size.y - BOTTOM).has_point(q)
+
+
 func _clamp_cam() -> void:
 	cam.position = cam.position.clamp(Vector2.ZERO, SIZE + Vector2(0, BOTTOM / cam.zoom.x))
 
@@ -2062,7 +2103,9 @@ func faster() -> void:
 
 ## Also when the window is closed in the middle of a battle.
 func _exit_tree() -> void:
-	if not journal: return
+	if not journal:      # It is played again from the beginning, see _together().
+		sim.dispose()
+		return
 	journal.finish()
 	journal.save()
 

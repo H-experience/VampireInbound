@@ -308,6 +308,9 @@ func event(e: Array) -> void:
 			b._log("kill", s.team, b.tagged(s), e[2], e[3], p)
 			b.say(Battle.start(("%s is lost." if not e[4] else "%s goes down. The crew gets out.") % b.called(s)), b.tone(s, Color(1, 0.45, 0.35)) if s.team == b.me.team else Color(0.6, 1, 0.65))
 			b.hud.ping(p, Color.WHITE)
+			if s.fleet == b.me:
+				b._last_alert = p
+				b.announce("SUBMARINE LOST", "%s%s    V: look there" % [s.name, ", the crew gets out" if e[4] else ""], true, 4.0)
 			var o := _boat(s)
 			o.position = p
 			o.rises = e[4]
