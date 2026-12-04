@@ -37,7 +37,8 @@ void fragment() {
 		vec2 q = m.xz + m.y * vec2(0.3, 0.8);
 		c = COLOR.rgb;
 		float k = clamp((min(c.r, c.b) - c.g) / max(max(c.r, c.b), 0.01) * 1.7, 0.0, 1.0);
-		c = mix(c * (0.82 + 0.3 * noise(q * 0.22) + 0.1 * noise(q * 0.9)), team, k);
+		c = mix(c * (0.82 + 0.3 * noise(q * 0.22) + 0.1 * noise(q * 0.9)), team * 0.5, k);      // Half, because the light comes on top.
+		if (m.y > 1.5) c += 0.022 * (1.0 - smoothstep(0.0, 0.09, max(c.r, max(c.g, c.b))));      // The tar of the deck as grey as on the sprite.
 		if (m.y < 1.5) c *= 0.75 + 0.5 * noise(vec2(m.x * 0.06, m.y * 0.7 + m.z * 0.1) + seed);          // Growth and rust on the bottom.
 		// The sprite, thrown onto her from where the camera was while she floated level.
 		vec2 g = vec2(m.x * turn.x - m.z * turn.y, m.x * turn.y + m.z * turn.x);

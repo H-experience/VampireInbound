@@ -4,7 +4,7 @@ extends Node
 
 const CLIPS := {   # seconds, side, zoom
 	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
-	"lean": [66.0, "usa", 2.6], "lean_rus": [44.0, "russia", 2.6], "low": [40.0, "usa", 0.95], "surfaced": [56.0, "usa", 1.3],
+	"lean": [66.0, "usa", 2.6], "lean_rus": [44.0, "russia", 2.6], "low": [40.0, "usa", 0.78], "surfaced": [56.0, "usa", 1.3],
 	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
 	"passing": [62.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
