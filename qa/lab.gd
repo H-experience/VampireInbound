@@ -196,6 +196,8 @@ func _subhunt() -> void:
 			p.timer = 1
 			n += 1
 	at(20.0, func() -> void: boss.skin = 0)
+	at(31.0, func() -> void:      # The end of it, should nobody have come back with a torpedo.
+		if boss.alive: Deep._hurt_sub(b.sim, boss, b.me, "sh60", "mk46", 990, boss.dir + 256); boss.hull.fate = Hull.Fate.SUNK; Deep.lost(b.sim, boss))
 	eye = Vector2(39, 30)
 	follow = func() -> void:
 		if boss.alive: eye = eye.lerp(Vector2(boss.x, boss.y) / Sim.U, 0.01)
