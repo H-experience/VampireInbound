@@ -209,13 +209,15 @@ func _ready() -> void:
 		if sim.tick == 0: order({"t": "air", "scout": 30, "defend": 35})
 	else:
 		var other: String = "russia" if config.nation == "usa" else "usa"
-		sim = Sim.new([{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}], seed_)
+		var players := []
+		for i: int in config.get("size", 1): players += [{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}]
+		sim = Sim.new(players, seed_)
 		me = sim.fleets[0]
 		Art.nations([config])
-		admirals = [Admiral.new(sim, 1, config.level, seed_)]
+		for i in range(1, players.size()): admirals.append(Admiral.new(sim, i, config.level, seed_ + i - 1))
 		journal = Journal.new(sim, 0, config.level, seed_)
 		if config.get("watch", false):      # Nobody commands, and everything is in view.
-			admirals.append(Admiral.new(sim, 0, config.level, seed_ + 1))
+			admirals.append(Admiral.new(sim, 0, config.level, seed_ + players.size()))
 			reveal = true
 			journal.watched()
 		sim.order(0, {"t": "air", "scout": 30, "defend": 35})

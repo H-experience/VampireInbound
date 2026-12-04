@@ -248,7 +248,7 @@ func shots() -> Array[Dictionary]:
 
 ## The next battle to watch.
 static func another(level: String) -> Dictionary:
-	return {"nation": ["usa", "russia"].pick_random(), "level": level, "seed": 0, "watch": true}
+	return {"nation": ["usa", "russia"].pick_random(), "level": level, "seed": 0, "watch": true, "size": [1, 1, 2, 2, 3].pick_random()}
 
 
 func _draw() -> void:
