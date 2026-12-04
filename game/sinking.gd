@@ -301,6 +301,7 @@ func _view(side_: int) -> void:
 	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
 	_pic.material = blend
 	add_child(_pic)
+	add_child(_top)
 
 
 func _stage() -> void:
@@ -348,7 +349,6 @@ func _stage() -> void:
 	_top.material = Art.material(v.s.team)
 	_top.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_top.draw.connect(_draw_jets)
-	add_child(_top)
 
 
 func _light(from: Vector3, c: Color, energy: float, shadow: bool) -> void:
