@@ -108,6 +108,7 @@ var _alt_at := -9.0
 var frozen_hud := false                   ## For recordings: ignore the real mouse.
 var _grab := Vector2.INF                   ## Where the left button went down on the sea: dragging from there moves the view (for fingers).
 var _panning := false
+var _leaving := 0                         ## When the player left a quick match, which waits for the surrender.
 
 var water: ColorRect
 var foam: Puffs
@@ -581,6 +582,9 @@ func _next_turn() -> bool:
 
 
 func _process(delta: float) -> void:
+	if _leaving and (sim.winner >= 0 and Time.get_ticks_msec() - _leaving > 1500 or Time.get_ticks_msec() - _leaving > 6000):
+		leave()
+		return
 	_camera(delta)
 	var game := 0.0
 	if linked() and delta > 0.0:
@@ -977,6 +981,9 @@ func _event(e: Array) -> void:
 			Sfx.play("defcon", -5.0, 0.0)
 		"over":
 			hud.over = 0.0
+			if e.size() > 2:
+				var lost: bool = e[1] != me.team
+				announce("YOU SURRENDER" if lost else "THE ENEMY SURRENDERS", "The battle is lost" if lost else "The battle is won", lost, 5.0)
 
 
 ## Ships that are found together are told together. The first one, and the carrier, are worth a headline.
@@ -2125,11 +2132,24 @@ func _exit_tree() -> void:
 	journal.save()
 
 
+## Leaving a quick match gives it up: first the surrender has to be in the battle, see _process().
 func leave() -> void:
+	if config.get("duel", false) and link and sim.winner < 0 and leads() and not _leaving:
+		surrender()
+		_leaving = Time.get_ticks_msec()
+		return
 	journal.finish()
 	sim.dispose()
 	Net.leave()
 	get_tree().change_scene_to_file("res://game/menu.tscn")
+
+
+## Gives the battle up: the enemy wins. With friends on the same side it is their battle now.
+func surrender() -> void:
+	if sim.winner >= 0 or not leads(): return
+	order({"t": "surrender"})
+	hud.menu = false
+	paused = false
 
 
 ## With others: back to the lobby. After a quick match: the next one.

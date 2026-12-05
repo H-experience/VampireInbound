@@ -535,6 +535,7 @@ func finish(end := "left") -> void:
 	head.end = end
 	head.tick = sim.tick
 	head.winner = sim.winner
+	if sim.surrendered >= 0: head.surrender = sim.surrendered
 	head.print = str(sim.fingerprint())      # As text: too long for a number in JSON.
 	for l: Array in _live.values():
 		l[1].fate = "air"

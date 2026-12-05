@@ -613,3 +613,6 @@ func _pauses() -> void:
 	var tick := h.sim.tick
 	_run(p, t, 20)
 	check(h.sim.tick > tick and _same(h, g), "then the battle goes on, the same on both")
+	g.m.order({"t": "surrender"})
+	_run(p, t, 5, func() -> bool: return h.sim.winner >= 0 and g.sim.winner >= 0)
+	check(h.sim.winner == 0 and g.sim.winner == 0 and h.sim.surrendered == 1, "the guest surrenders, both see the host win")

@@ -16,6 +16,7 @@ const ROLE := [Color(0.45, 0.8, 1.0), Color(0.45, 0.95, 0.6), Color(1.0, 0.55, 0
 
 var b: Battle
 var menu := false
+var _give_up_at := -99.0              ## When Surrender was clicked once.
 var over := -1.0
 var mouse := Vector2(-99, -99)
 var _hot: Array = []          ## [rect, left click, right click, tip]
@@ -941,7 +942,18 @@ func _menu(w: float, h: float) -> void:
 	_box(Rect2(r.position + Vector2(100, 80), Vector2(300, 56)), "Continue", func() -> void:
 		menu = false
 		b.paused = false)
-	if not Battle.config.get("duel", false): _box(Rect2(r.position + Vector2(100, 146), Vector2(300, 56)), "Back to the lobby" if b.link else "New battle", b.again)
+	var duel: bool = Battle.config.get("duel", false)
+	var clock := Time.get_ticks_msec() / 1000.0
+	var sure := clock - _give_up_at < 3.0      # Surrender takes a second click.
+	var give := func() -> void:
+		if Time.get_ticks_msec() / 1000.0 - _give_up_at < 3.0: b.surrender()
+		else: _give_up_at = Time.get_ticks_msec() / 1000.0
+	if duel:
+		_box(Rect2(r.position + Vector2(100, 146), Vector2(300, 56)), "Really surrender?" if sure else "Surrender", give)
+		_box(Rect2(r.position + Vector2(100, 212), Vector2(300, 56)), "Leave: you lose", b.leave)
+		return
+	_box(Rect2(r.position + Vector2(100, 146), Vector2(146, 56) if b.leads() else Vector2(300, 56)), "Lobby" if b.link else "New battle", b.again)
+	if b.leads(): _box(Rect2(r.position + Vector2(254, 146), Vector2(146, 56)), "Really?" if sure else "Surrender", give)
 	_box(Rect2(r.position + Vector2(100, 212), Vector2(300, 56)), "Leave the game" if b.link else "Main menu", b.leave)
 
 

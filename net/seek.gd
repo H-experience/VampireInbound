@@ -7,10 +7,9 @@ extends CanvasLayer
 enum S {OFF, WAIT, FOUND, YES, GO}
 const ANSWER := 20000            ## Milliseconds to say yes, as on the server.
 const ARRIVE := 30000            ## The opponent has to be in the game by then.
-var ask_at := 25000               ## Into a battle against the computer, then it asks once.
+var ask_at := 10000               ## So long into a battle against the computer, it asks whenever somebody searches.
 const ASK_FOR := 22000
-const NO_MORE := 3               ## After so many "No thanks" in a row it no longer asks.
-const FILE := "user://net.cfg"
+const QUIET := 60000             ## After "Not now" or no answer it waits so long before it asks again.
 
 var state := S.OFF
 var searching := 0               ## Others who search right now, with this version.
@@ -20,7 +19,7 @@ var foe := ""
 var nation := ""
 var note := ""                   ## For a few seconds: what has just happened.
 var asking := false              ## The question in a battle against the computer is on the screen.
-var no_thanks := 0
+var never := false               ## "Never ask again": until the game is closed.
 var url := ""
 var _ws: WebSocketPeer
 var _open := false
@@ -33,7 +32,7 @@ var _go_at := 0
 var _note_at := 0
 var _ask_at := 0
 var _set := false
-var _asked: Battle               ## The battle it has asked in.
+var _quiet_until := 0
 var _seen: Battle
 var _seen_at := 0
 var _ui := Control.new()
@@ -50,8 +49,6 @@ func _ready() -> void:
 	_ui.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_ui.draw.connect(_draw)
 	add_child(_ui)
-	var c := ConfigFile.new()
-	if c.load(FILE) == OK: no_thanks = int(c.get_value("me", "no_thanks", 0))
 	url = Relay.where()
 	if DisplayServer.get_name() == "headless" and not OS.has_environment(Relay.ENV): url = ""      # Tests stay at home.
 
@@ -107,14 +104,6 @@ func _tell(t: String) -> void:
 
 func _say(t: String) -> void:
 	if _ws and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN: _ws.send_text(t)
-
-
-func _save() -> void:
-	if not Net.keep or not Sfx.keep: return
-	var c := ConfigFile.new()
-	c.load(FILE)
-	c.set_value("me", "no_thanks", no_thanks)
-	c.save(FILE)
 
 
 # ---------------------------------------------------------------- the line to the server
@@ -268,9 +257,11 @@ func _battle(now: int) -> void:
 	if not b or not can():
 		asking = false
 		return
-	if asking and (state != S.OFF or now - _ask_at > ASK_FOR or b.sim.winner >= 0): asking = false
-	if not asking and _asked != b and state == S.OFF and no_thanks < NO_MORE and now - _seen_at > ask_at and b.sim.winner < 0 and not b.paused:
-		_asked = b
+	if asking and (state != S.OFF or searching == 0 or b.sim.winner >= 0): asking = false
+	if asking and now - _ask_at > ASK_FOR:
+		asking = false
+		_quiet_until = now + QUIET
+	if not asking and not never and searching > 0 and state == S.OFF and now > _quiet_until and now - _seen_at > ask_at and b.sim.winner < 0 and not b.paused:
 		asking = true
 		_ask_at = now
 		Sfx.play("radio", -8.0)
@@ -278,8 +269,6 @@ func _battle(now: int) -> void:
 
 func _yes() -> void:
 	asking = false
-	no_thanks = 0
-	_save()
 	var b := solo()
 	search(b.me.nation if b else "")
 
@@ -290,11 +279,15 @@ func _always() -> void:
 	_yes()
 
 
-func _no() -> void:
+func _not_now() -> void:
 	asking = false
-	no_thanks += 1
-	_save()
-	if no_thanks >= NO_MORE: _tell("Asked for the last time. Settings: \"Quick match\" searches in every battle")
+	_quiet_until = _now() + QUIET
+
+
+func _never() -> void:
+	asking = false
+	never = true
+	_tell("No more questions until you close the game. The Quick match button is in the main menu")
 
 
 # ---------------------------------------------------------------- pictures
@@ -376,13 +369,14 @@ func _draw() -> void:
 		var r := Rect2(w / 2 - 330, maxf(y, 52.0) + 50, 660, 200)
 		var left := clampf(1.0 - (_now() - _ask_at) / float(ASK_FOR), 0.0, 1.0)
 		_plate(r, Color(Hud.GOLD, 0.8))
-		_t(r.position + Vector2(0, 40), "WANT A HUMAN OPPONENT?", 26, Hud.GOLD, Hud.BOLD, r.size.x)
-		_t(r.position + Vector2(0, 72), "Search for a 1v1 while you play on. When somebody is found, you decide.", 18, Hud.INK, Hud.FONT, r.size.x)
-		_t(r.position + Vector2(0, 98), ("%d searching right now" % searching) if searching else ("%d in quick matches right now" % playing if playing else "Be the first: others will find you"), 17, Hud.GREEN, Hud.FONT, r.size.x)
+		_t(r.position + Vector2(0, 40), "A HUMAN OPPONENT IS WAITING", 26, Hud.GOLD, Hud.BOLD, r.size.x)
+		_t(r.position + Vector2(0, 72), "%d player%s searching for a 1v1 right now. Search, and you decide when one is found." % [searching, " is" if searching == 1 else "s are"], 18, Hud.INK, Hud.FONT, r.size.x)
+		_t(r.position + Vector2(0, 98), "This battle goes on until then", 17, Hud.GREEN, Hud.FONT, r.size.x)
 		_ui.draw_rect(Rect2(r.position + Vector2(30, 112), Vector2((r.size.x - 60) * left, 3)), Color(Hud.GOLD, 0.6))
-		_button(Rect2(r.position + Vector2(30, 128), Vector2(190, 50)), "Search", _yes, Color(0.12, 0.42, 0.24), 20)
-		_button(Rect2(r.position + Vector2(235, 128), Vector2(190, 50)), "Every battle", _always, Color(0.12, 0.3, 0.34), 20)
-		_button(Rect2(r.position + Vector2(440, 128), Vector2(190, 50)), "No thanks", _no, Color(0.18, 0.2, 0.22), 20)
+		_button(Rect2(r.position + Vector2(20, 128), Vector2(146, 50)), "Search", _yes, Color(0.12, 0.42, 0.24), 19)
+		_button(Rect2(r.position + Vector2(176, 128), Vector2(146, 50)), "Every battle", _always, Color(0.12, 0.3, 0.34), 19)
+		_button(Rect2(r.position + Vector2(332, 128), Vector2(146, 50)), "Not now", _not_now, Color(0.18, 0.2, 0.22), 19)
+		_button(Rect2(r.position + Vector2(488, 128), Vector2(152, 50)), "Never ask again", _never, Color(0.22, 0.14, 0.12), 17)
 	if note and state != S.FOUND:
 		var bw := _wide(note, 18) + 36
 		var ny := y + (48 if state == S.WAIT else 0)

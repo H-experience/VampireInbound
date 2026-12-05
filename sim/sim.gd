@@ -209,6 +209,7 @@ class Missile:
 class Fleet:
 	var id: int
 	var team: int
+	var gave_up := false        ## Has surrendered. When every fleet of a team has, the team has lost.
 	var nation: String
 	var small := false          ## The tutorial's enemy: one escort, half the wing, no submarine.
 	var face: int               ## 1 looks right, -1 looks left.
@@ -251,6 +252,7 @@ var shells: Array = []             ## [tick it lands, target, damage, whose]
 var zones: Array = []              ## {x, y, owner, by, t}
 var events: Array = []             ## For graphics and sound. Never read by the battle itself.
 var winner := -1
+var surrendered := -1              ## The team that gave up, or -1.
 var _orders: Array = []
 var log: Array = []                ## Every order with its tick: a complete replay.
 var _rng: int
@@ -390,6 +392,12 @@ func _run_orders() -> void:
 					if t and t.team != f.team:
 						aim.append([t, clampi(a[1], 1, 9)])
 				_salvo(f, plan_salvo(f, aim, o.fire, o.together, o.escort), o.together)
+			"surrender":
+				f.gave_up = true
+				if not fleets.any(func(x: Fleet) -> bool: return x.team == f.team and x.alive and not x.gave_up):
+					winner = 1 - f.team
+					surrendered = f.team
+					events.append(["over", winner, "surrender"])
 			"recall":
 				_recall(f)
 			"now":

@@ -310,6 +310,7 @@ func _checks() -> void:
 	_journal()
 	_teams()
 	_opening()
+	_surrender()
 
 	print("Teams")
 	var players := []
@@ -342,6 +343,25 @@ func _opening() -> void:
 				"%s starts with %d scouts, %d on strike, %d defend of %d, subs %s" % [nation, n.call(Sim.Role.SCOUT), n.call(Sim.Role.STRIKE), n.call(Sim.Role.DEFEND), free.size(), "hunt" if f.hunt else "guard"])
 			sim.dispose()
 	Sfx.start = was
+
+
+## Giving up: alone the enemy wins at once, in a team only when every fleet with a carrier has given up.
+func _surrender() -> void:
+	var sim := Sim.new([{"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}], 4)
+	for i in 40: sim.step()
+	sim.order(1, {"t": "surrender"})
+	sim.step()
+	check(sim.winner == 0 and sim.surrendered == 1 and sim.events.any(func(e: Array) -> bool: return e[0] == "over" and e.size() > 2), "1 against 1: Russia surrenders, the USA wins")
+	sim.dispose()
+	sim = Sim.new([{"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}, {"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}], 4)
+	sim.step()
+	sim.order(0, {"t": "surrender"})
+	for i in 10: sim.step()
+	check(sim.winner < 0, "2 against 2: one fleet gives up, its friend fights on")
+	sim.order(2, {"t": "surrender"})
+	sim.step()
+	check(sim.winner == 1, "when the friend gives up too, the other side wins")
+	sim.dispose()
 
 
 func _teams() -> void:

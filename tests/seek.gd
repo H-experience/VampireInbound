@@ -98,6 +98,21 @@ func _go() -> void:
 			_say("tick %d print %d" % [b.sim.tick, b.sim.fingerprint()])
 		_last = b.sim.tick
 		await get_tree().process_frame
+	if _a.role == "menu":      # Anna gives up through the menu, with the second click it asks for.
+		b._key(KEY_ESCAPE)
+		await _beat(2.0)
+		for i in 2:
+			var r: Array = b.hud._hot.filter(func(h: Array) -> bool: return h[0].size.x == 300 and h[0].position.y == b.hud.size.y / 2 - 320 + 146)
+			if r.is_empty():      # Headless nothing is drawn, so there are no buttons.
+				b.surrender()
+				break
+			r[0][1].call()
+			await _beat(1.0)
+	if not await _until(func() -> bool: return b.sim.winner >= 0, 15.0): return _end("nobody won")
+	var won: Sim.Fleet = b.sim.fleets.filter(func(f: Sim.Fleet) -> bool: return f.team == b.sim.winner)[0]
+	var gave: Sim.Fleet = b.sim.fleets.filter(func(f: Sim.Fleet) -> bool: return f.team == b.sim.surrendered)[0]
+	_say("%s won, %s surrendered" % [won.nation, gave.nation])
+	await get_tree().create_timer(9.0 if _a.film else 3.0).timeout      # The other one needs the last turns too.
 	_end("")
 
 
