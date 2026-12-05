@@ -23,6 +23,11 @@ func on() -> bool:
 	return Sfx.level.first > 0.0
 
 
+## How far the messages on the left have to move up.
+func room() -> float:
+	return 114.0
+
+
 func close() -> void:
 	Sfx.set_level("first", 0.0)
 	Sfx.save()

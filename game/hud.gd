@@ -763,7 +763,7 @@ func _feed(y: float) -> void:
 		if a <= 0.0:
 			break
 		var c: Color = f[1]
-		var r := Rect2(10, y - (114 if guide and guide.on() else 84) - n * 28, FONT.get_string_size(f[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 24, 26)      # Above the line where the tips are.
+		var r := Rect2(10, y - (guide.room() if guide and guide.on() else 84.0) - n * 28, FONT.get_string_size(f[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 24, 26)      # Above the line where the tips are.
 		draw_rect(r, Color(0.02, 0.05, 0.07, 0.72 * a))
 		draw_rect(Rect2(r.position, Vector2(4, r.size.y)), Color(c, a).lerp(Color(1, 1, 1, a), clampf(1.0 - (b.now - f[2]) * 2.0, 0.0, 1.0)))
 		txt(r.position + Vector2(14, 19), f[0], 18, Color(c, a))

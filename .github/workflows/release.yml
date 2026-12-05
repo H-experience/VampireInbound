@@ -129,6 +129,8 @@ jobs:
           godot --headless res://tests/run_tests.tscn | tee tests.txt
           grep -x "All good" tests.txt
           godot --headless res://tests/net.tscn
+          godot --headless --fixed-fps 60 --disable-vsync res://tests/tutorial.tscn | tee tutorial.txt
+          grep -x "All good" tutorial.txt
 
       - name: Build
         if: env.TAG != ''
@@ -143,6 +145,9 @@ jobs:
           test -s "build/export/windows/VampireInbound-$VERSION.exe"
           test -s "build/export/linux/VampireInbound-$VERSION.x86_64"
           test -s build/export/macos/VampireInbound.zip
+          # The licenses of the game, the engine and the fonts go with every copy.
+          godot --headless -s tools/notices.gd -- build/export/{windows,linux,macos,web}/LICENSES.txt
+          grep -q "Godot Engine" build/export/web/LICENSES.txt
           test -s build/export/web/index.wasm
           test -s build/export/web/index.pck
           # The app gets the version in its name too. Its signature covers only what is inside.

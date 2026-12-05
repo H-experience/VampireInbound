@@ -210,6 +210,7 @@ class Fleet:
 	var id: int
 	var team: int
 	var nation: String
+	var small := false          ## The tutorial's enemy: one escort, half the wing, no submarine.
 	var face: int               ## 1 looks right, -1 looks left.
 	var carrier: Ship
 	var ships: Array[Ship] = []
@@ -293,16 +294,19 @@ func _init(players: Array, seed_: int = 1) -> void:
 		f.mx = f.hx
 		f.my = f.hy
 		f.points = Data.START_POINTS * 1000
+		f.small = p.get("small", false)
 		fleets.append(f)
 		var nation: Dictionary = Data.NATIONS[f.nation]
+		var escorts: Array = nation.escorts.slice(0, 1) if f.small else nation.escorts
+		var boats: Array = [] if f.small else nation.subs
 		f.carrier = _add_ship(f, nation.carrier, f.hx, f.hy, -1)
-		for i in nation.escorts.size():
-			_add_ship(f, nation.escorts[i], f.hx + SLOTS[i][0] * U * f.face, f.hy + SLOTS[i][1] * U, i)
-		for i in nation.subs.size():
-			var boat := _add_sub(f, nation.subs[i], f.hx + 9 * U * f.face, clampi(f.hy + (9 if i else -9) * U, 2 * U, H - 2 * U))
+		for i in escorts.size():
+			_add_ship(f, escorts[i], f.hx + SLOTS[i][0] * U * f.face, f.hy + SLOTS[i][1] * U, i)
+		for i in boats.size():
+			var boat := _add_sub(f, boats[i], f.hx + 9 * U * f.face, clampi(f.hy + (9 if i else -9) * U, 2 * U, H - 2 * U))
 			boat.asm_n = int(Data.SHIPS[boat.type].get("first", boat.asm_max))
 		for w: Array in nation.wing:
-			for i in int(w[1]):
+			for i in maxi(1, int(w[1]) / 2) if f.small else int(w[1]):
 				_add_plane(f, w[0])
 		_assign_roles(f)
 	_last_vampire.resize(fleets.size())

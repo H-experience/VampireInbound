@@ -250,7 +250,7 @@ func _draw_page() -> void:
 	for i in row.size():
 		_unit(row[i], me, Rect2(r.position + Vector2(20 + i * cw, 285), Vector2(cw, 100)), (d.escorts + d.subs).count(row[i]))
 	if _what: _t(Vector2(0, y + 628), _what, 20, Hud.GOLD, Hud.BOLD, size.x)
-	var what: String = {"online": " against ".join([0, 1].map(func(team: int) -> String: return ", ".join(range(Net.link.seats.size()).filter(func(i: int) -> bool: return Net.link.seats[i].team == team).map(Net.link.called)))) if Net.link else "", "easy": "For your first battles. The enemy is slow and holds back.", "normal": "The enemy strikes when it can and spends what it has.", "hard": "The enemy reacts at once and spends every point at once."}[Battle.config.level]
+	var what: String = {"online": " against ".join([0, 1].map(func(team: int) -> String: return ", ".join(range(Net.link.seats.size()).filter(func(i: int) -> bool: return Net.link.seats[i].team == team).map(Net.link.called)))) if Net.link else "", "tutorial": "Step by step through everything an admiral does.", "easy": "For your first battles. The enemy is slow and holds back.", "normal": "The enemy strikes when it can and spends what it has.", "hard": "The enemy reacts at once and spends every point at once."}[Battle.config.level]
 	var lw := Hud.BOLD.get_string_size(str(Battle.config.level).capitalize(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	_t(Vector2(x, r.end.y + 46), str(Battle.config.level).capitalize(), 20, Hud.GOLD, Hud.BOLD)
 	_t(Vector2(x + lw + 14, r.end.y + 46), what, 20, Hud.INK)

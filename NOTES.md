@@ -1,6 +1,8 @@
 # Where this is
 
-- Everything up to 0.11.0 is on `main`: rounds 1 to 9 are approved, round 10 (multiplayer, times of day, film camera, best moments, new explosions, fires, trails and sounds) waits for QA. The QA page is "Vampire Inbound QA"; notes are in its collection `notes_round10`.
+- Everything up to 0.11.1 is on `main`, rounds 1 to 10 are approved. The admiral keeps Vampire Inbound as a tech demo; the successor is EMCON (own repo).
+- Round 11 (tutorial, licenses page, LICENSES.txt with every build, MIT license, the line that it is a fan project) waits for QA. The QA page is "Vampire Inbound QA"; notes go into its collection `notes_round11`. After approval it becomes 0.11.2.
+- Legal, as decided on 2026-12-05: free, no payments or donations, code public under MIT. Everything in the game is made by its own code, except the Godot Engine and the DejaVu fonts, whose notices ship with every copy. Real hardware names stay, only as descriptions.
 - https://hexperienced.itch.io/vampire-inbound is a draft. A version tag uploads there by itself. The admiral has to type the password of the page.
 - The relay (`tools/relay.py`) works but runs nowhere yet.
 - Every change ends with a new QA round: clips from `qa/lab.gd`, recorded by `qa/record.py`, and `qa/page.html` with `ROUND` and `CLIPS` changed.

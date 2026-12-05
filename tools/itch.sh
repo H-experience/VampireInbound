@@ -27,6 +27,7 @@ test -s "${out}/windows/VampireInbound-${version}.exe"
 test -s "${out}/linux/VampireInbound-${version}.x86_64"
 test -s "${out}/web/index.pck"
 (cd "${out}/macos" && unzip -q VampireInbound.zip && rm VampireInbound.zip)
+godot --headless -s tools/notices.gd -- "${out}"/{windows,linux,macos,web}/LICENSES.txt
 for channel in windows linux macos web; do
     "${butler}" push "${out}/${channel}" "${game}:${channel}" --userversion "${version}"
 done
