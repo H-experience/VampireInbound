@@ -206,9 +206,11 @@ func _ready() -> void:
 	await click(b.get_canvas_transform() * b.pos(foe.x, foe.y))
 	check(b.target == foe, "a click on an enemy aims the strike")
 	check(b.planning and b.aim.size() == 1, "and opens the plan")
+	await click(b.get_canvas_transform() * b.pos(foe.x, foe.y))
+	check(b.planning and b.me.stat.strikes == 0 and b.me.op.is_empty(), "a second click on her fires nothing")
 	var foe2: Sim.Ship = b.sim.fleets[1].ships[2]
-	await click(b.get_canvas_transform() * b.pos(foe2.x, foe2.y)); await wait(0.3)
-	check(b.aim.size() == 2, "a second enemy can be added")
+	await click(b.get_canvas_transform() * b.pos(foe2.x, foe2.y)); await wait(Hud.SETTLE)
+	check(b.aim.size() == 2 and b.me.stat.strikes == 0, "a second enemy can be added, and nothing is fired")
 	await click(hot("A bigger share")); await wait(0.1)
 	check(b.aim[0][1] == 2, "and the shares changed")
 	var rail: Rect2 = Rect2()

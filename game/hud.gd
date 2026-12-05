@@ -11,6 +11,7 @@ const GOLD := Color(1.0, 0.82, 0.38)
 const ALARM := Color(1, 0.25, 0.18)
 const LOW := 17               ## The smallest text. At 1600 x 900 that is 14 pixels on the screen.
 const FEED_S := 11.0          ## Seconds a message stays.
+const SETTLE := 0.6           ## Seconds the strike plan takes no clicks after a click on the sea opened or changed it.
 const ROLE := [Color(0.45, 0.8, 1.0), Color(0.45, 0.95, 0.6), Color(1.0, 0.55, 0.35)]
 
 var b: Battle
@@ -579,6 +580,10 @@ func _planner(w: float, y: float) -> void:
 		last += Sim.LATE / Sim.TPS
 		txt(go.position + Vector2(0, 34), ("there in %d s" % last if absi(last - first) < 4 else "there in %d s and %d s" % [first, last]), 17, GOLD, BOLD, 2, go.size.x - 44)
 		command.cap(Vector2(go.end.x - 14, go.get_center().y - 10), "R")
+	# A click on an enemy opens the plan or makes it taller, and the panel may then be under the mouse.
+	# Another click right after it (a double-click, or the same ship once more) only plans, it never lands on FIRE.
+	if Time.get_ticks_msec() / 1000.0 - b.aimed < SETTLE:
+		_hot.append([r, func() -> void: pass, Callable(), ""])
 
 
 func _step(id: String, q: Rect2, s: String, can: bool, f: Callable, tip: String) -> void:
