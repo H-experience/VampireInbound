@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 10</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 13</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -56,15 +56,25 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>Once approved, this goes out as 0.11.3 to GitHub and itch.io. Anything else to go with it?</li>
+<li>Once approved, this goes out as 0.12.0 to GitHub and itch.io, and the quick match server stays on. Anything else?</li>
+<li>Battles against the computer ask once, after 25 seconds, whether to search for a human opponent. Three times "No thanks" and they stop asking. Too pushy, or fine?</li>
+<li>Strike, what you saw: after a strike is ordered (FIRE, or 100/50/25% / R E Q), the STRIKE box says FORMING UP. With ALL AT ONCE the ships launch their slow missiles right away so that everything arrives together, and FIRE NOW sends the rest without waiting. Should ships instead hold everything until you press FIRE NOW? Fixed already: a quick second click on an enemy no longer lands on FIRE.</li>
 </ol>
 <textarea id="overall" placeholder="Answers by number, and whatever else the tutorial should explain"></textarea>
 </main><script>
 {
-const ROUND=12;
-const CLIPS=[["Nameplates on by default",[
-	["menu","Main menu","The Nameplates box is ticked from the start. Players who saved their settings before get them switched on once; whoever turns them off afterwards keeps them off."],
-	["battle","A battle","What a new player sees now: names on every ship, aircraft and missile. Alt still hides them while held, Alt twice turns them off. Too busy in a big fight?"]]]];
+const ROUND=13;
+const CLIPS=[["Quick match",[
+	["quick","Two players find each other","Left: Anna presses QUICK MATCH in the main menu and waits. Right: Ben fights the computer; after a while the game asks whether he wants a human opponent, he clicks Search. Both get OPPONENT FOUND with 20 seconds to accept, then both go straight into the same 1v1 (pings beside the clock). Recorded through a relay on this PC; the same was tested through the Hetzner server."],
+	["menu","Main menu","QUICK MATCH 1V1 under SET SAIL, with how many are searching. The settings moved up a bit and the keys down."],
+	["debrief","Debrief","Recordings never talk to the real server, so the Quick match button after battles against the computer is missing here; in the real game it sits next to Fight again."]]],
+ ["Start of a battle",[
+	["settings","Settings","New rows: Quick match (search in every battle) and Start: scouts and strike jets at the start, and whether submarines guard or hunt. Default 2 scouts, 0 strike, subs guard."],
+	["paused","Pause menu","The same settings in the pause menu, which grew a bit. At the start the AIR panel shows 2 scouts, 24 defenders, 0 strike, and the subs are on GUARD."]]],
+ ["Strike plan",[
+	["plan","Picking targets","Clicking an enemy only plans the strike. A quick second click, which used to land on FIRE when the plan opened under the mouse, does nothing now. Missiles leave on FIRE or R. The 100/50/25% buttons in the STRIKE box still fire at once, as before."]]],
+ ["Licenses",[
+	["licenses","Licenses page","A privacy note at the top: what the quick match server sees (address and name, only while connected) and that it keeps nothing."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

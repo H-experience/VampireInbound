@@ -70,7 +70,7 @@ func _draw() -> void:
 ## The row "Start": - and + for scouts and strike jets, and what the submarines do.
 func _start_boxes() -> Array:
 	var y := ROW * 7 + 7
-	return [[Rect2(120, y, 20, 20), "scouts", -1], [Rect2(206, y, 20, 20), "scouts", 1], [Rect2(236, y, 20, 20), "strike", -1], [Rect2(322, y, 20, 20), "strike", 1], [Rect2(352, y - 1, 104, 22), "hunt", 0]]
+	return [[Rect2(120, y, 20, 20), "scouts", -1], [Rect2(206, y, 20, 20), "scouts", 1], [Rect2(236, y, 20, 20), "strike", -1], [Rect2(322, y, 20, 20), "strike", 1], [Rect2(350, y - 1, 96, 22), "hunt", 0]]
 
 
 func _start(x: float) -> void:
