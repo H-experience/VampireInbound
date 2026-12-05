@@ -712,7 +712,11 @@ func _top(w: float) -> void:
 	txt(Vector2(r.position.x + 243, 29), "%02d:%02d" % [b.sim.tick / 1200, b.sim.tick / Sim.TPS % 60], 19, INK, BOLD)
 	txt(Vector2(r.position.x, 29), "PAUSED" if b.paused else "%dx" % Battle.SPEEDS[b.speed], LOW, GOLD if b.paused or b.speed else DIM, BOLD, 2, 382)
 	if b.linked() or b.sim.fleets.size() > 2 and over < 0.0: _others(r)
-	_hot.append([r, b.faster, Callable(), "The lower the DEFCON, the faster points, launchers and jets. At DEFCON 1 no ships arrive, nothing is repaired and air defence missiles are not refilled.\nSpace pauses, Tab or a click changes the speed.%s" % ("\nThe speed changes once all players want it. Enter: write to them." if b.linked() else "")])
+	var menu_r := Rect2(r.position.x - 84, 0, 78, 44)      # Esc, for those without keys.
+	_cover.append(menu_r)
+	button("menu", menu_r, Color(0.4, 0.8, 0.8), false, true, func() -> void: b._key(KEY_ESCAPE), Callable(), "The menu. Esc does the same.")
+	txt(menu_r.position + Vector2(0, 29), "MENU", LOW, INK, BOLD, 1, menu_r.size.x)
+	_hot.append([r, b.faster, b._key.bind(KEY_SPACE), "The lower the DEFCON, the faster points, launchers and jets. At DEFCON 1 no ships arrive, nothing is repaired and air defence missiles are not refilled.\nSpace or a right-click pauses, Tab or a click changes the speed.%s" % ("\nThe speed changes once all players want it. Enter: write to them." if b.linked() else "")])
 
 
 ## Beside the clock: who else is in the battle, and how far away. With several fleets also who still has a carrier.
@@ -763,7 +767,7 @@ func _feed(y: float) -> void:
 		if a <= 0.0:
 			break
 		var c: Color = f[1]
-		var r := Rect2(10, y - (114 if guide and guide.on() else 84) - n * 28, FONT.get_string_size(f[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 24, 26)      # Above the line where the tips are.
+		var r := Rect2(10, y - (guide.room() if guide and guide.on() else 84.0) - n * 28, FONT.get_string_size(f[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 24, 26)      # Above the line where the tips are.
 		draw_rect(r, Color(0.02, 0.05, 0.07, 0.72 * a))
 		draw_rect(Rect2(r.position, Vector2(4, r.size.y)), Color(c, a).lerp(Color(1, 1, 1, a), clampf(1.0 - (b.now - f[2]) * 2.0, 0.0, 1.0)))
 		txt(r.position + Vector2(14, 19), f[0], 18, Color(c, a))
@@ -865,7 +869,7 @@ func _banner(w: float) -> void:
 		headline(w, "CONNECTION LOST", "Trying to reach the host again. Space: sail on against the computer", ALARM, 1.0)
 	elif b.linked() and b.paused and not menu and b.link.halt:
 		headline(w, b.link.halt.to_upper(), "Look around and give orders. Space: go on" if b.link.paused_by else ("Space: go on without them" if b.sim.tick else "The battle starts when everybody is there"), INK, 1.0)
-	elif b.paused and not menu:
+	elif b.paused and not menu and not (guide is Tutorial and guide.at == Tutorial.T.HELLO):      # The welcome has its own title.
 		headline(w, "PAUSED", "Look around and give orders. Space: go on", INK, 1.0)
 	if b.inbound > 0:
 		var s := "%d missile%s inbound    %s" % [b.inbound, "" if b.inbound == 1 else "s", "first impact in %d s" % int(b.inbound_eta) if b.inbound_eta >= 1.0 else "impact now"]

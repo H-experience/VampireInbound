@@ -56,34 +56,20 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>The first 100 seconds are quiet. Should the fleets start closer together?</li>
-<li>A carrier can take 20 Granits and still fight for minutes. Too tough?</li>
-<li>May the relay for internet matches run on your Hetzner server? Without it, players have to open a port.</li>
-<li>Shall I put this cover and new screenshots on itch.io and delete the old ones?<br><img src="clips/cover.jpg" alt="New cover: a destroyer explodes under a wall of missiles at night" style="width:min(315px,100%);margin-top:8px;border-radius:4px"></li>
+<li>The code becomes public under the MIT license, with "H-experience" as the copyright holder. Is that the name you want there?</li>
+<li>Shall I make the GitHub repository public once this round is approved, and release it as 0.11.2?</li>
+<li>Touch screens work now, without being made for them: a long press is a right-click (sail there), one finger drags the view, two fingers zoom, MENU at the top opens the menu, a long press on the top bar pauses. If you have a touch screen or a tablet with the browser version, does anything not work?</li>
+<li>On itch.io: please set Pricing to "No payments" and add the line "Free fan project, not affiliated with or endorsed by any manufacturer, navy or government." to the description. I can't change that page from here.</li>
 </ol>
-<textarea id="overall" placeholder="Answers by number, and whatever you would love to see blow up better"></textarea>
+<textarea id="overall" placeholder="Answers by number, and whatever else the tutorial should explain"></textarea>
 </main><script>
 {
-const ROUND=10;
-const CLIPS=[["Just watching",[
-	["watch","Watch a battle","A button in the main menu. Two computers fight, the camera finds the action, time runs faster while nothing happens and slower for big hits. In your own battle the K key does the same. Does it look at the right things?"],
-	["reel","Best moments","A button in the debrief after every battle. It plays the biggest hits again. This one is at dusk."]]],
-["Things that blow up",[
-	["blasts","Explosions","Simulated fire, smoke and water for every size of hit. What looks fake?"],
-	["magazine","Magazines","The rarest and biggest one: hatches blow, then the ship breaks."],
-	["fires","Fires and smoke","Flames, smoke in the wind, embers, light on the water."],
-	["endings","How ships go down","The old sinkings with the new fires, oil and smoke."],
-	["crash","Aircraft that are hit","Burning pieces, thick smoke, ejection seats with rocket flames."],
-	["launches","Launches and trails","Every missile leaves in its own way and has its own trail."]]],
-["Sound",[
-	["listen","Listen","Every weapon has its own sound, and far away they are dull and late. Nobody has heard them yet, I can only measure. Can you tell the missiles apart? Is the magazine the biggest? Do the groans of a sinking ship sound real? Does anything annoy you after ten minutes?"]]],
-["Time of day",[
-	["night","Night","Fires light up the sea."],
-	["dusk","Dusk","Low red sun."],
-	["storm","Storm","Rain, lightning, rough sea."]]],
-["Multiplayer",[
-	["online","A match over the network","Two players, each on their own computer. Up to 4 against 4 work now, and computers fill empty seats. This film is from before the new explosions."],
-	["first","First battle","What new players see."]]]];
+const ROUND=11;
+const CLIPS=[["Tutorial",[
+	["tutorial","The tutorial","A new button in the main menu. Twelve steps against a small fleet that only fires once, each step waits until you have done it. Waiting is played faster in this film. Is every step clear, and is anything missing?"]]],
+["Licenses",[
+	["menu","Main menu","The Tutorial button beside the levels, and at the bottom left the link to the licenses and the line that this is a fan project."],
+	["licenses","Licenses","The notices of the game (MIT), the Godot Engine with everything it is made of, and the DejaVu fonts. The same text goes as LICENSES.txt into every download."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

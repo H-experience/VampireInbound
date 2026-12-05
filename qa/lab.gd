@@ -6,7 +6,7 @@ const CLIPS := {   # seconds, side, zoom
 	"fires": [34.0, "usa", 1.5], "launches": [46.0, "russia", 1.15],
 	"blasts": [33.0, "usa", 1.7], "magazine": [34.0, "usa", 1.25],
 	"night": [44.0, "usa", 0.6], "storm": [34.0, "russia", 0.6], "dusk": [18.0, "usa", 0.8],
-	"first": [60.0, "usa", 0.8],
+	"first": [60.0, "usa", 0.8], "tutorial": [100.0, "usa", 0.8], "licenses": [13.0, "usa", 0.8],
 	"listen": [62.0, "usa", 1.2],
 	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
 	"lean": [66.0, "usa", 2.6], "lean_rus": [44.0, "russia", 2.6], "low": [40.0, "usa", 0.78], "surfaced": [56.0, "usa", 1.3],
@@ -41,13 +41,15 @@ func _ready() -> void:
 	Sfx.level.first = float(clip == "first")
 	Sfx.last = {"side": "usa", "level": "easy"}
 	left = CLIPS[clip][0]
-	if clip in ["menu", "arsenal", "settings", "first"]:
+	if clip in ["menu", "arsenal", "settings", "first", "tutorial", "licenses"]:
 		var m: Control = load("res://game/menu.tscn").instantiate()
 		add_child(m)
 		if clip == "settings":
 			_settings(m)
 		if clip == "first":
 			_first(m)
+		if clip in ["tutorial", "licenses"]:
+			call("_" + clip, m)
 		if clip == "arsenal":
 			m.arsenal.call_deferred()
 			var show := ["f14b", "phoenix", "amraam", "sidewinder", "b52h", "kuznetsov", "slava", "bazalt", "r73", "su33"]
@@ -1565,6 +1567,89 @@ func _first(m: Control) -> void:
 			Guide.STRIKE: hot.call("Fires all of everything", 1)
 			Guide.WATCH: hot.call("Click: look there", 1)
 			Guide.REPAIR: todo[2] = b._key.bind(KEY_H)
+
+
+## From the menu through every step of the tutorial. Waiting is played faster, the rest as a player would see it.
+func _tutorial(m: Control) -> void:
+	var top := CanvasLayer.new()
+	top.layer = 9
+	add_child(top)
+	var dot := pointer()
+	top.add_child(dot)
+	dot.position = Vector2(1300, 560)
+	var goal := [dot.position]
+	var todo := [-1, 0.0, Callable(), ""]      # The step, when to act, what, which button.
+	at(0.8, func() -> void: goal[0] = m._hot[6][0].get_center())
+	at(2.8, func() -> void:
+		m.queue_free()
+		Battle.config = {"nation": "usa", "level": "tutorial", "seed": 7, "mood": "day", "tutorial": true}
+		b = load("res://game/battle.tscn").instantiate()
+		add_child(b)
+		b.frozen_hud = true
+		goal[0] = Vector2(1180, 520))
+	var hot := func(tip: String) -> void:
+		todo[3] = tip      # Found once the HUD has drawn it.
+	var fast := func(n: int) -> void:
+		for i in n: b._process(1.0 / 60.0)
+	follow = func() -> void:
+		dot.position = dot.position.lerp(goal[0], 0.08)
+		if not b: return
+		b.hud.mouse = dot.position
+		var g := b.hud.guide as Tutorial
+		match g.at:      # What takes long by itself.
+			Tutorial.T.FIND: fast.call(3)
+			Tutorial.T.DEFEND: fast.call(0 if b.inbound > 0 else 3)
+			Tutorial.T.WIN: fast.call(0 if b.sim.missiles.any(func(x: Sim.Missile) -> bool: return x.team == 0) else 3)
+		if todo[3] != "":
+			for h: Array in b.hud._hot:
+				if h[3].contains(todo[3]):
+					goal[0] = h[0].get_center()
+					todo[2] = h[1]
+					todo[3] = ""
+					break
+		if g.at == Tutorial.T.LOOK and t > todo[1]:
+			b.cam.position += Vector2(9, -3)
+			b.cam.zoom *= 0.997
+		if todo[2].is_valid() and t >= todo[1]:
+			todo[2].call()
+			todo[2] = Callable()
+			goal[0] = Vector2(1180, 520)
+		if g.at == todo[0]: return
+		todo[0] = g.at
+		todo[1] = t + 3.4      # Time to read.
+		match g.at:
+			Tutorial.T.HELLO: hot.call("Starts the battle")
+			Tutorial.T.SAIL:
+				var z := g.nearest_zone()
+				goal[0] = b.hud._to_map(z)
+				todo[2] = b.set_marker.bind(z)
+			Tutorial.T.SPEED: todo[2] = b._key.bind(KEY_TAB)
+			Tutorial.T.AIR: hot.call("Many scouts")
+			Tutorial.T.REPAIR: todo[2] = b._key.bind(KEY_H)
+			Tutorial.T.BUY: hot.call("Heavy bomber")
+			Tutorial.T.STRIKE: hot.call("Fires all of everything")
+			Tutorial.T.WATCH: hot.call("Click: look there")
+			Tutorial.T.WIN: todo[2] = func() -> void: b.picked = null
+
+
+## The page with the licenses, from the link in the corner of the menu.
+func _licenses(m: Control) -> void:
+	var top := CanvasLayer.new()
+	top.layer = 9
+	add_child(top)
+	var dot := pointer()
+	top.add_child(dot)
+	dot.position = Vector2(900, 700)
+	var goal := [dot.position]
+	at(0.6, func() -> void: goal[0] = m._hot[-1][0].get_center())
+	at(2.2, func() -> void: m.licenses())
+	at(3.0, func() -> void: goal[0] = Vector2(900, 600))
+	follow = func() -> void:
+		dot.position = dot.position.lerp(goal[0], 0.08)
+		var page: Licenses = m.get_child(-1) if m.get_child(-1) is Licenses else null
+		if page and t > 4.0 and t < 10.0: page._box.scroll_vertical += 14
+		if page and t > 10.0: goal[0] = page._close().get_center()
+		if page and t > 11.6: page.done.call()
 
 
 ## A carrier takes hits on one side and leans more and more. The crew gets her back up, then she is hit again and goes down.

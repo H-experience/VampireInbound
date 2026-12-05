@@ -105,6 +105,8 @@ var kills: Array = []                     ## The kill log: {t, kind, lost: team,
 var names_held := false                   ## Alt is down.
 var _alt_at := -9.0
 var frozen_hud := false                   ## For recordings: ignore the real mouse.
+var _grab := Vector2.INF                   ## Where the left button went down on the sea: dragging from there moves the view (for fingers).
+var _panning := false
 
 var water: ColorRect
 var foam: Puffs
@@ -215,10 +217,12 @@ func _ready() -> void:
 		var other: String = "russia" if config.nation == "usa" else "usa"
 		var players := []
 		for i: int in config.get("size", 1): players += [{"team": 0, "nation": config.nation}, {"team": 1, "nation": other}]
+		if config.get("tutorial", false): players[1].small = true      # Nobody commands it but the Tutorial.
 		sim = Sim.new(players, seed_)
 		me = sim.fleets[0]
 		Art.nations([config])
-		for i in range(1, players.size()): admirals.append(Admiral.new(sim, i, config.level, seed_ + i - 1))
+		if not config.get("tutorial", false):
+			for i in range(1, players.size()): admirals.append(Admiral.new(sim, i, config.level, seed_ + i - 1))
 		journal = Journal.new(sim, 0, config.level, seed_)
 		if config.get("watch", false):      # Nobody commands, and everything is in view.
 			admirals.append(Admiral.new(sim, 0, config.level, seed_ + players.size()))
@@ -316,6 +320,7 @@ func _ready() -> void:
 	blasts.mood(mood)
 	pyro.mood(mood)
 	if not link and config.get("first", false): hud.guide = Guide.new(self)
+	if not link and not reel and config.get("tutorial", false): hud.guide = Tutorial.new(self)
 	if director.watch: director.turn(true)
 	Sfx.battle(0.0)
 	for s in sim.ships:
@@ -324,7 +329,8 @@ func _ready() -> void:
 	if sim.winner >= 0: hud.over = 0.0      # Came back too late.
 	var more := sim.fleets.size() > 2
 	var with := friends().map(who)
-	if sim.tick == 0: announce("SINK THE ENEMY CARRIER%s" % ("S" if more else ""), "You fight with %s. Your ships have a green ring" % Tally.list(with) if with else "Your scouts are already searching for her", false, 7.0 if with else 5.0)
+	if sim.tick == 0 and hud.guide is Tutorial: announce("TUTORIAL", "Twelve steps from the first order to a sunken carrier", false, 5.0)
+	elif sim.tick == 0: announce("SINK THE ENEMY CARRIER%s" % ("S" if more else ""), "You fight with %s. Your ships have a green ring" % Tally.list(with) if with else "Your scouts are already searching for her", false, 7.0 if with else 5.0)
 
 
 ## The names of all who lead a fleet. Several computers get numbers.
@@ -1878,9 +1884,19 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
 			set_marker(get_canvas_transform().affine_inverse() * e.position)
 		elif e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_grab = e.position
+			_panning = false
 			_click(get_canvas_transform().affine_inverse() * e.position)
+		elif e.button_index == MOUSE_BUTTON_LEFT:
+			_grab = Vector2.INF
 	elif e is InputEventMouseMotion and _drag:
 		cam.position -= e.relative / cam.zoom.x
+	elif e is InputEventMouseMotion and _grab != Vector2.INF and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		if not _panning and e.position.distance_to(_grab) > Touch.STILL: _panning = true
+		if _panning:
+			cam.position -= e.relative / cam.zoom.x
+			_clamp_cam()
+			director.touched()
 	elif e is InputEventKey and e.keycode == KEY_ALT:
 		if e.echo:
 			return

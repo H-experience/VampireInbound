@@ -79,6 +79,22 @@ func lobby() -> void:
 	add_child(a)
 
 
+func licenses() -> void:
+	var a := Licenses.new()
+	_page = a
+	a.done = a.queue_free
+	a.z_index = 5
+	add_child(a)
+
+
+## Step by step against a small enemy that only fires back once.
+func tutorial() -> void:
+	Sfx.last = {"side": _side, "level": _level}
+	Sfx.save()
+	Battle.config = {"nation": _side, "level": "tutorial", "seed": 7, "mood": "day", "tutorial": true}
+	Loading.open(get_tree())
+
+
 func battles() -> void:
 	var a := Battles.new()
 	_page = a
@@ -173,11 +189,17 @@ func _draw() -> void:
 		_txt(r.position + Vector2(0, 35), l.capitalize(), 21, Color.WHITE if on else Color(0.7, 0.78, 0.8), 170)
 		_hot.append([r, func() -> void: _level = l])
 		x += 180
+	var tu := Rect2(x + 30, 716, 190, 54)
+	var glow := 0.0 if _fought else 0.5 + 0.5 * sin(_t * 3.0)      # New players see it first.
+	draw_rect(tu, Color(0.3, 0.22, 0.06) if tu.has_point(m) else Color(0.16, 0.12, 0.04, 0.94))
+	draw_rect(tu, Color(Hud.GOLD, 0.55 + 0.45 * glow), false, 2 + 2 * glow)
+	_txt(tu.position + Vector2(0, 35), "Tutorial", 21, Hud.GOLD, 190)
 	var go := Rect2(w / 2 - 180, 818, 360, 74)
 	draw_rect(go, Color(0.85, 0.25, 0.16) if go.has_point(m) else Color(0.68, 0.18, 0.12))
 	draw_rect(go, Color(1, 0.6, 0.5), false, 3)
 	_txt(go.position + Vector2(0, 49), "SET SAIL", 34, Color.WHITE, 360)
 	_hot.append([go, _start])
+	_hot.append([tu, tutorial])      # After SET SAIL, which tests and clips find by its place.
 	_sliders.position = Vector2(w / 2 - 846, 728)
 	if _fought:
 		var lb := Rect2(w / 2 + 620, 828, 200, 54)
@@ -202,7 +224,13 @@ func _draw() -> void:
 	_hot.append([wa, watch])
 	var v := "Version %s" % ProjectSettings.get_setting("application/config/version")
 	_txt(Vector2(w - 24 - _wide(v, false), h - 18), v, 17, Color(0.45, 0.58, 0.6), 0.0, false)
-	_txt(Vector2(0, 798), WHAT[_level], 18, Color(0.6, 0.75, 0.76), w, false)
+	var tu_on := Rect2(x + 30, 716, 190, 54).has_point(m)
+	_txt(Vector2(0, 798), "Twelve steps against a small fleet, from the first order to a sunken carrier" if tu_on else WHAT[_level], 18, Color(0.6, 0.75, 0.76), w, false)
+	var li := Rect2(16, h - 40, _wide("Licenses", true) + 16, 30)
+	_txt(li.position + Vector2(8, 22), "Licenses", 17, Color(0.85, 0.94, 0.94) if li.has_point(m) else Color(0.55, 0.7, 0.72))
+	draw_line(li.position + Vector2(8, 26), li.position + Vector2(li.size.x - 8, 26), Color(0.55, 0.7, 0.72, 0.6 if li.has_point(m) else 0.3), 1.0)
+	_hot.append([li, licenses])
+	_txt(Vector2(li.end.x + 14, h - 18), "Free fan project, not affiliated with or endorsed by any manufacturer, navy or government.", 15, Color(0.42, 0.55, 0.57), 0.0, false)
 	_keys(Vector2(w / 2, 978))
 
 

@@ -49,7 +49,7 @@ func _init(sim_: Sim = null, side := 0, level := "", seed_ := 0) -> void:
 	sim = sim_
 	if not sim:
 		return
-	var players: Array = sim.fleets.map(func(f: Sim.Fleet) -> Dictionary: return {"team": f.team, "nation": f.nation})
+	var players: Array = sim.fleets.map(func(f: Sim.Fleet) -> Dictionary: return {"team": f.team, "nation": f.nation, "small": true} if f.small else {"team": f.team, "nation": f.nation})
 	head = {"k": "battle", "v": VERSION, "date": Time.get_datetime_string_from_system(false, true), "side": side, "level": level, "seed": seed_, "players": players, "game": Reel.version(), "tick": 0, "winner": -1, "end": ""}
 	for s: Sim.Ship in sim.ships + sim.subs:
 		_unit(s)

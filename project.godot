@@ -29,6 +29,7 @@ environment/defaults/default_clear_color=Color(0.03, 0.1, 0.16, 1)
 
 Sfx="*res://game/sfx.gd"
 Net="*res://net/net.gd"
+Touch="*res://game/touch.gd"
 
 [importer_defaults]
 
