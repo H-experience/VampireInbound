@@ -23,7 +23,7 @@ Quick match, on a line of its own:
                                                     back      the other one said no, you are waiting again
                                                     out       you didn't answer and are no longer waiting
          stop                                    no longer waiting
-Only the same BUILD plays together. Two who want the same side wait SAME seconds for somebody else first.
+Only the same BUILD plays together. Who wants a side gets it if the other wants the other one or any; otherwise the server draws.
 """
 import asyncio, base64, hashlib, secrets, struct, sys, time
 
@@ -35,7 +35,6 @@ PER_IP = 24
 RATE = 400             # Messages a second from one player.
 KEEP = 120             # Seconds a game waits for its host.
 ASK = 20               # Seconds to say yes to an opponent.
-SAME = 30              # Seconds before two who want the same side play anyway.
 SEEKERS = 2000
 rooms, by_ip = {}, {}
 watchers = {}          # Peer: Seek, also those who only look how many are searching.
@@ -177,16 +176,15 @@ def again(s):
 
 
 def fits(a, b, now):
-    """The nations of a and b if they can play together, else None."""
+    """The nations of a and b if they can play together, else None. Wishes count when they don't collide, else the server draws."""
     if a.build != b.build: return None
-    if a.side != "any" and b.side != "any":
-        if a.side != b.side: return a.side, b.side
-        if now - a.since < SAME or now - b.since < SAME: return None
-    if a.side == "any" and b.side == "any":
-        x = secrets.choice(("usa", "russia"))
-        return x, "russia" if x == "usa" else "usa"
-    if a.side != "any": return a.side, "russia" if a.side == "usa" else "usa"
-    return ("russia" if b.side == "usa" else "usa"), b.side
+    other = lambda x: "russia" if x == "usa" else "usa"
+    if a.side != b.side:
+        if a.side == "any": return other(b.side), b.side
+        if b.side == "any": return a.side, other(a.side)
+        return a.side, b.side
+    x = secrets.choice(("usa", "russia"))
+    return x, other(x)
 
 
 def pair():

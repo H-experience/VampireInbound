@@ -103,7 +103,7 @@ func _ready() -> void:
 			level[k] = clampf(float(cfg.get_value("settings", k, level[k])), 0.0, 1.0)
 		var side: String = str(cfg.get_value("last", "side", last.side))
 		var hard: String = str(cfg.get_value("last", "level", last.level))
-		if Data.NATIONS.has(side): last.side = side
+		if Data.NATIONS.has(side) or side == "random": last.side = side
 		if Admiral.LEVELS.has(hard): last.level = hard
 		if int(cfg.get_value("settings", "version", 1)) < 2: level.names = 1.0
 		for k: String in MOST: start[k] = clampi(int(cfg.get_value("start", k, start[k])), 0, MOST[k])

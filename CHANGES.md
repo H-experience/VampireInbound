@@ -4,10 +4,12 @@
 
 ### Added
 - Quick match: a 1v1 against a stranger over the internet, from the main menu, after a battle, or while you fight the computer. When somebody is found you accept or decline, then you are in the battle without a lobby
+- While you search, the menu reminds you that you can fight the computer meanwhile; the search goes on
 - Battles against the computer ask whenever somebody is searching for a 1v1. "Not now" waits a minute, "Never ask again" lasts until you close the game. The setting "Quick match" searches in every battle
 - Surrender in the menu, with a second click to be sure. Leaving a quick match counts as surrendering. In a team only the last fleet with a carrier decides
 - In a quick match every player can pause three times, for at most a minute each
 - Multiplayer works with a short code through the server, also in the browser
+- RANDOM beside the two sides in the main menu. In a quick match your side is only a wish: you get it when the other player wants the other side or doesn't mind, otherwise the server draws
 - Licenses page: what the server sees and that it keeps nothing
 - Settings, "Start": how many jets scout and how many wait for a strike when a battle begins, and whether the submarines guard or hunt
 

@@ -5,7 +5,7 @@ import asyncio, base64, os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import relay
 
-relay.ASK, relay.SAME = 2, 3
+relay.ASK = 2
 PORT = 41397
 fails = 0
 
@@ -68,9 +68,8 @@ async def main():
     c.say("seek B2 0.11.0 russia Carl")
     check(await c.word("count") == "count 1 0", "another version is counted on its own")
     b.say("seek B1 0.12.0 usa Ben")
-    check(await a.word("found", 1.0) == "", "two who want the same side wait first")
-    fa, fb = await a.word("found"), await b.word("found")
-    check({fa, fb} == {"found usa Ben", "found russia Anna"}, f"then they play anyway: {fa!r} {fb!r}")
+    fa, fb = await a.word("found", 1.0), await b.word("found", 1.0)
+    check({fa.split()[1], fb.split()[1]} == {"usa", "russia"} and fa.endswith("Ben") and fb.endswith("Anna"), f"both want the USA: they meet at once, the server draws: {fa!r} {fb!r}")
     check(await c.word("found", 0.5) == "", "never with another version")
     a.say("yes")
     b.say("no")

@@ -62,9 +62,10 @@ func _now() -> int:
 	return Time.get_ticks_msec()
 
 
-func search(side := "") -> void:
+## Always with the side chosen in the main menu: a wish the server keeps if the other wants the other one, else it draws.
+func search() -> void:
 	if not can() or Net.link or state != S.OFF: return
-	nation = side if side else Sfx.last.side
+	nation = Sfx.last.side if Sfx.last.side in Data.NATIONS else "any"
 	state = S.WAIT
 	_since = _now()
 	_seek()
@@ -215,7 +216,7 @@ func _going(now: int) -> void:
 	if m.error or now - _go_at > ARRIVE:
 		Net.leave()
 		state = S.OFF
-		search(nation)
+		search()
 		_tell("%s didn't arrive. Searching again" % foe)
 		return
 	if m.hosting:
@@ -253,7 +254,7 @@ func _battle(now: int) -> void:
 		_seen = b
 		_seen_at = now
 		asking = false
-		if b and can() and state == S.OFF and Sfx.level.get("seek", 0.0) > 0.0: search(b.me.nation)
+		if b and can() and state == S.OFF and Sfx.level.get("seek", 0.0) > 0.0: search()
 	if not b or not can():
 		asking = false
 		return
@@ -269,8 +270,7 @@ func _battle(now: int) -> void:
 
 func _yes() -> void:
 	asking = false
-	var b := solo()
-	search(b.me.nation if b else "")
+	search()
 
 
 func _always() -> void:
@@ -352,7 +352,14 @@ func _draw() -> void:
 			_plate(r, Color(Hud.GOLD, 0.5 + 0.3 * sin(_now() * 0.004)))
 			_t(r.position + Vector2(14, 27), s, 18, Hud.GOLD, Hud.BOLD)
 			_button(Rect2(r.end.x - 90, r.position.y + 5, 84, 30), "Cancel", cancel, Color(0.16, 0.22, 0.25), 16)
-			if newer: _t(Vector2(0, r.end.y + 22), "Version %s is out. Players who have it can't meet you" % newer, 16, Color(1, 0.7, 0.5), Hud.FONT, w)
+			var below := r.end.y + 22
+			if not get_tree().current_scene is Battle:      # Waiting needn't be boring.
+				var hint := "Start a battle against the computer meanwhile: the search goes on, and you decide when somebody is found"
+				var hw := _wide(hint, 17) + 32
+				_ui.draw_rect(Rect2((w - hw) / 2, below - 20, hw, 28), Color(0.02, 0.05, 0.065, 0.85))
+				_t(Vector2(0, below), hint, 17, Hud.GREEN, Hud.FONT, w)
+				below += 30
+			if newer: _t(Vector2(0, below), "Version %s is out. Players who have it can't meet you" % newer, 16, Color(1, 0.7, 0.5), Hud.FONT, w)
 		S.FOUND, S.YES, S.GO:
 			var r := Rect2(w / 2 - 300, maxf(y, 52.0) + 50, 600, 182)
 			_plate(r, Hud.GOLD)
@@ -379,7 +386,7 @@ func _draw() -> void:
 		_button(Rect2(r.position + Vector2(488, 128), Vector2(152, 50)), "Never ask again", _never, Color(0.22, 0.14, 0.12), 17)
 	if note and state != S.FOUND:
 		var bw := _wide(note, 18) + 36
-		var ny := y + (48 if state == S.WAIT else 0)
+		var ny := y + (78 if state == S.WAIT and not get_tree().current_scene is Battle else 48 if state == S.WAIT else 0)
 		var r := Rect2((w - bw) / 2, ny, bw, 38)
 		_plate(r, Color(1, 1, 1, 0.3))
 		_t(r.position + Vector2(18, 26), note, 18)

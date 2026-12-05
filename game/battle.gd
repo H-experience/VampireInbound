@@ -2156,7 +2156,7 @@ func surrender() -> void:
 func again() -> void:
 	if config.get("duel", false):
 		leave()
-		Seek.search(me.nation)
+		Seek.search()
 		return
 	journal.finish()
 	if link and Net.link:

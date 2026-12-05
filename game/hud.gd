@@ -985,7 +985,7 @@ func _end(w: float, h: float) -> void:
 		var duel: bool = Battle.config.get("duel", false)
 		debrief.buttons = [["Main menu", b.leave], ["Next match" if duel else "Back to the lobby" if b.link else "Fight again", b.again]] + Reel.button(debrief)
 		if not b.link and not duel and Seek.can() and Seek.state == Seek.S.OFF and not Battle.config.get("tutorial", false):
-			debrief.buttons.insert(2, ["Quick match", func() -> void: Seek.search(b.me.nation)])
+			debrief.buttons.insert(2, ["Quick match", func() -> void: Seek.search()])
 		debrief.esc = b.leave
 		# Once it covers everything, the battle behind it can stop.
 		create_tween().tween_callback(func() -> void:
