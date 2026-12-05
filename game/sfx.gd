@@ -38,7 +38,8 @@ const NEAR := 900.0        ## Pixels. Up to here everything is at its full stren
 const FILE := "user://settings.cfg"
 const VOLUME := {"music": 0.45, "sfx": 0.55}      ## What a new player starts with, and what the lab records.
 var level := {"music": VOLUME.music, "sfx": VOLUME.sfx, "shake": 0.5,      ## 0 to 1. Half is the normal amount of shaking.
-	"names": 0.0, "log_kill": 1.0, "log_damage": 0.0, "log_stop": 0.0, "log_ours": 1.0, "log_theirs": 1.0, "first": 1.0, "window": 1.0}      # Only on or off.
+	"names": 1.0, "log_kill": 1.0, "log_damage": 0.0, "log_stop": 0.0, "log_ours": 1.0, "log_theirs": 1.0, "first": 1.0, "window": 1.0}      # Only on or off.
+const SETTINGS := 2        ## Version of the saved settings. 2: nameplates are on by default, also for those who saved before.
 var last := {"side": "usa", "level": "easy"}      ## What was played last. A new player starts with the easy level.
 var keep := true           ## Off in the lab and the tests: they must not touch the settings of the player.
 var voices: Array[Voice] = []
@@ -102,6 +103,7 @@ func _ready() -> void:
 		var hard: String = str(cfg.get_value("last", "level", last.level))
 		if Data.NATIONS.has(side): last.side = side
 		if Admiral.LEVELS.has(hard): last.level = hard
+		if int(cfg.get_value("settings", "version", 1)) < 2: level.names = 1.0
 	_apply()
 	for key: String in KINDS:
 		_sounds[key] = _load(key, KINDS[key][0])
@@ -160,6 +162,7 @@ func save() -> void:
 	for k: String in level:
 		cfg.set_value("settings", k, level[k])
 	for k: String in last: cfg.set_value("last", k, last[k])
+	cfg.set_value("settings", "version", SETTINGS)
 	cfg.save(FILE)
 
 

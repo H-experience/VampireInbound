@@ -56,20 +56,15 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>The code becomes public under the MIT license, with "H-experience" as the copyright holder. Is that the name you want there?</li>
-<li>Shall I make the GitHub repository public once this round is approved, and release it as 0.11.2?</li>
-<li>Touch screens work now, without being made for them: a long press is a right-click (sail there), one finger drags the view, two fingers zoom, MENU at the top opens the menu, a long press on the top bar pauses. If you have a touch screen or a tablet with the browser version, does anything not work?</li>
-<li>On itch.io: please set Pricing to "No payments" and add the line "Free fan project, not affiliated with or endorsed by any manufacturer, navy or government." to the description. I can't change that page from here.</li>
+<li>Once approved, this goes out as 0.11.3 to GitHub and itch.io. Anything else to go with it?</li>
 </ol>
 <textarea id="overall" placeholder="Answers by number, and whatever else the tutorial should explain"></textarea>
 </main><script>
 {
-const ROUND=11;
-const CLIPS=[["Tutorial",[
-	["tutorial","The tutorial","A new button in the main menu. Twelve steps against a small fleet that only fires once, each step waits until you have done it. Waiting is played faster in this film. Is every step clear, and is anything missing?"]]],
-["Licenses",[
-	["menu","Main menu","The Tutorial button beside the levels, and at the bottom left the link to the licenses and the line that this is a fan project."],
-	["licenses","Licenses","The notices of the game (MIT), the Godot Engine with everything it is made of, and the DejaVu fonts. The same text goes as LICENSES.txt into every download."]]]];
+const ROUND=12;
+const CLIPS=[["Nameplates on by default",[
+	["menu","Main menu","The Nameplates box is ticked from the start. Players who saved their settings before get them switched on once; whoever turns them off afterwards keeps them off."],
+	["battle","A battle","What a new player sees now: names on every ship, aircraft and missile. Alt still hides them while held, Alt twice turns them off. Too busy in a big fight?"]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});
