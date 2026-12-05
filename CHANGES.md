@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+- Quick match: a 1v1 against a stranger over the internet, from the main menu, after a battle, or while you fight the computer. When somebody is found you accept or decline, then you are in the battle without a lobby
+- Battles against the computer ask once whether to search for a human opponent meanwhile. The setting "Quick match" searches in every battle
+- In a quick match every player can pause three times, for at most a minute each
+- Multiplayer works with a short code through the server, also in the browser
+- Licenses page: what the server sees and that it keeps nothing
+
 ## [0.11.3] - 2026-12-05
 
 ### Changed

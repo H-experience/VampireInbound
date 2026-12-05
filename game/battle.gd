@@ -2116,8 +2116,12 @@ func leave() -> void:
 	get_tree().change_scene_to_file("res://game/menu.tscn")
 
 
-## With others: back to the lobby.
+## With others: back to the lobby. After a quick match: the next one.
 func again() -> void:
+	if config.get("duel", false):
+		leave()
+		Seek.search(me.nation)
+		return
 	journal.finish()
 	if link and Net.link:
 		if link.hosting: link.stop()

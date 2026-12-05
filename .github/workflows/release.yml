@@ -133,6 +133,9 @@ jobs:
           grep -x "All good" tutorial.txt
           godot --headless res://tests/touch.tscn | tee touch.txt
           grep -x "All good" touch.txt
+          # The quick match: the server alone, then two games through a relay on the runner, never the real one.
+          python3 tests/quick.py
+          python3 tests/seek.py 30
 
       - name: Build
         if: env.TAG != ''

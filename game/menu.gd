@@ -64,6 +64,16 @@ func arsenal() -> void:
 	add_child(a)
 
 
+## Searches for a stranger for a 1v1, while this player can do anything else.
+func quick() -> void:
+	if Seek.state != Seek.S.OFF:
+		Seek.cancel()
+		return
+	Sfx.last = {"side": _side, "level": _level}
+	Sfx.save()
+	Seek.search(_side)
+
+
 ## Two computers fight, and the camera finds the action.
 func watch() -> void:
 	Battle.config = Director.another("hard")
@@ -200,7 +210,7 @@ func _draw() -> void:
 	_txt(go.position + Vector2(0, 49), "SET SAIL", 34, Color.WHITE, 360)
 	_hot.append([go, _start])
 	_hot.append([tu, tutorial])      # After SET SAIL, which tests and clips find by its place.
-	_sliders.position = Vector2(w / 2 - 846, 728)
+	_sliders.position = Vector2(w / 2 - 846, 698)
 	if _fought:
 		var lb := Rect2(w / 2 + 620, 828, 200, 54)
 		draw_rect(lb, Color(0.12, 0.24, 0.28) if lb.has_point(m) else Color(0.05, 0.11, 0.14))
@@ -222,6 +232,14 @@ func _draw() -> void:
 	draw_rect(wa, Color(1, 1, 1, 0.25), false, 2)
 	_txt(wa.position + Vector2(0, 35), "Watch a battle", 21, Color.WHITE, 200)
 	_hot.append([wa, watch])
+	if Seek.can():      # Under SET SAIL: the other way to fight.
+		var qm := Rect2(w / 2 - 180, 902, 360, 44)
+		var on := Seek.state != Seek.S.OFF
+		draw_rect(qm, Color(0.3, 0.22, 0.06) if qm.has_point(m) else Color(0.16, 0.12, 0.04, 0.94))
+		draw_rect(qm, Color(Hud.GOLD, 0.9 if on else 0.6), false, 2)
+		var n := "%d searching" % Seek.searching if Seek.searching else ("%d in 1v1 battles" % Seek.playing if Seek.playing else "against a human")
+		_txt(qm.position + Vector2(0, 29), "CANCEL THE SEARCH" if on else "QUICK MATCH 1V1  ·  " + n, 19, Hud.GOLD, 360)
+		_hot.append([qm, quick])
 	var v := "Version %s" % ProjectSettings.get_setting("application/config/version")
 	_txt(Vector2(w - 24 - _wide(v, false), h - 18), v, 17, Color(0.45, 0.58, 0.6), 0.0, false)
 	var tu_on := Rect2(x + 30, 716, 190, 54).has_point(m)

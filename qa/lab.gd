@@ -30,6 +30,7 @@ var eye := Vector2.ZERO    ## Where a moving camera is. A lambda cannot keep a l
 
 
 func _ready() -> void:
+	Seek.ask_at = 1 << 40      # Battles of the lab never ask for a quick match.
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--clip="):
 			clip = a.trim_prefix("--clip=")

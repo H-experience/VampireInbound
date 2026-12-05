@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Vampire Inbound"
 config/version="0.11.1"
-config/relay=""
+config/relay="wss://91-98-144-86.sslip.io"
 run/main_scene="res://game/menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.02, 0.05, 0.08, 1)
@@ -30,6 +30,7 @@ environment/defaults/default_clear_color=Color(0.03, 0.1, 0.16, 1)
 Sfx="*res://game/sfx.gd"
 Net="*res://net/net.gd"
 Touch="*res://game/touch.gd"
+Seek="*res://net/seek.gd"
 
 [importer_defaults]
 

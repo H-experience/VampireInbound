@@ -1,0 +1,28 @@
+# The relay and quick match (tools/relay.py) on a Linux server, behind Caddy (tools/server/Caddyfile). See tools/server/setup.sh.
+[Unit]
+Description=Vampire Inbound relay and quick match
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=vampire
+Group=vampire
+ExecStart=/usr/bin/python3 /opt/vampire-relay/relay.py 41338 127.0.0.1
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

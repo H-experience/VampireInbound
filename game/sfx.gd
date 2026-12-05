@@ -38,7 +38,7 @@ const NEAR := 900.0        ## Pixels. Up to here everything is at its full stren
 const FILE := "user://settings.cfg"
 const VOLUME := {"music": 0.45, "sfx": 0.55}      ## What a new player starts with, and what the lab records.
 var level := {"music": VOLUME.music, "sfx": VOLUME.sfx, "shake": 0.5,      ## 0 to 1. Half is the normal amount of shaking.
-	"names": 1.0, "log_kill": 1.0, "log_damage": 0.0, "log_stop": 0.0, "log_ours": 1.0, "log_theirs": 1.0, "first": 1.0, "window": 1.0}      # Only on or off.
+	"names": 1.0, "log_kill": 1.0, "log_damage": 0.0, "log_stop": 0.0, "log_ours": 1.0, "log_theirs": 1.0, "first": 1.0, "window": 1.0, "seek": 0.0}      # Only on or off.
 const SETTINGS := 2        ## Version of the saved settings. 2: nameplates are on by default, also for those who saved before.
 var last := {"side": "usa", "level": "easy"}      ## What was played last. A new player starts with the easy level.
 var keep := true           ## Off in the lab and the tests: they must not touch the settings of the player.

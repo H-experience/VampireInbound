@@ -928,7 +928,7 @@ func _box(r: Rect2, label: String, f: Callable) -> void:
 
 func _menu(w: float, h: float) -> void:
 	draw_rect(Rect2(0, 0, w, h), Color(0, 0.02, 0.04, 0.65))
-	var r := Rect2(w / 2 - 250, h / 2 - 304, 500, 544)
+	var r := Rect2(w / 2 - 250, h / 2 - 304, 500, 580)
 	plate(r)
 	txt(r.position + Vector2(0, 50), "THE BATTLE GOES ON" if b.linked() else "PAUSED", 30, GREEN, BOLD, 1, 500)
 	_sliders.position = r.position + Vector2(40, 308)
@@ -936,7 +936,7 @@ func _menu(w: float, h: float) -> void:
 	_box(Rect2(r.position + Vector2(100, 80), Vector2(300, 56)), "Continue", func() -> void:
 		menu = false
 		b.paused = false)
-	_box(Rect2(r.position + Vector2(100, 146), Vector2(300, 56)), "Back to the lobby" if b.link else "New battle", b.again)
+	if not Battle.config.get("duel", false): _box(Rect2(r.position + Vector2(100, 146), Vector2(300, 56)), "Back to the lobby" if b.link else "New battle", b.again)
 	_box(Rect2(r.position + Vector2(100, 212), Vector2(300, 56)), "Leave the game" if b.link else "Main menu", b.leave)
 
 
@@ -965,7 +965,10 @@ func _end(w: float, h: float) -> void:
 	if not debrief:
 		b.journal.save()
 		debrief = Debrief.open(b.journal, get_parent())
-		debrief.buttons = [["Main menu", b.leave], ["Back to the lobby" if b.link else "Fight again", b.again]] + Reel.button(debrief)
+		var duel: bool = Battle.config.get("duel", false)
+		debrief.buttons = [["Main menu", b.leave], ["Next match" if duel else "Back to the lobby" if b.link else "Fight again", b.again]] + Reel.button(debrief)
+		if not b.link and not duel and Seek.can() and Seek.state == Seek.S.OFF and not Battle.config.get("tutorial", false):
+			debrief.buttons.insert(2, ["Quick match", func() -> void: Seek.search(b.me.nation)])
 		debrief.esc = b.leave
 		# Once it covers everything, the battle behind it can stop.
 		create_tween().tween_callback(func() -> void:

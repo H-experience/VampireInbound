@@ -1,0 +1,5 @@
+# Vampire Inbound: the relay and quick match with TLS, for the browser version and all others.
+# No access log on purpose: no addresses are kept. sslip.io turns the name into the address in it, no domain is needed.
+91-98-144-86.sslip.io {
+	reverse_proxy 127.0.0.1:41338
+}

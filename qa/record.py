@@ -5,6 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import aside
+import os
+os.environ["VAMPIRE_RELAY"] = "ws://127.0.0.1:9"      # Quick match shows up, but nothing goes to the real server.
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "build/qa"; OUT.mkdir(parents=True, exist_ok=True)
