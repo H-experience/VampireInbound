@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-05
+
 ### Added
 - Tutorial in the main menu: twelve steps against a small fleet, from the first order to a sunken carrier
 - Licenses in the main menu, and LICENSES.txt beside every download: the game is free under the MIT license, and the notices of the Godot Engine and the DejaVu fonts come with it
