@@ -2011,7 +2011,7 @@ func fire_plan() -> void:
 
 func strike(pct: int) -> void:
 	if target and leads() and sim.plan_strike(me, target, pct).n > 0:
-		order({"t": "strike", "target": target.id, "pct": pct})
+		order({"t": "strike", "target": target.id, "pct": pct, "together": together})
 	else:
 		Sfx.play("deny", -6.0, 0.0)
 

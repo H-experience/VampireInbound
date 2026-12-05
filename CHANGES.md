@@ -15,6 +15,7 @@
 
 ### Changed
 - Battles begin with two scouts, no jets on strike and all others on defence, and the submarines guard the fleet
+- Strikes with aircraft, ALL AT ONCE: ships and submarines hold every missile until the strike aircraft have flown past them, then fire so that it all arrives as one wave. R, E and Q strike this way too, IN TWO WAVES keeps the old way. FIRE NOW lets everything go at once
 
 ### Fixed
 - Clicking an enemy twice no longer fires the strike: the second click landed on FIRE when the strike plan opened under the mouse. Picking targets only plans, and the missiles leave when you press FIRE or R

@@ -119,7 +119,7 @@ func _process(delta: float) -> void:
 		_plans.clear()
 		if b.target and b.leads():
 			for pct: int in [25, 50, 100]:
-				_plans[pct] = b.sim.plan_strike(b.me, b.target, pct)
+				_plans[pct] = b.sim.plan_strike(b.me, b.target, pct, b.together)
 		_replan()
 	_sliders.visible = menu and over < 0.0
 	# Text and icons are the most expensive part of a frame, and twenty or thirty times a second is enough for them.
@@ -562,7 +562,7 @@ func _planner(w: float, y: float) -> void:
 	var by := r.end.y - 112
 	var hw := (r.size.x - 32 - 16) / 3
 	var sets := [
-		["ALL AT ONCE", b.together, func() -> void: b.together = true; _replan(), "Ships hold their fire until the aircraft are in place, and everything arrives in the same seconds.\nHardest to stop, but it takes longer and the target may move away."],
+		["ALL AT ONCE", b.together, func() -> void: b.together = true; _replan(), "Ships hold their fire until the aircraft fly past them, and everything arrives in the same seconds. Also for R, E and Q.\nHardest to stop, but it takes longer and the target may move away."],
 		["IN TWO WAVES", not b.together, func() -> void: b.together = false; _replan(), "Ships fire now, the aircraft follow. Quicker, and the first wave empties the enemy's launchers."],
 		["FIGHTER ESCORT", b.escort, func() -> void: b.escort = not b.escort; _replan(), "Fighters on strike duty fly ahead of the aircraft that carry the missiles. Off: they stay on board."]]
 	for i in 3:

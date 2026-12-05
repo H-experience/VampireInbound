@@ -769,7 +769,8 @@ func _strike(r: Rect2) -> void:
 		var can: bool = p.n > 0
 		var heat: float = [1.0, 0.75, 0.55][i]
 		h.button("go%d" % i, q, Color(heat, 0.3 * heat, 0.18 * heat), can and i == 0, can, b.strike.bind(pct), Callable(),
-			_when(p) + "Fires %s of everything that reaches the target. Ships fire at once. Jets form up and follow as one big wave.\nFiring gives your position away, and empty launchers take time to refill." % ["all", "half", "a quarter"][i])
+			_when(p) + "Fires %s of everything that reaches the target. %s\nFiring gives your position away, and empty launchers take time to refill." % [["all", "half", "a quarter"][i],
+			"Jets form up, ships fire as they fly past, and it all arrives together." if p.get("hold", false) else "Ships fire at once. Jets form up and follow as one big wave."])
 		var y := bh * 0.5 + 6
 		h.txt(q.position + Vector2(9, y + 1), "%d%%" % pct, 19, Color.WHITE if can else Hud.DIM, Hud.BOLD)
 		cap(Vector2(q.end.x - 6, q.get_center().y - 10), ["R", "E", "Q"][i], Hud.INK if can else Hud.DIM)
@@ -811,12 +812,18 @@ func _progress(r: Rect2) -> void:
 	var wait: int = maxi(0, op.fire - t) / Sim.TPS
 	var what := "FIRING  %d of %d" % [o.fired, o.fired + o.left]
 	var why := "Everybody fires so that it all arrives together."
+	var held: bool = op.get("stack", false) and not op.get("now", false) and o.tubes > 0
 	if o.fired == 0 and o.deck > 0:
 		what = "TAKING OFF  %d of %d" % [op.jets - o.deck, op.jets]
-		why = "The ships hold %d missiles until the jets are in place." % o.tubes if o.tubes else "First missiles in %d s." % wait
+		if held: why = "The ships hold %d missiles until the aircraft fly past them." % o.tubes
+		else: why = "First missiles in %d s." % wait
 	elif o.fired == 0:
 		what = "FORMING UP  %d" % o.up if o.up else "SHIPS READY"
-		why = "First missiles in %d s, the slowest go first." % wait if wait else "Closing in until the target is in reach."
+		if held: why = "Ships fire as the aircraft fly past them, so it all arrives as one wave."
+		elif not wait: why = "Closing in until the target is in reach."
+		else: why = "First missiles in %d s, the slowest go first." % wait if o.tubes else "The aircraft fire in %d s." % wait
+	elif held:
+		why = "%d missiles wait on ships until the aircraft fly past." % o.tubes
 	elif o.tubes == 0 and o.up + o.deck > 0:
 		why = "%d aircraft still have to get in reach." % (o.up + o.deck)
 	h.txt(r.position + Vector2(0, 14), what, LOW, Color.WHITE, Hud.BOLD)
