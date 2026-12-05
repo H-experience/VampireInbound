@@ -103,4 +103,8 @@ func _go() -> void:
 
 func _end(why: String) -> void:
 	_say("FAIL " + why if why else "done")
+	if _a.film:      # The last pictures are still being written.
+		RenderingServer.frame_post_draw.disconnect(_frame)
+		await get_tree().create_timer(1.0).timeout
+	Net.leave()
 	get_tree().quit(1 if why else 0)

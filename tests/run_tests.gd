@@ -309,6 +309,7 @@ func _checks() -> void:
 
 	_journal()
 	_teams()
+	_opening()
 
 	print("Teams")
 	var players := []
@@ -323,6 +324,26 @@ func _checks() -> void:
 
 
 ## Everything the debrief says has to agree with the battle itself.
+## The own fleet starts as the settings say: two scouts, nobody on strike, the rest defends, submarines guard.
+func _opening() -> void:
+	var was: Dictionary = Sfx.start.duplicate()
+	for nation: String in Data.NATIONS:
+		for want: Array in [[2, 0, false], [0, 3, true], [8, 12, false]]:
+			Sfx.start = {"scouts": want[0], "strike": want[1], "hunt": want[2]}
+			var sim := Sim.new([{"team": 0, "nation": nation}, {"team": 1, "nation": Match.other(nation)}], 3)
+			var f: Sim.Fleet = sim.fleets[0]
+			for o: Dictionary in Battle.opening(f): sim.order(0, o)
+			sim.step()
+			var free := f.planes.filter(func(p: Sim.Jet) -> bool: return not p.aew and not p.asw and not p.raid)
+			var n := func(r: int) -> int: return free.filter(func(p: Sim.Jet) -> bool: return p.role == r).size()
+			var sc := mini(want[0], free.size())
+			var st := mini(want[1], free.size() - sc)
+			check(n.call(Sim.Role.SCOUT) == sc and n.call(Sim.Role.STRIKE) == st and n.call(Sim.Role.DEFEND) == free.size() - sc - st and f.hunt == want[2],
+				"%s starts with %d scouts, %d on strike, %d defend of %d, subs %s" % [nation, n.call(Sim.Role.SCOUT), n.call(Sim.Role.STRIKE), n.call(Sim.Role.DEFEND), free.size(), "hunt" if f.hunt else "guard"])
+			sim.dispose()
+	Sfx.start = was
+
+
 func _teams() -> void:
 	print("Several fleets on each side")
 	var s := duel(3, 4)

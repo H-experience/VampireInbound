@@ -212,7 +212,8 @@ func _ready() -> void:
 		Art.nations(link.players())
 		names = admirals_of(link)
 		if not journal: journal = new_journal(sim, link)
-		if sim.tick == 0: order({"t": "air", "scout": 30, "defend": 35})
+		if sim.tick == 0:
+			for o: Dictionary in opening(me): order(o)
 	else:
 		var other: String = "russia" if config.nation == "usa" else "usa"
 		var players := []
@@ -228,7 +229,9 @@ func _ready() -> void:
 			admirals.append(Admiral.new(sim, 0, config.level, seed_ + players.size()))
 			reveal = true
 			journal.watched()
-		sim.order(0, {"t": "air", "scout": 30, "defend": 35})
+		if config.get("watch", false): sim.order(0, {"t": "air", "scout": 30, "defend": 35})
+		else:
+			for o: Dictionary in opening(me): sim.order(0, o)
 	water = ColorRect.new()
 	water.position = -Vector2(2500, 2500)
 	water.size = SIZE + Vector2(5000, 5000)
@@ -341,6 +344,17 @@ static func admirals_of(m: Match) -> Array:
 		if n > 1 and all[i] == "Computer":
 			all[i] = "Computer %d" % all.count("Computer")
 	return all
+
+
+## How the player's own fleet starts, see Sfx.start: so many scouts and jets for a strike, all others defend; submarines guard or hunt.
+static func opening(f: Sim.Fleet) -> Array:
+	var n := f.planes.filter(func(p: Sim.Jet) -> bool: return not p.aew and not p.asw and not p.raid).size()
+	if n == 0: return [{"t": "subs", "hunt": Sfx.start.hunt}]
+	var scouts := mini(int(Sfx.start.scouts), n)
+	var strike := mini(int(Sfx.start.strike), n - scouts)
+	var s := roundi(scouts * 100.0 / n)      # Sim._assign_roles() makes jets of it again.
+	var k := roundi(strike * 100.0 / n)
+	return [{"t": "air", "scout": s, "defend": 100 - s - k}, {"t": "subs", "hunt": Sfx.start.hunt}]
 
 
 func who(f: Sim.Fleet) -> String:

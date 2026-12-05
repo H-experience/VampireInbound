@@ -928,7 +928,7 @@ func _box(r: Rect2, label: String, f: Callable) -> void:
 
 func _menu(w: float, h: float) -> void:
 	draw_rect(Rect2(0, 0, w, h), Color(0, 0.02, 0.04, 0.65))
-	var r := Rect2(w / 2 - 250, h / 2 - 304, 500, 580)
+	var r := Rect2(w / 2 - 250, h / 2 - 320, 500, 614)
 	plate(r)
 	txt(r.position + Vector2(0, 50), "THE BATTLE GOES ON" if b.linked() else "PAUSED", 30, GREEN, BOLD, 1, 500)
 	_sliders.position = r.position + Vector2(40, 308)

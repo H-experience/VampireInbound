@@ -249,7 +249,7 @@ func _draw() -> void:
 	draw_line(li.position + Vector2(8, 26), li.position + Vector2(li.size.x - 8, 26), Color(0.55, 0.7, 0.72, 0.6 if li.has_point(m) else 0.3), 1.0)
 	_hot.append([li, licenses])
 	_txt(Vector2(li.end.x + 14, h - 18), "Free fan project, not affiliated with or endorsed by any manufacturer, navy or government.", 15, Color(0.42, 0.55, 0.57), 0.0, false)
-	_keys(Vector2(w / 2, 978))
+	_keys(Vector2(w / 2, 1010))
 
 
 ## The keys, as they are drawn in the battle.

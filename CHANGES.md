@@ -8,6 +8,10 @@
 - In a quick match every player can pause three times, for at most a minute each
 - Multiplayer works with a short code through the server, also in the browser
 - Licenses page: what the server sees and that it keeps nothing
+- Settings, "Start": how many jets scout and how many wait for a strike when a battle begins, and whether the submarines guard or hunt
+
+### Changed
+- Battles begin with two scouts, no jets on strike and all others on defence, and the submarines guard the fleet
 
 ## [0.11.3] - 2026-12-05
 

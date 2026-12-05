@@ -41,6 +41,8 @@ var level := {"music": VOLUME.music, "sfx": VOLUME.sfx, "shake": 0.5,      ## 0 
 	"names": 1.0, "log_kill": 1.0, "log_damage": 0.0, "log_stop": 0.0, "log_ours": 1.0, "log_theirs": 1.0, "first": 1.0, "window": 1.0, "seek": 0.0}      # Only on or off.
 const SETTINGS := 2        ## Version of the saved settings. 2: nameplates are on by default, also for those who saved before.
 var last := {"side": "usa", "level": "easy"}      ## What was played last. A new player starts with the easy level.
+var start := {"scouts": 2, "strike": 0, "hunt": false}      ## How the own fleet starts a battle, see Battle.opening().
+const MOST := {"scouts": 8, "strike": 12}
 var keep := true           ## Off in the lab and the tests: they must not touch the settings of the player.
 var voices: Array[Voice] = []
 var _sounds := {}          ## Both "hit" and "far_hit".
@@ -104,6 +106,8 @@ func _ready() -> void:
 		if Data.NATIONS.has(side): last.side = side
 		if Admiral.LEVELS.has(hard): last.level = hard
 		if int(cfg.get_value("settings", "version", 1)) < 2: level.names = 1.0
+		for k: String in MOST: start[k] = clampi(int(cfg.get_value("start", k, start[k])), 0, MOST[k])
+		start.hunt = bool(cfg.get_value("start", "hunt", false))
 	_apply()
 	for key: String in KINDS:
 		_sounds[key] = _load(key, KINDS[key][0])
@@ -162,6 +166,7 @@ func save() -> void:
 	for k: String in level:
 		cfg.set_value("settings", k, level[k])
 	for k: String in last: cfg.set_value("last", k, last[k])
+	for k: String in start: cfg.set_value("start", k, start[k])
 	cfg.set_value("settings", "version", SETTINGS)
 	cfg.save(FILE)
 
