@@ -37,7 +37,7 @@ func _ready() -> void:
 	Sfx.keep = false
 	for k: String in Sfx.VOLUME: Sfx.set_level(k, Sfx.VOLUME[k])      # Not what the player has set.
 	for k: String in Sfx.level:
-		if k == "names" or k.begins_with("log_"): Sfx.level[k] = 1.0 if k in ["log_kill", "log_ours", "log_theirs"] else 0.0
+		if k == "names" or k.begins_with("log_"): Sfx.level[k] = 1.0 if k in ["names", "log_kill", "log_ours", "log_theirs"] else 0.0      # As a new player has them.
 	Sfx.level.first = float(clip == "first")
 	Sfx.last = {"side": "usa", "level": "easy"}
 	left = CLIPS[clip][0]

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-05
+
+### Changed
+- Nameplates are on from the start. Alt or the box in the menu still turns them off
+
 ## [0.11.2] - 2026-12-05
 
 ### Added
