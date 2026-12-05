@@ -248,7 +248,7 @@ func _draw() -> void:
 		draw_rect(qm, Color(0.3, 0.22, 0.06) if qm.has_point(m) else Color(0.16, 0.12, 0.04, 0.94))
 		draw_rect(qm, Color(Hud.GOLD, 0.9 if on else 0.6), false, 2)
 		var n := "%d searching" % Seek.searching if Seek.searching else ("%d in 1v1 battles" % Seek.playing if Seek.playing else "against a human")
-		_txt(qm.position + Vector2(0, 29), "CANCEL THE SEARCH" if on else "QUICK MATCH 1V1  ·  " + n, 19, Hud.GOLD, 360)
+		_txt(qm.position + Vector2(0, 29), "CANCEL THE SEARCH" if on else "QUICK MATCH 1V1  ·  " + n, 17, Hud.GOLD, 360)
 		_hot.append([qm, quick])
 	var v := "Version %s" % ProjectSettings.get_setting("application/config/version")
 	_txt(Vector2(w - 24 - _wide(v, false), h - 18), v, 17, Color(0.45, 0.58, 0.6), 0.0, false)

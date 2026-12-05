@@ -88,7 +88,7 @@ func _start_row() -> void:
 		draw_rect(q, Color(0, 0, 0, 0.5))
 		draw_rect(q, Color(1, 1, 1, 0.35), false, 1.5)
 		var t: String = ("Subs: hunt" if Sfx.start.hunt else "Subs: guard") if b[1] == "hunt" else ("-" if b[2] < 0 else "+")
-		draw_string(Hud.BOLD, Vector2(q.position.x, q.position.y + 16), t, HORIZONTAL_ALIGNMENT_CENTER, q.size.x, 16, Hud.GOLD)
+		draw_string(Hud.BOLD, Vector2(q.position.x, q.position.y + 16), t, HORIZONTAL_ALIGNMENT_CENTER, q.size.x, 14 if b[1] == "hunt" else 16, Hud.GOLD)
 	draw_string(Hud.BOLD, Vector2(140, y + 16), "%d scout%s" % [Sfx.start.scouts, "" if Sfx.start.scouts == 1 else "s"], HORIZONTAL_ALIGNMENT_CENTER, 66, 15, Hud.INK)
 	draw_string(Hud.BOLD, Vector2(256, y + 16), "%d strike" % Sfx.start.strike, HORIZONTAL_ALIGNMENT_CENTER, 66, 15, Hud.INK)
 

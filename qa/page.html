@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 13</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 14</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -56,25 +56,21 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>Once approved, this goes out as 0.12.0 to GitHub and itch.io, and the quick match server stays on. Anything else?</li>
-<li>Battles against the computer ask once, after 25 seconds, whether to search for a human opponent. Three times "No thanks" and they stop asking. Too pushy, or fine?</li>
-<li>Strike, what you saw: after a strike is ordered (FIRE, or 100/50/25% / R E Q), the STRIKE box says FORMING UP. With ALL AT ONCE the ships launch their slow missiles right away so that everything arrives together, and FIRE NOW sends the rest without waiting. Should ships instead hold everything until you press FIRE NOW? Fixed already: a quick second click on an enemy no longer lands on FIRE.</li>
+<li>Once approved, this goes out as 0.12.0 to GitHub and itch.io with everything from round 13 and 14. Anything else first?</li>
+<li>Should the computer's strikes also stack (ships wait for its bombers)? That makes it harder.</li>
 </ol>
 <textarea id="overall" placeholder="Answers by number, and whatever else the tutorial should explain"></textarea>
 </main><script>
 {
-const ROUND=13;
+const ROUND=14;
 const CLIPS=[["Quick match",[
-	["quick","Two players find each other","Left: Anna presses QUICK MATCH in the main menu and waits. Right: Ben fights the computer; after a while the game asks whether he wants a human opponent, he clicks Search. Both get OPPONENT FOUND with 20 seconds to accept, then both go straight into the same 1v1 (pings beside the clock). Recorded through a relay on this PC; the same was tested through the Hetzner server."],
-	["menu","Main menu","QUICK MATCH 1V1 under SET SAIL, with how many are searching. The settings moved up a bit and the keys down."],
-	["debrief","Debrief","Recordings never talk to the real server, so the Quick match button after battles against the computer is missing here; in the real game it sits next to Fight again."]]],
- ["Start of a battle",[
-	["settings","Settings","New rows: Quick match (search in every battle) and Start: scouts and strike jets at the start, and whether submarines guard or hunt. Default 2 scouts, 0 strike, subs guard."],
-	["paused","Pause menu","The same settings in the pause menu, which grew a bit. At the start the AIR panel shows 2 scouts, 24 defenders, 0 strike, and the subs are on GUARD."]]],
- ["Strike plan",[
-	["plan","Picking targets","Clicking an enemy only plans the strike. A quick second click, which used to land on FIRE when the plan opened under the mouse, does nothing now. Missiles leave on FIRE or R. The 100/50/25% buttons in the STRIKE box still fire at once, as before."]]],
- ["Licenses",[
-	["licenses","Licenses page","A privacy note at the top: what the quick match server sees (address and name, only while connected) and that it keeps nothing."]]]];
+	["quick","Search, ask, accept, surrender","Left: Anna searches from the menu; a line under the search bar says she can fight the computer meanwhile. Right: Ben fights the computer and is asked, because somebody is searching now (buttons Search, Every battle, Not now, Never ask again; never lasts until the game is closed). Both wanted the USA, so the server drew the sides. Near the end Anna surrenders from the menu with a second click: DEFEAT for her, VICTORY for Ben."],
+	["menu","Main menu","RANDOM on the seam above the two sides: SET SAIL then draws a side, and in a quick match it is no wish at all. A side you pick is only a wish there too: you get it when the other wants the other side or RANDOM, otherwise the server draws."]]],
+ ["Menu in a battle",[
+	["settings","Pause menu","Surrender beside New battle (a second click makes sure). In a quick match: Continue, Surrender, and Leave: you lose. Leaving a quick match counts as surrendering. In a team only the last fleet with a carrier decides."]]],
+ ["Strikes stack",[
+	["plan","Planned strike, ALL AT ONCE","Russia plans a strike with Granit ships and Tu-22M3s. The ships hold everything while the bombers form up (the box says so), fire when the bombers fly past them, and Granits and Kh-22s arrive as one wave. FIRE NOW in the box sends everything planned at once."],
+	["strike_rus","Quick strike with R","R, E and Q now follow the planner's ALL AT ONCE setting (the default). Kuznetsov fires as the bombers pass her while Kirov, further forward, still holds. IN TWO WAVES keeps the old way: ships at once, jets later. The computer still strikes in two waves."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});
