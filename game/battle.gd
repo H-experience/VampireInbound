@@ -60,6 +60,7 @@ var aim: Array = []                       ## Its targets: [ship, share]
 var fire: Dictionary = {}                 ## Missiles per kind of shooter; all of them where nothing is set.
 var together := true
 var escort := true
+var aimed := -99.0                        ## When a click on the sea last opened or changed the plan, in seconds of real time.
 var _stay := true                         ## The view stays with the fleet.
 var _cam_was := Vector2.INF
 var _zoom_was := 0.0
@@ -1959,6 +1960,7 @@ func _click(p: Vector2) -> void:
 	var best := _ship_at(p)
 	if best and best.team != me.team:
 		aim_at(best)
+		aimed = Time.get_ticks_msec() / 1000.0
 		Sfx.play("contact", -10.0, 0.0)
 	else:
 		picked = best if best and not ally(best) else null

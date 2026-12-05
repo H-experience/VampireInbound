@@ -13,6 +13,9 @@
 ### Changed
 - Battles begin with two scouts, no jets on strike and all others on defence, and the submarines guard the fleet
 
+### Fixed
+- Clicking an enemy twice no longer fires the strike: the second click landed on FIRE when the strike plan opened under the mouse. Picking targets only plans, and the missiles leave when you press FIRE or R
+
 ## [0.11.3] - 2026-12-05
 
 ### Changed
