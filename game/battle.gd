@@ -105,6 +105,8 @@ var kills: Array = []                     ## The kill log: {t, kind, lost: team,
 var names_held := false                   ## Alt is down.
 var _alt_at := -9.0
 var frozen_hud := false                   ## For recordings: ignore the real mouse.
+var _grab := Vector2.INF                   ## Where the left button went down on the sea: dragging from there moves the view (for fingers).
+var _panning := false
 
 var water: ColorRect
 var foam: Puffs
@@ -1882,9 +1884,19 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
 			set_marker(get_canvas_transform().affine_inverse() * e.position)
 		elif e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_grab = e.position
+			_panning = false
 			_click(get_canvas_transform().affine_inverse() * e.position)
+		elif e.button_index == MOUSE_BUTTON_LEFT:
+			_grab = Vector2.INF
 	elif e is InputEventMouseMotion and _drag:
 		cam.position -= e.relative / cam.zoom.x
+	elif e is InputEventMouseMotion and _grab != Vector2.INF and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		if not _panning and e.position.distance_to(_grab) > Touch.STILL: _panning = true
+		if _panning:
+			cam.position -= e.relative / cam.zoom.x
+			_clamp_cam()
+			director.touched()
 	elif e is InputEventKey and e.keycode == KEY_ALT:
 		if e.echo:
 			return

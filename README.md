@@ -18,6 +18,7 @@ You never order a single ship or jet, you only decide where the fleet goes, what
     godot --resolution 1600x900 res://qa/teams.tscn -- --size=4   pictures of a battle with several fleets on each side, see qa/teams.gd
     godot --headless res://tests/same.tscn                      plays six battles and prints their fingerprints, to compare two versions
     godot --headless --fixed-fps 60 --disable-vsync res://tests/tutorial.tscn     plays the tutorial through on both sides
+    godot --headless res://tests/touch.tscn                     a battle with fingers only
 
 The unit pictures are rendered from models written in Python (`art/ships.py`, `planes.py`, `missiles.py`). After a change:
 
@@ -76,6 +77,8 @@ Windows for tests and recordings: `python3 tools/aside.py <arguments for godot>`
 The loading screen: `game/loading.gd` goes from the menu to the battle. It loads pictures in threads and lets the driver compile one shader after the other; it only shows a page if that takes longer than 0.3 s. A battle works without it, so tests, the lab and "Fight again" start `battle.tscn` directly. `user://shaders.txt` remembers which shaders were compiled before.
 
 The tutorial: "Tutorial" in the main menu starts `game/tutorial.gd`, a `Guide` that goes through its steps one after the other (`T`, `_done`, `line`) in a panel above the bar. The enemy is a small fleet (`"small"` in the players of `Sim.new`: one escort, half the wing, no submarine) without a computer admiral; the tutorial orders it to wait east of the middle and to fire one salvo after FIND, so DEFEND has something to show. Those orders go through `Sim.order()`, so the journal plays it again. `tests/tutorial.tscn` plays it through, the lab clip `tutorial` shows it.
+
+Touch screens work, but nothing is made for them: Godot turns one finger into the left mouse button, `game/touch.gd` (an autoload) makes a long press a right-click and a pinch the wheel, and a finger dragged over the sea moves the view (`_grab` in `Battle._unhandled_input`). Keys without a button have one: MENU beside the top bar is Esc, a right-click or long press on the top bar pauses.
 
 Licenses: `game/licenses.gd` puts the notices together (this game, DejaVu, Godot and everything Godot is made of) for the page in the menu, and `tools/notices.gd` writes the same text as `LICENSES.txt` beside every build (release workflow and `tools/itch.sh`). Pictures, models, sounds and music are all made by the code in `art/` and `tools/`, so the fonts and the engine are the only things from outside. Names of real hardware are only used to describe it; the menu and the itch.io page say that the game is not affiliated with anybody.
 

@@ -1578,7 +1578,7 @@ func _tutorial(m: Control) -> void:
 	top.add_child(dot)
 	dot.position = Vector2(1300, 560)
 	var goal := [dot.position]
-	var todo := [-1, 0.0, Callable()]      # The step, when to act, what.
+	var todo := [-1, 0.0, Callable(), ""]      # The step, when to act, what, which button.
 	at(0.8, func() -> void: goal[0] = m._hot[6][0].get_center())
 	at(2.8, func() -> void:
 		m.queue_free()
@@ -1588,11 +1588,7 @@ func _tutorial(m: Control) -> void:
 		b.frozen_hud = true
 		goal[0] = Vector2(1180, 520))
 	var hot := func(tip: String) -> void:
-		for h: Array in b.hud._hot:
-			if h[3].contains(tip):
-				goal[0] = h[0].get_center()
-				todo[2] = h[1]
-				return
+		todo[3] = tip      # Found once the HUD has drawn it.
 	var fast := func(n: int) -> void:
 		for i in n: b._process(1.0 / 60.0)
 	follow = func() -> void:
@@ -1604,6 +1600,13 @@ func _tutorial(m: Control) -> void:
 			Tutorial.T.FIND: fast.call(3)
 			Tutorial.T.DEFEND: fast.call(0 if b.inbound > 0 else 3)
 			Tutorial.T.WIN: fast.call(0 if b.sim.missiles.any(func(x: Sim.Missile) -> bool: return x.team == 0) else 3)
+		if todo[3] != "":
+			for h: Array in b.hud._hot:
+				if h[3].contains(todo[3]):
+					goal[0] = h[0].get_center()
+					todo[2] = h[1]
+					todo[3] = ""
+					break
 		if g.at == Tutorial.T.LOOK and t > todo[1]:
 			b.cam.position += Vector2(9, -3)
 			b.cam.zoom *= 0.997

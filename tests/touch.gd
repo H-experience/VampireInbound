@@ -1,0 +1,84 @@
+extends Node
+## A battle with fingers only: a long press sails, a drag moves the view, a pinch zooms, a long press on the top bar pauses.
+## godot --headless res://tests/touch.tscn
+
+var fails := 0
+var b: Battle
+
+
+func check(ok: bool, what: String) -> void:
+	print("  ok    " if ok else "  FAIL  ", what)
+	if not ok: fails += 1
+
+
+func frames(n := 1) -> void:
+	for i in n: await get_tree().process_frame
+
+
+func wait(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+
+func finger(i: int, p: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = win(p)
+	e.pressed = down
+	Input.parse_input_event(e)
+	await frames(2)
+
+
+func slide(i: int, from: Vector2, to: Vector2, steps := 12) -> void:
+	for s in steps:
+		var e := InputEventScreenDrag.new()
+		e.index = i
+		var p := from.lerp(to, (s + 1.0) / steps)
+		e.relative = (win(to) - win(from)) / steps
+		e.position = win(p)
+		Input.parse_input_event(e)
+		await frames(1)
+
+
+## Fingers touch the window, which is smaller than the game when the game is scaled.
+func win(p: Vector2) -> Vector2:
+	return get_tree().root.get_final_transform() * p
+
+
+func _ready() -> void:
+	Journal.keep = false
+	Battle.config = {"nation": "usa", "level": "easy", "seed": 5, "mood": "day"}
+	b = load("res://game/battle.tscn").instantiate()
+	add_child(b)
+	await frames(5)
+	var top := Vector2(b.hud.size.x / 2, 20)
+	await finger(0, top, true)
+	await wait(0.8)
+	await finger(0, top, false)
+	check(b.paused, "a long press on the top bar pauses")
+	var menu := Vector2(b.hud.size.x / 2 - 198 - 45, 20)
+	await finger(0, menu, true)
+	await finger(0, menu, false)
+	check(b.hud.menu, "MENU opens the menu")
+	b._key(KEY_ESCAPE)
+	await frames(2)
+	check(not b.hud.menu and not b.paused, "Esc closes it again")
+	var sea := Vector2(700, 300)
+	var marker := Vector2(b.me.mx, b.me.my)
+	await finger(0, sea, true)
+	await wait(0.8)
+	await finger(0, sea, false)
+	check(Vector2(b.me.mx, b.me.my) != marker, "a long press on the sea sails there")
+	var cam := b.cam.position
+	await finger(0, sea, true)
+	await slide(0, sea, sea + Vector2(-300, 120))
+	await finger(0, sea + Vector2(-300, 120), false)
+	check(b.cam.position.distance_to(cam) > 100.0, "dragging a finger moves the view")
+	var zoom := b.cam.zoom.x
+	await finger(0, Vector2(600, 300), true)
+	await finger(1, Vector2(800, 300), true)
+	await slide(1, Vector2(800, 300), Vector2(1000, 300))
+	await finger(1, Vector2(1000, 300), false)
+	await finger(0, Vector2(600, 300), false)
+	check(b.cam.zoom.x > zoom * 1.3, "spreading two fingers zooms in (%.2f to %.2f)" % [zoom, b.cam.zoom.x])
+	print("All good" if fails == 0 else "%d failed" % fails)
+	get_tree().quit(1 if fails else 0)

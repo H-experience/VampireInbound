@@ -168,7 +168,7 @@ func draw(w: float, y: float, _s: String) -> void:
 	var h := b.hud
 	var lines := line().split("\n")
 	var wide := WIDE
-	for l: String in lines: wide = maxf(wide, h.command.wide(l, 18) + 40.0)
+	for l: String in lines: wide = maxf(wide, h.command.wide(l, 18) + 40.0 + (170.0 if at == T.HELLO else 0.0))      # Room for BEGIN.
 	var r := Rect2(w / 2 - wide / 2, y - 14 - HIGH, wide, HIGH)
 	h._cover.append(r)
 	h.draw_rect(r, Color(0.03, 0.08, 0.1, 0.92))

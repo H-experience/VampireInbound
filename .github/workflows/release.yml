@@ -131,6 +131,8 @@ jobs:
           godot --headless res://tests/net.tscn
           godot --headless --fixed-fps 60 --disable-vsync res://tests/tutorial.tscn | tee tutorial.txt
           grep -x "All good" tutorial.txt
+          godot --headless res://tests/touch.tscn | tee touch.txt
+          grep -x "All good" touch.txt
 
       - name: Build
         if: env.TAG != ''
