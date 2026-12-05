@@ -816,11 +816,12 @@ func _progress(r: Rect2) -> void:
 	if o.fired == 0 and o.deck > 0:
 		what = "TAKING OFF  %d of %d" % [op.jets - o.deck, op.jets]
 		if held: why = "The ships hold %d missiles until the aircraft fly past them." % o.tubes
-		else: why = "The ships hold %d missiles until the jets are in place." % o.tubes if o.tubes else "First missiles in %d s." % wait
+		else: why = "First missiles in %d s." % wait
 	elif o.fired == 0:
 		what = "FORMING UP  %d" % o.up if o.up else "SHIPS READY"
 		if held: why = "Ships fire as the aircraft fly past them, so it all arrives as one wave."
-		else: why = "First missiles in %d s, the slowest go first." % wait if wait else "Closing in until the target is in reach."
+		elif not wait: why = "Closing in until the target is in reach."
+		else: why = "First missiles in %d s, the slowest go first." % wait if o.tubes else "The aircraft fire in %d s." % wait
 	elif held:
 		why = "%d missiles wait on ships until the aircraft fly past." % o.tubes
 	elif o.tubes == 0 and o.up + o.deck > 0:
