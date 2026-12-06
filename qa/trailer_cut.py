@@ -170,7 +170,7 @@ hot = total - GAME_AT
 mix.append(f"[2:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{hot:.2f},volume=0.7,afade=t=out:st={hot - 2.5:.2f}:d=2.5,"
            f"adelay={int(GAME_AT * 1000)}|{int(GAME_AT * 1000)}[hot]")
 labels += ["[calm]", "[hot]"]
-mix.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=first,alimiter=limit=0.95[a]")
+mix.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=first,alimiter=limit=0.95,loudnorm=I=-14:TP=-1:LRA=7,aresample=48000[a]      # YouTube loudness; lifts the quiet film opening")
 run(*inputs, "-filter_complex", ";".join(mix), "-map", "0:v", "-map", "[a]", "-c:v", "copy", *A, "-movflags", "+faststart", SRC / "trailer.mp4")
 print(f"trailer {total:.1f}s  game at {GAME_AT:.1f}s")
 for (n, t0) in cues: print(f"  {n:12} {t0:6.2f}")
