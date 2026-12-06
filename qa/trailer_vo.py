@@ -15,21 +15,11 @@ IVAN = "ru_RU-denis-medium"    # Su-33.
 
 # name, voice, text, speed (lower is faster)
 LINES = [
-    ("rio_bandit", RIO, "Bandit, nose, twenty miles, hot.", 0.9),
     ("pilot_fox3", PILOT, "Fox three.", 0.95),
-    ("ivan_lit", IVAN, "Засветился! Пуск по мне!", 0.8),
-    ("ivan_notch", IVAN, "Ухожу вниз.", 0.85),
-    ("rio_trashed", RIO, "Trashed. He notched it.", 0.9),
+    ("ivan_blyat", IVAN, "Блядь!", 0.9),
+    ("rio_flares", RIO, "Flares! Flares!", 0.75),
+    ("ivan_suka", IVAN, "Сука!", 0.9),
     ("pilot_shit", PILOT, "Shit.", 1.0),
-    ("pilot_merged", PILOT, "Merged. Tally one.", 0.9),
-    ("ivan_pusk", IVAN, "Захват. Пуск!", 0.8),
-    ("rio_flares", RIO, "Missile, six o'clock! Flares, flares! Break right!", 0.8),
-    ("ivan_cyka", IVAN, "Сука, мимо прошла, блядь.", 0.85),
-    ("pilot_guns", PILOT, "Guns, guns!", 0.85),
-    ("rio_jink", RIO, "Jink! Jink!", 0.8),
-    ("rio_head", RIO, "He's coming around. Head on!", 0.85),
-    ("ivan_davai", IVAN, "Ну давай, давай.", 0.9),
-    ("pilot_here", PILOT, "Here we go.", 0.95),
 ]
 
 # Radio: narrow band, a little crunch, squelch clicks, hiss.

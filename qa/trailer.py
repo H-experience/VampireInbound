@@ -15,7 +15,7 @@ FILMS = {"reel": ["res://qa/reel.tscn", "--", "--seed=501", "--mood=dusk", "--fi
 for name in sys.argv[1:]:
     raw = OUT / f"{name}.avi"
     run = aside.run(["--path", ROOT, "--disable-vsync", "--resolution", "1920x1080", "--write-movie", raw, "--fixed-fps", "60",
-                     *FILMS.get(name, ["res://qa/lab.tscn", "--", f"--clip={name}"])], capture_output=True, text=True, timeout=2400)
+                     *FILMS.get(name, ["res://qa/lab.tscn", "--", f"--clip={name}", *(["--hires"] if name.startswith("f_") else [])])], capture_output=True, text=True, timeout=2400)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-c:v", "libx264", "-crf", "14", "-preset", "medium",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", OUT / f"{name}.mp4"], check=True)
     raw.unlink()
