@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 10</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 16</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -56,15 +56,14 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>Once approved, this goes out as 0.11.3 to GitHub and itch.io. Anything else to go with it?</li>
+<li>Rounds 13 to 15 were all good. If this one is too, 0.12.0 goes out to GitHub and itch.io. Anything else first?</li>
 </ol>
 <textarea id="overall" placeholder="Answers by number, and whatever else the tutorial should explain"></textarea>
 </main><script>
 {
-const ROUND=12;
-const CLIPS=[["Nameplates on by default",[
-	["menu","Main menu","The Nameplates box is ticked from the start. Players who saved their settings before get them switched on once; whoever turns them off afterwards keeps them off."],
-	["battle","A battle","What a new player sees now: names on every ship, aircraft and missile. Alt still hides them while held, Alt twice turns them off. Too busy in a big fight?"]]]];
+const ROUND=16;
+const CLIPS=[["The computer stacks",[
+	["ai_stack","Russia strikes you, Normal","You play the USA. The computer (as on Normal and Hard) sends Granit ships and four Tu-22M3s at your carrier: the ships hold until the bombers fly past them (around 0:38), then everything comes in as one wave. On Easy it still fires in two waves. 60 computer battles on Normal: USA 33, Russia 27 (before 28 to 32), within chance."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

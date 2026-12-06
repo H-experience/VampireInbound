@@ -57,7 +57,7 @@ class Ship:
 	var asm := ""
 	var asm_n := 0
 	var asm_max := 0
-	var asm_queue: Array = []   ## [tick, weapon, target ship, arrival fan]
+	var asm_queue: Array = []   ## [tick, weapon, target ship, arrival fan, planned tick]. The tick is HELD while it waits for the aircraft.
 	var sams: Array = []        ## [weapon, rounds, max, interval, next shot]
 	var ciws := 0
 	var gun: Array = []
@@ -209,6 +209,7 @@ class Missile:
 class Fleet:
 	var id: int
 	var team: int
+	var gave_up := false        ## Has surrendered. When every fleet of a team has, the team has lost.
 	var nation: String
 	var small := false          ## The tutorial's enemy: one escort, half the wing, no submarine.
 	var face: int               ## 1 looks right, -1 looks left.
@@ -232,7 +233,7 @@ class Fleet:
 	var blocked := {}           ## Spots with a burnt-out jet on them: the tick they are free again.
 	var trap_free := 0
 	var arrivals := 0
-	var op := {}                ## The strike under way: {from: tick ordered, fire: first launch, first, hit: when the ships' and the last missiles should arrive, n, jets, asm: fired before it}
+	var op := {}                ## The strike under way: {from: tick ordered, fire: first launch, first, hit: when the ships' and the last missiles should arrive, n, jets, asm: fired before it, stack: ships wait for the aircraft, held: some still do}
 	var care := -1              ## The ship the admiral looks after, and the section everybody is sent to.
 	var care_cell := -1
 	var alive := true
@@ -251,6 +252,7 @@ var shells: Array = []             ## [tick it lands, target, damage, whose]
 var zones: Array = []              ## {x, y, owner, by, t}
 var events: Array = []             ## For graphics and sound. Never read by the battle itself.
 var winner := -1
+var surrendered := -1              ## The team that gave up, or -1.
 var _orders: Array = []
 var log: Array = []                ## Every order with its tick: a complete replay.
 var _rng: int
@@ -390,6 +392,12 @@ func _run_orders() -> void:
 					if t and t.team != f.team:
 						aim.append([t, clampi(a[1], 1, 9)])
 				_salvo(f, plan_salvo(f, aim, o.fire, o.together, o.escort), o.together)
+			"surrender":
+				f.gave_up = true
+				if not fleets.any(func(x: Fleet) -> bool: return x.team == f.team and x.alive and not x.gave_up):
+					winner = 1 - f.team
+					surrendered = f.team
+					events.append(["over", winner, "surrender"])
 			"recall":
 				_recall(f)
 			"now":
@@ -397,7 +405,7 @@ func _run_orders() -> void:
 			"strike":
 				var t := ship_by_id(o.target)
 				if t and t.team != f.team and not t is Sub:
-					_strike(f, t, clampi(o.pct, 1, 100))
+					_strike(f, t, clampi(o.pct, 1, 100), o.get("together", false))
 	_orders.clear()
 
 
@@ -637,8 +645,9 @@ func known(s: Ship) -> bool:
 
 
 ## What a strike would do: every shooter, when it fires, and when it all arrives.
-func plan_strike(f: Fleet, t: Ship, pct: int) -> Dictionary:
-	var out := {"n": 0, "eta": 0, "first": 0, "ships_n": 0, "ships": [], "planes": [], "escorts": [], "full": 0}
+## together: with aircraft, the ships hold their missiles until the aircraft fly past, and it all arrives at once.
+func plan_strike(f: Fleet, t: Ship, pct: int, together := false) -> Dictionary:
+	var out := {"n": 0, "eta": 0, "first": 0, "ships_n": 0, "ships": [], "planes": [], "escorts": [], "full": 0, "hold": false}
 	if not known(t):
 		return out
 	var eta := 0
@@ -655,7 +664,7 @@ func plan_strike(f: Fleet, t: Ship, pct: int) -> Dictionary:
 		out.ships.append([s, n, fly])
 		out.n += n
 		eta = maxi(eta, fly)
-	# Ships fire at once; the jets come in as a second wave of their own.
+	# Ships fire at once; the jets come in as a second wave of their own. Together, see below, it is one wave.
 	out.first = eta
 	out.ships_n = out.n
 	eta = 0
@@ -697,11 +706,15 @@ func plan_strike(f: Fleet, t: Ship, pct: int) -> Dictionary:
 	out.eta = eta if eta > 0 else out.first
 	if out.first == 0:
 		out.first = eta
+	if together and not out.planes.is_empty():
+		out.eta = maxi(out.eta, out.first)
+		out.first = out.eta
+		out.hold = out.ships_n > 0
 	return out
 
 
-func _strike(f: Fleet, t: Ship, pct: int) -> void:
-	var plan := plan_strike(f, t, pct)
+func _strike(f: Fleet, t: Ship, pct: int, together := false) -> void:
+	var plan := plan_strike(f, t, pct, together)
 	if plan.n == 0:
 		return
 	f.stat.strikes += 1
@@ -715,7 +728,7 @@ func _strike(f: Fleet, t: Ship, pct: int) -> void:
 	for e: Array in plan.ships:
 		var s: Ship = e[0]
 		for i in int(e[1]):
-			s.asm_queue.append([tick + int(plan.first) - int(e[2]) + i * 5, s.asm, _share(t, near, k), _fan()])
+			_queue(s, tick + int(plan.first) - int(e[2]) + i * 5, _share(t, near, k), plan.hold)
 			k += 1
 	for e: Array in plan.planes:
 		var p: Jet = e[0]
@@ -786,7 +799,7 @@ func _next_aim(aim: Array, given: Dictionary, s: Ship, near: Ship) -> Ship:
 
 ## A strike as the admiral wants it. aim: [[ship, share], ...], fire: missiles per key of shooters(), everything where it is missing.
 func plan_salvo(f: Fleet, aim: Array, fire: Dictionary, together: bool, escort: bool) -> Dictionary:
-	var out := {"n": 0, "eta": 0, "first": 0, "ships_n": 0, "ships": [], "planes": [], "escorts": [], "given": {}}
+	var out := {"n": 0, "eta": 0, "first": 0, "ships_n": 0, "ships": [], "planes": [], "escorts": [], "given": {}, "hold": false}
 	aim = aim.filter(func(a: Array) -> bool: return known(a[0]) and not a[0] is Sub)
 	if aim.is_empty():
 		return out
@@ -841,6 +854,7 @@ func plan_salvo(f: Fleet, aim: Array, fire: Dictionary, together: bool, escort: 
 	if together:
 		out.eta = maxi(out.eta, out.first)
 		out.first = out.eta
+		out.hold = out.ships_n > 0 and not out.planes.is_empty()
 	if out.planes.is_empty():
 		out.escorts.clear()
 	return out
@@ -852,7 +866,7 @@ func _salvo(f: Fleet, plan: Dictionary, together: bool) -> void:
 	f.stat.strikes += 1
 	for e: Array in plan.ships:
 		var s: Ship = e[0]
-		s.asm_queue.append([tick + int(plan.first) - int(e[2]) + int(e[3]) * 5, s.asm, e[1], _fan()])
+		_queue(s, tick + int(plan.first) - int(e[2]) + int(e[3]) * 5, e[1], plan.hold)
 	for s in f.ships + f.subs:
 		s.asm_queue.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for e: Array in plan.planes:
@@ -865,6 +879,63 @@ func _salvo(f: Fleet, plan: Dictionary, together: bool) -> void:
 
 
 const LATE := 7 * TPS            ## Missiles climb, fan out and pick up speed: they arrive this much later than the straight way takes.
+const HELD := 1 << 40            ## The tick of a missile that waits on its ship until the aircraft have flown past.
+const GRACE := 60 * TPS          ## Held missiles go anyway this long after their planned tick, should the aircraft never come.
+
+
+## One missile for a ship's strike queue. hold: it waits for the aircraft, see _unhold().
+func _queue(s: Ship, at: int, t: Ship, hold: bool) -> void:
+	s.asm_queue.append([HELD if hold else at, s.asm, t, _fan(), at])
+
+
+## ALL AT ONCE with aircraft: ships and submarines keep their missiles until a strike aircraft on its way in has flown
+## past them (closer to the target than the ship, or already in reach of it). Then they fire so that their missiles
+## arrive with the aircraft's, never before their planned tick. With no aircraft left to wait for, they fire as planned.
+func _unhold(f: Fleet) -> void:
+	if not f.op.get("held", false):
+		return
+	var jets: Array[Jet] = []
+	var wait := false
+	for p in f.planes:
+		if p.alive and p.on_strike and p.asm_n > 0:
+			if p.st == P.AIR and _going_in(p):
+				jets.append(p)
+			else:
+				wait = true
+	var held := false
+	for s in f.ships + f.subs:
+		var q: Array = s.asm_queue
+		if q.is_empty() or q[0][0] != HELD:
+			continue
+		var lands := -1
+		if (jets.is_empty() and not wait) or tick >= int(q[0][4]) + GRACE:
+			lands = 0
+		for p in jets:
+			var t := p.target
+			var d := IMath.dist(t.lx - p.x, t.ly - p.y)
+			var reach := reach_of(p)
+			if d <= maxi(IMath.dist(t.lx - s.x, t.ly - s.y), reach + U):
+				lands = maxi(p.fire_at, tick + maxi(0, d - reach) / p.speed) + mini(reach, d) / int(_weapon[p.asm].speed)
+				f.op.hit = maxi(f.op.hit, lands + LATE)
+				break
+		if lands < 0:
+			held = true
+			continue
+		var speed := int(_weapon[s.asm].speed)
+		for i in q.size():
+			var e: Array = q[i]
+			var fly: int = IMath.dist(e[2].lx - s.x, e[2].ly - s.y) / speed
+			e[0] = maxi(maxi(int(e[4]), tick + i * 5), lands - fly + i * 5)
+		q.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	if not held:
+		f.op.held = false
+
+
+## A strike aircraft that has formed up and is on its way in, see _gather().
+func _going_in(p: Jet) -> bool:
+	var t := p.target
+	var d := IMath.dist(t.lx - p.x, t.ly - p.y) - reach_of(p) * 9 / 10
+	return d <= 0 or tick + d / p.speed >= p.fire_at - 20
 
 
 func _begin(f: Fleet, plan: Dictionary) -> void:
@@ -875,15 +946,18 @@ func _begin(f: Fleet, plan: Dictionary) -> void:
 	for p in f.planes:
 		if p.alive and p.on_strike and p.asm_n > 0:
 			fire = mini(fire, p.fire_at)
-	f.op = {"from": tick, "fire": fire, "first": tick + int(plan.first) + LATE, "hit": tick + int(plan.eta) + LATE, "n": int(plan.n), "jets": plan.planes.size(), "asm": int(f.stat.asm)}
+	f.op = {"from": tick, "fire": fire, "first": tick + int(plan.first) + LATE, "hit": tick + int(plan.eta) + LATE, "n": int(plan.n), "jets": plan.planes.size(), "asm": int(f.stat.asm), "held": plan.hold, "stack": plan.hold}
 	events.append(["strike", f.id, plan.n, plan.first, plan.eta, plan.ships_n])
 
 
-## Where the strike stands: {deck: jets still on board, up: jets in the air that have not fired, tubes: missiles waiting on ships, left: not fired yet, fired}
+## Where the strike stands: {deck: jets still on board, up: jets in the air that have not fired, tubes: missiles waiting on ships,
+## held: those of them that wait for the aircraft to fly past, left: not fired yet, fired}
 func strike_state(f: Fleet) -> Dictionary:
-	var o := {"deck": 0, "up": 0, "tubes": 0, "left": 0, "fired": 0}
+	var o := {"deck": 0, "up": 0, "tubes": 0, "held": 0, "left": 0, "fired": 0}
 	for s in f.ships + f.subs:
 		o.tubes += s.asm_queue.size()
+		if not s.asm_queue.is_empty() and s.asm_queue[0][0] == HELD:
+			o.held += s.asm_queue.size()
 	o.left = o.tubes
 	for p in f.planes:
 		if p.alive and p.on_strike and p.asm_n > 0:
@@ -931,6 +1005,7 @@ func _fire_now(f: Fleet) -> void:
 			f.op.first = mini(f.op.first, tick + fly + LATE)
 		f.op.fire = tick
 		f.op.now = true
+		f.op.held = false
 		f.op.hit = tick + late + LATE
 	events.append(["now", f.id])
 
@@ -1063,6 +1138,8 @@ func step() -> void:
 		_rebuild_sensors()
 	_detect()
 	Helm.look(self)
+	for f in fleets:
+		_unhold(f)
 	for s in ships:
 		_step_ship(s)
 	for p in planes:

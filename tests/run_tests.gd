@@ -3,6 +3,7 @@ extends Node
 ## godot --headless res://tests/run_tests.tscn -- --bots=20     AI battles for balance
 ## godot --headless res://tests/run_tests.tscn -- --load        how many missiles it can handle
 ## godot --headless res://tests/run_tests.tscn -- --sail        only how ships keep clear of each other
+## godot --headless res://tests/run_tests.tscn -- --stack       only how a strike with aircraft goes in as one wave
 
 var _fails := 0
 
@@ -16,6 +17,8 @@ func _ready() -> void:
 		_bots(int(args.bots), args.get("a", "normal"), args.get("b", "normal"), int(args.get("from", 0)), int(args.get("size", 1)))
 	elif args.has("load"):
 		_load()
+	elif args.has("stack"):
+		_stack()
 	elif args.has("sail"):
 		preload("res://tests/sailing.gd").new().run(self)
 	else:
@@ -183,6 +186,8 @@ func _checks() -> void:
 	var high := duel(7)
 	check(high.reach_of(high._add_plane(high.fleets[0], "b52h")) > high._weapon.harpoon.range, "a B-52 fires from further away than a ship")
 
+	_stack()
+
 	print("Aircraft")
 	var air := duel(9)
 	var left := [0, 0, 0]
@@ -309,6 +314,8 @@ func _checks() -> void:
 
 	_journal()
 	_teams()
+	_opening()
+	_surrender()
 
 	print("Teams")
 	var players := []
@@ -323,6 +330,142 @@ func _checks() -> void:
 
 
 ## Everything the debrief says has to agree with the battle itself.
+## ALL AT ONCE with aircraft: the ships keep their missiles until the aircraft have flown past them, and it all arrives
+## as one wave. FIRE NOW lets them go at once. IN TWO WAVES the ships fire right away, as before.
+## Russian bombers with a planned salvo, and American Hornets off the deck with R (a strike order with together).
+func _stack() -> void:
+	print("Strike stacks")
+	for mode in ["together", "now", "waves", "hornets"]:
+		var v := duel(4)
+		var side := 0 if mode == "hornets" else 1
+		var us := v.fleets[side]
+		var them := v.fleets[1 - side]
+		for p in them.planes: p.alive = false               # Nobody shoots the aircraft down.
+		for o: Sim.Sub in v.subs: o.alive = false          # And nobody sinks anybody from below.
+		for o in them.ships:
+			for g: Array in o.sams: g[1] = 0               # Nor from the target's ships.
+		var gap := 18 if mode == "hornets" else 42           # Harpoons reach 15 from the escorts ahead, Granits 60.
+		for f in v.fleets:
+			f.mx = (30 if f.team == 0 else 30 + gap) * Sim.U
+			f.my = 30 * Sim.U
+			for s in f.ships:
+				s.x = f.mx + (Sim.SLOTS[s.slot][0] * Sim.U * f.face if s.slot >= 0 else 0)
+				s.y = f.my + (Sim.SLOTS[s.slot][1] * Sim.U if s.slot >= 0 else 0)
+				s.px = s.x; s.py = s.y
+		if mode == "hornets":
+			us.air = [0, 0, 100]
+		else:
+			for k in 4: v._add_plane(us, "tu22m3")
+		for k in 600:
+			v.step(); v.events.clear()
+		var flyers := us.planes.filter(func(p: Sim.Jet) -> bool: return p.asm != "")
+		var tgt := them.carrier
+		var see := func() -> void:
+			for o: Sim.Ship in them.ships: o.seen = v.tick; o.lx = o.x; o.ly = o.y
+		see.call()
+		var plan := v.plan_strike(us, tgt, 100, true) if mode == "hornets" else v.plan_salvo(us, [[tgt, 1]], {}, mode != "waves", false)
+		var air_n: int = plan.n - plan.ships_n
+		check(plan.ships_n > 0 and air_n > 0 and plan.hold == (mode != "waves"), "%s: ships and aircraft in the plan (%d + %d)" % [mode, plan.ships_n, air_n])
+		if mode == "hornets":
+			v.order(side, {"t": "strike", "target": tgt.id, "pct": 100, "together": true})
+		else:
+			v.order(side, {"t": "salvo", "aim": [[tgt.id, 1]], "fire": {}, "together": mode != "waves", "escort": false})
+		var from := v.tick + 1
+		var seen := {}
+		var ship := []          # Ticks the ships' missiles left.
+		var air := []
+		var early := 0          # Ship missiles that left before an aircraft had flown past.
+		var ends := {"ship": [], "air": []}
+		var now_at := 0
+		var planned := 1 << 40  # When the first ship missile would have left without waiting.
+		for k in 3000:
+			see.call()
+			if mode == "now" and v.tick - from == 3 * Sim.TPS:
+				check(ship.is_empty() and v.strike_state(us).held == plan.ships_n, "now: the ships still hold everything (%d)" % v.strike_state(us).held)
+				v.order(side, {"t": "now"})
+				now_at = v.tick + 1
+			v.step(); v.events.clear()
+			if k == 0:
+				for o in us.ships + us.subs:
+					for q: Array in o.asm_queue: planned = mini(planned, q[4])
+			if v.tick == now_at:
+				check(flyers.all(func(p: Sim.Jet) -> bool: return p.fire_at <= now_at), "now: the aircraft fire as soon as they are in reach")
+			for m in v.missiles:
+				if m.kind != 0 or m.team != side: continue
+				var by_air := Data.PLANES.has(m.src)
+				if not seen.has(m.id):
+					seen[m.id] = true
+					(air if by_air else ship).append(v.tick)
+					if not by_air:
+						var d := IMath.dist(m.x - tgt.x, m.y - tgt.y)
+						var lead := 1 << 40
+						for p: Sim.Jet in flyers:
+							if p.alive and p.on_strike and p.st == Sim.P.AIR: lead = mini(lead, IMath.dist(p.x - tgt.x, p.y - tgt.y))
+						if air.is_empty() and lead > maxi(d, v.reach_of(flyers[0])) + 2 * Sim.U: early += 1
+				var e: Array = ends.air if by_air else ends.ship
+				if IMath.dist(m.x - m.target.x, m.y - m.target.y) < 6 * Sim.U and not e.has(m.id):
+					e.append_array([m.id, v.tick])
+		# Sixteen Hornets fly close to the enemy escorts, and a gun may get one of them.
+		check(ship.size() == plan.ships_n and air.size() >= air_n * 9 / 10, "%s: all fired (%d from ships, %d from aircraft)" % [mode, ship.size(), air.size()])
+		if ship.is_empty() or air.is_empty(): continue
+		var at := func(a: Array) -> Array: return range(1, a.size(), 2).map(func(i: int) -> int: return a[i])
+		var g: Array = at.call(ends.ship)
+		var a: Array = at.call(ends.air)
+		match mode:
+			"together", "hornets":
+				check(early == 0, "%s: no ship fires before the aircraft have flown past (%d did)" % [mode, early])
+				check(ship.min() >= planned and ship.min() - from > 5 * Sim.TPS, "%s: the ships hold their fire while the aircraft come (%.1f s, planned %.1f s)" % [mode, (ship.min() - from) / 20.0, (planned - from) / 20.0])
+				# The ships' missiles arrive with the aircraft's, a big launcher needs five seconds to empty. Bombers come in as one, Hornets one after the other.
+				var all: Array = g + a
+				check(not g.is_empty() and not a.is_empty() and g.max() - g.min() < 5 * Sim.TPS and g.min() >= a.min() - Sim.TPS and g.max() <= a.max() + 5 * Sim.TPS
+						and (mode == "hornets" or all.max() - all.min() < 7 * Sim.TPS and absi(g.min() - a.min()) < 3 * Sim.TPS),
+					"%s: one wave, from ships %.1f to %.1f s, from aircraft %.1f to %.1f s" % [mode, (g.min() - from) / 20.0, (g.max() - from) / 20.0, (a.min() - from) / 20.0, (a.max() - from) / 20.0])
+			"now":
+				check(ship.min() - now_at <= 2, "now: the ships fire at once (after %d ticks)" % (ship.min() - now_at))
+				check(ship.max() - now_at < 20 * 5 + 5, "now: and empty their launchers (%.1f s)" % ((ship.max() - now_at) / 20.0))
+			"waves":
+				check(ship.min() - from < 3 * Sim.TPS, "waves: the ships fire right away (%.1f s)" % ((ship.min() - from) / 20.0))
+
+
+## The own fleet starts as the settings say: two scouts, nobody on strike, the rest defends, submarines guard.
+func _opening() -> void:
+	var was: Dictionary = Sfx.start.duplicate()
+	for nation: String in Data.NATIONS:
+		for want: Array in [[2, 0, false], [0, 3, true], [8, 12, false]]:
+			Sfx.start = {"scouts": want[0], "strike": want[1], "hunt": want[2]}
+			var sim := Sim.new([{"team": 0, "nation": nation}, {"team": 1, "nation": Match.other(nation)}], 3)
+			var f: Sim.Fleet = sim.fleets[0]
+			for o: Dictionary in Battle.opening(f): sim.order(0, o)
+			sim.step()
+			var free := f.planes.filter(func(p: Sim.Jet) -> bool: return not p.aew and not p.asw and not p.raid)
+			var n := func(r: int) -> int: return free.filter(func(p: Sim.Jet) -> bool: return p.role == r).size()
+			var sc := mini(want[0], free.size())
+			var st := mini(want[1], free.size() - sc)
+			check(n.call(Sim.Role.SCOUT) == sc and n.call(Sim.Role.STRIKE) == st and n.call(Sim.Role.DEFEND) == free.size() - sc - st and f.hunt == want[2],
+				"%s starts with %d scouts, %d on strike, %d defend of %d, subs %s" % [nation, n.call(Sim.Role.SCOUT), n.call(Sim.Role.STRIKE), n.call(Sim.Role.DEFEND), free.size(), "hunt" if f.hunt else "guard"])
+			sim.dispose()
+	Sfx.start = was
+
+
+## Giving up: alone the enemy wins at once, in a team only when every fleet with a carrier has given up.
+func _surrender() -> void:
+	var sim := Sim.new([{"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}], 4)
+	for i in 40: sim.step()
+	sim.order(1, {"t": "surrender"})
+	sim.step()
+	check(sim.winner == 0 and sim.surrendered == 1 and sim.events.any(func(e: Array) -> bool: return e[0] == "over" and e.size() > 2), "1 against 1: Russia surrenders, the USA wins")
+	sim.dispose()
+	sim = Sim.new([{"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}, {"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}], 4)
+	sim.step()
+	sim.order(0, {"t": "surrender"})
+	for i in 10: sim.step()
+	check(sim.winner < 0, "2 against 2: one fleet gives up, its friend fights on")
+	sim.order(2, {"t": "surrender"})
+	sim.step()
+	check(sim.winner == 1, "when the friend gives up too, the other side wins")
+	sim.dispose()
+
+
 func _teams() -> void:
 	print("Several fleets on each side")
 	var s := duel(3, 4)

@@ -184,6 +184,7 @@ func _ready() -> void:
 	_bad()
 	_whole(1, 0)
 	_whole(2, 40)
+	_pauses()
 	print("All good" if _fails == 0 else "%d failed" % _fails)
 	get_tree().quit(_fails)
 
@@ -578,3 +579,40 @@ func _frames(host: int, guest: int, speed: int) -> void:
 	_run(p, t, 20, Callable(), 1)
 	var k: float = Battle.SPEEDS[speed]
 	check(absf(h.sim.tick - at - 400 * k) < 8 * k and g.held < 800 and h.sim.tick - g.sim.tick < 8 * k and _same(h, g), "frames of %d and %d ms at %dx: stood still for %d ms, %d turns behind, store %.1f" % [host, guest, k, g.held, h.sim.tick - g.sim.tick, g.m.cushion])
+
+
+## A quick match: three pauses each, a minute at most.
+func _pauses() -> void:
+	print("Pauses in a quick match")
+	var p := _pair(_net(30, 10, 0.0))
+	var h: Desk = p[0]
+	var g: Desk = p[1]
+	h.m.duel = true
+	g.m.duel = true
+	var t := [0]
+	_run(p, t, 10, func() -> bool: return g.m.you == 1)
+	_begin(p, t, 11, 5.0)
+	var ok := 0
+	for i in 3:
+		g.m.ask({"t": "pause", "on": true})
+		_run(p, t, 3, func() -> bool: return h.m.paused_by == "Ben" and g.m.paused_by == "Ben")
+		ok += int(h.m.paused_by == "Ben" and g.m.paused_by == "Ben")
+		g.m.ask({"t": "pause", "on": false})
+		_run(p, t, 3, func() -> bool: return h.m.paused_by == "" and g.m.paused_by == "")
+	check(ok == 3, "the guest pauses three times")
+	g.m.ask({"t": "pause", "on": true})
+	_run(p, t, 3)
+	check(h.m.paused_by == "" and h.m.log.any(func(l: Array) -> bool: return "no pauses left" in str(l[2])), "the fourth time it says no")
+	h.m.ask({"t": "pause", "on": true})
+	_run(p, t, 2)
+	check(g.m.paused_by == "Anna", "the host still has its own")
+	_run(p, t, 58)
+	check(h.m.paused_by == "Anna", "a pause lasts")
+	_run(p, t, 5)
+	check(h.m.paused_by == "" and g.m.paused_by == "", "but at most a minute")
+	var tick := h.sim.tick
+	_run(p, t, 20)
+	check(h.sim.tick > tick and _same(h, g), "then the battle goes on, the same on both")
+	g.m.order({"t": "surrender"})
+	_run(p, t, 5, func() -> bool: return h.sim.winner >= 0 and g.sim.winner >= 0)
+	check(h.sim.winner == 0 and g.sim.winner == 0 and h.sim.surrendered == 1, "the guest surrenders, both see the host win")

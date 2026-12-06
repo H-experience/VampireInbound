@@ -253,7 +253,8 @@ func _draw() -> void:
 	_t(Vector2(x, 66), "DEBRIEF" if h.winner < 0 else ("VICTORY" if won else "DEFEAT"), 50, INK if h.winner < 0 else (Hud.GREEN if won else Color(1, 0.45, 0.36)), Hud.BOLD)
 	var tx := x + _wide("DEBRIEF" if h.winner < 0 else ("VICTORY" if won else "DEFEAT"), 50, Hud.BOLD) + 28
 	_t(Vector2(tx, 44), "%s against %s, %s" % [t.nation(me), t.nation(1 - me), Battles.level(h).to_lower()], 22, INK, Hud.BOLD)
-	_t(Vector2(tx, 70), "%s %s.   %s   Battle %d" % ["You left after" if h.winner < 0 else (("The last enemy carrier was lost at" if won else "Your side lost its last carrier at") if t.teams() else ("The enemy carrier was lost at" if won else "Your carrier was lost at")), Tally.clock(h.tick), str(h.date).left(16), h.seed], LOW, DIM)
+	var gave: int = h.get("surrender", -1)
+	_t(Vector2(tx, 70), "%s %s.   %s   Battle %d" % ["You left after" if h.winner < 0 else ("The enemy surrendered at" if won else "Your side surrendered at") if gave >= 0 else (("The last enemy carrier was lost at" if won else "Your side lost its last carrier at") if t.teams() else ("The enemy carrier was lost at" if won else "Your carrier was lost at")), Tally.clock(h.tick), str(h.date).left(16), h.seed], LOW, DIM)
 	var bx := x + w
 	for b: Array in buttons:
 		bx -= 190

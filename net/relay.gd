@@ -4,6 +4,7 @@ extends Line
 ## routers think of it. Also the only way for the browser version. A host listens on the direct line at the same time.
 
 const SETTING := "application/config/relay"      ## wss://..., empty if there is none.
+const ENV := "VAMPIRE_RELAY"                      ## Tests and the lab use another one, or none if it is empty.
 
 var code := ""                   ## What guests have to type.
 var near: Line                   ## The host: the direct line.
@@ -17,6 +18,7 @@ var _tries := 0
 
 
 static func where() -> String:
+	if OS.has_environment(ENV): return OS.get_environment(ENV)
 	return str(ProjectSettings.get_setting(SETTING, ""))
 
 
@@ -35,6 +37,14 @@ static func hosting(near_: Line, url_ := where()) -> Relay:
 	l._hosting = true
 	l.url = url_
 	if near_: l.error = near_.error
+	return l
+
+
+## The host of a quick match: the server has made the game and knows the secret.
+static func leading(code_: String, secret: String, url_ := where()) -> Relay:
+	var l := hosting(null, url_)
+	l.code = code_
+	l._secret = secret
 	return l
 
 

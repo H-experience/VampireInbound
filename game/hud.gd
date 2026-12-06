@@ -11,10 +11,12 @@ const GOLD := Color(1.0, 0.82, 0.38)
 const ALARM := Color(1, 0.25, 0.18)
 const LOW := 17               ## The smallest text. At 1600 x 900 that is 14 pixels on the screen.
 const FEED_S := 11.0          ## Seconds a message stays.
+const SETTLE := 0.6           ## Seconds the strike plan takes no clicks after a click on the sea opened or changed it.
 const ROLE := [Color(0.45, 0.8, 1.0), Color(0.45, 0.95, 0.6), Color(1.0, 0.55, 0.35)]
 
 var b: Battle
 var menu := false
+var _give_up_at := -99.0              ## When Surrender was clicked once.
 var over := -1.0
 var mouse := Vector2(-99, -99)
 var _hot: Array = []          ## [rect, left click, right click, tip]
@@ -117,7 +119,7 @@ func _process(delta: float) -> void:
 		_plans.clear()
 		if b.target and b.leads():
 			for pct: int in [25, 50, 100]:
-				_plans[pct] = b.sim.plan_strike(b.me, b.target, pct)
+				_plans[pct] = b.sim.plan_strike(b.me, b.target, pct, b.together)
 		_replan()
 	_sliders.visible = menu and over < 0.0
 	# Text and icons are the most expensive part of a frame, and twenty or thirty times a second is enough for them.
@@ -560,7 +562,7 @@ func _planner(w: float, y: float) -> void:
 	var by := r.end.y - 112
 	var hw := (r.size.x - 32 - 16) / 3
 	var sets := [
-		["ALL AT ONCE", b.together, func() -> void: b.together = true; _replan(), "Ships hold their fire until the aircraft are in place, and everything arrives in the same seconds.\nHardest to stop, but it takes longer and the target may move away."],
+		["ALL AT ONCE", b.together, func() -> void: b.together = true; _replan(), "Ships hold their fire until the aircraft fly past them, and everything arrives in the same seconds. Also for R, E and Q.\nHardest to stop, but it takes longer and the target may move away."],
 		["IN TWO WAVES", not b.together, func() -> void: b.together = false; _replan(), "Ships fire now, the aircraft follow. Quicker, and the first wave empties the enemy's launchers."],
 		["FIGHTER ESCORT", b.escort, func() -> void: b.escort = not b.escort; _replan(), "Fighters on strike duty fly ahead of the aircraft that carry the missiles. Off: they stay on board."]]
 	for i in 3:
@@ -570,8 +572,8 @@ func _planner(w: float, y: float) -> void:
 	# Fire.
 	var go := Rect2(r.position.x + 16, r.end.y - 68, r.size.x - 32, 54)
 	var n: int = salvo.get("n", 0)
-	button("fire", go, Color(1.0, 0.3, 0.18), n > 0, n > 0, b.fire_plan, Callable(), "Fires as planned. Until a missile has left, you can still call it off.")
-	txt(go.position + Vector2(18, 35), "FIRE %d MISSILE%s" % [n, "" if n == 1 else "S"] if n else "NOTHING TO FIRE", 22, Color.WHITE if n else DIM, BOLD)
+	button("fire", go, Color(1.0, 0.3, 0.18), n > 0, n > 0, b.fire_plan, Callable(), "Carries out the plan. Then the STRIKE box shows how it forms up. Until a missile has left, you can still call it off.")
+	txt(go.position + Vector2(18, 35), "EXECUTE PLAN: %d MISSILE%s" % [n, "" if n == 1 else "S"] if n else "NOTHING TO FIRE", 22, Color.WHITE if n else DIM, BOLD)
 	if n:
 		var first: int = salvo.first / Sim.TPS
 		var last: int = salvo.eta / Sim.TPS
@@ -579,6 +581,10 @@ func _planner(w: float, y: float) -> void:
 		last += Sim.LATE / Sim.TPS
 		txt(go.position + Vector2(0, 34), ("there in %d s" % last if absi(last - first) < 4 else "there in %d s and %d s" % [first, last]), 17, GOLD, BOLD, 2, go.size.x - 44)
 		command.cap(Vector2(go.end.x - 14, go.get_center().y - 10), "R")
+	# A click on an enemy opens the plan or makes it taller, and the panel may then be under the mouse.
+	# Another click right after it (a double-click, or the same ship once more) only plans, it never lands on FIRE.
+	if Time.get_ticks_msec() / 1000.0 - b.aimed < SETTLE:
+		_hot.append([r, func() -> void: pass, Callable(), ""])
 
 
 func _step(id: String, q: Rect2, s: String, can: bool, f: Callable, tip: String) -> void:
@@ -791,7 +797,7 @@ func _hint(w: float, y: float) -> void:
 	elif hurt and not b.picked:
 		s = "%s is damaged. Press H to look after her: her crew then works three times as fast." % hurt[0].name
 	elif holding() and me.stat.strikes < 4 and not me.op.get("now", false) and me.op.fire - b.sim.tick > 10 * Sim.TPS:
-		s = "The strike waits until everything can arrive together. Press R if you can't wait."
+		s = "The strike waits until everything can arrive together. FIRE NOW sends it at once, but in smaller waves that are easier to stop."
 	elif b.sim.torps.any(func(t: Sim.Torpedo) -> bool: return t.team != me.team and t.seen and not t.target is Sim.Sub):
 		s = "A submarine is close. Your helicopters look for it by themselves. More of them, from REINFORCE, hear more of the sea."
 	elif b.now > 45.0 and b.now < 60.0 and me.hunt and not me.subs.is_empty() and not me.subs[0].wound:
@@ -801,7 +807,7 @@ func _hint(w: float, y: float) -> void:
 	elif b.inbound > 0:
 		s = "Your ships defend themselves. Press I to send more jets to DEFEND: they stop missiles further out."
 	elif b.target and _plans.get(100, {"n": 0}).n >= 12 and me.stat.strikes < 2 and not _busy():
-		s = "The enemy is in range. Press T to plan a strike, or R to fire everything."
+		s = "The enemy is in range. Press R to plan a strike with everything, then R again to carry it out."
 	elif b.target and _plans.get(100, {"n": 0}).n == 0 and me.stat.strikes < 2 and not _busy():
 		s = "Enemy found, but out of range. Right-click the sea towards them to bring the fleet closer."
 	elif me.points > 300000 and b._bought.is_empty() and me.repeat.is_empty() and b.sim.defcon() > 1 and b.now > 20.0:
@@ -928,7 +934,7 @@ func _box(r: Rect2, label: String, f: Callable) -> void:
 
 func _menu(w: float, h: float) -> void:
 	draw_rect(Rect2(0, 0, w, h), Color(0, 0.02, 0.04, 0.65))
-	var r := Rect2(w / 2 - 250, h / 2 - 304, 500, 544)
+	var r := Rect2(w / 2 - 250, h / 2 - 320, 500, 614)
 	plate(r)
 	txt(r.position + Vector2(0, 50), "THE BATTLE GOES ON" if b.linked() else "PAUSED", 30, GREEN, BOLD, 1, 500)
 	_sliders.position = r.position + Vector2(40, 308)
@@ -936,7 +942,18 @@ func _menu(w: float, h: float) -> void:
 	_box(Rect2(r.position + Vector2(100, 80), Vector2(300, 56)), "Continue", func() -> void:
 		menu = false
 		b.paused = false)
-	_box(Rect2(r.position + Vector2(100, 146), Vector2(300, 56)), "Back to the lobby" if b.link else "New battle", b.again)
+	var duel: bool = Battle.config.get("duel", false)
+	var clock := Time.get_ticks_msec() / 1000.0
+	var sure := clock - _give_up_at < 3.0      # Surrender takes a second click.
+	var give := func() -> void:
+		if Time.get_ticks_msec() / 1000.0 - _give_up_at < 3.0: b.surrender()
+		else: _give_up_at = Time.get_ticks_msec() / 1000.0
+	if duel:
+		_box(Rect2(r.position + Vector2(100, 146), Vector2(300, 56)), "Really surrender?" if sure else "Surrender", give)
+		_box(Rect2(r.position + Vector2(100, 212), Vector2(300, 56)), "Leave: you lose", b.leave)
+		return
+	_box(Rect2(r.position + Vector2(100, 146), Vector2(146, 56) if b.leads() else Vector2(300, 56)), "Lobby" if b.link else "New battle", b.again)
+	if b.leads(): _box(Rect2(r.position + Vector2(254, 146), Vector2(146, 56)), "Really?" if sure else "Surrender", give)
 	_box(Rect2(r.position + Vector2(100, 212), Vector2(300, 56)), "Leave the game" if b.link else "Main menu", b.leave)
 
 
@@ -965,7 +982,10 @@ func _end(w: float, h: float) -> void:
 	if not debrief:
 		b.journal.save()
 		debrief = Debrief.open(b.journal, get_parent())
-		debrief.buttons = [["Main menu", b.leave], ["Back to the lobby" if b.link else "Fight again", b.again]] + Reel.button(debrief)
+		var duel: bool = Battle.config.get("duel", false)
+		debrief.buttons = [["Main menu", b.leave], ["Next match" if duel else "Back to the lobby" if b.link else "Fight again", b.again]] + Reel.button(debrief)
+		if not b.link and not duel and Seek.can() and Seek.state == Seek.S.OFF and not Battle.config.get("tutorial", false):
+			debrief.buttons.insert(2, ["Quick match", func() -> void: Seek.search()])
 		debrief.esc = b.leave
 		# Once it covers everything, the battle behind it can stop.
 		create_tween().tween_callback(func() -> void:

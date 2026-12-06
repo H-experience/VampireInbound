@@ -9,7 +9,7 @@ const STAY := 9.0
 const FADE := 1.6
 
 var _views: Array[Texture2D] = []      ## See _scenes(). Made with qa/reel.gd --clean=1.
-var _side := "usa"
+var _side := "usa"                   ## Or "random": a battle draws its side, a quick match lets the server choose.
 var _level := "easy"
 var _hot: Array = []
 var _t := 0.0
@@ -56,12 +56,27 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 func arsenal() -> void:
 	var a := Arsenal.new()
-	a.side = _side
-	a.pick = "f14b" if _side == "usa" else "su33"
+	a.side = _side if _side in Data.NATIONS else "usa"
+	a.pick = "f14b" if a.side == "usa" else "su33"
 	_page = a
 	a.done = a.queue_free
 	a.z_index = 5
 	add_child(a)
+
+
+## The side to play now: the chosen one, or a random one.
+func nation() -> String:
+	return _side if _side in Data.NATIONS else ["usa", "russia"][randi() % 2]
+
+
+## Searches for a stranger for a 1v1, while this player can do anything else.
+func quick() -> void:
+	if Seek.state != Seek.S.OFF:
+		Seek.cancel()
+		return
+	Sfx.last = {"side": _side, "level": _level}
+	Sfx.save()
+	Seek.search()
 
 
 ## Two computers fight, and the camera finds the action.
@@ -74,7 +89,7 @@ func lobby() -> void:
 	var a := Lobby.new()
 	_page = a
 	a.done = a.queue_free
-	a.side = _side
+	a.side = nation()
 	a.z_index = 5
 	add_child(a)
 
@@ -91,7 +106,7 @@ func licenses() -> void:
 func tutorial() -> void:
 	Sfx.last = {"side": _side, "level": _level}
 	Sfx.save()
-	Battle.config = {"nation": _side, "level": "tutorial", "seed": 7, "mood": "day", "tutorial": true}
+	Battle.config = {"nation": nation(), "level": "tutorial", "seed": 7, "mood": "day", "tutorial": true}
 	Loading.open(get_tree())
 
 
@@ -106,7 +121,7 @@ func battles() -> void:
 func _start() -> void:
 	Sfx.last = {"side": _side, "level": _level}
 	Sfx.save()
-	Battle.config = {"nation": _side, "level": _level, "seed": 0, "first": true}
+	Battle.config = {"nation": nation(), "level": _level, "seed": 0, "first": true}
 	Loading.open(get_tree())
 
 
@@ -163,7 +178,7 @@ func _draw() -> void:
 	var x := w / 2 - cw - 14
 	for n: String in ["usa", "russia"]:
 		var r := Rect2(x, 222, cw, 470)
-		var on := _side == n
+		var on := _side == n or _side == "random"
 		var tc: Color = Color(0.3, 0.6, 1) if n == "usa" else Color(1, 0.35, 0.28)
 		draw_rect(r, Color(tc.darkened(0.78), 0.96) if on else Color(0.04, 0.085, 0.11, 0.94))
 		draw_rect(r, tc if on else Color(1, 1, 1, 0.22 if r.has_point(m) else 0.1), false, 3)
@@ -180,6 +195,11 @@ func _draw() -> void:
 		_txt(r.position + Vector2(0, 450), "Harpoon, Phoenix, SM-2, Los Angeles submarines" if n == "usa" else "Granit, Moskit, Kh-22, Oscar II submarines", 16, tc.lightened(0.4), cw)
 		_hot.append([r, func() -> void: _side = n])
 		x += cw + 28
+	var rr := Rect2(w / 2 - 75, 182, 150, 36)      # On the seam between the two.
+	var rand := _side == "random"
+	draw_rect(rr, Color(0.3, 0.22, 0.06) if rand else (Color(0.1, 0.16, 0.19) if rr.has_point(m) else Color(0.04, 0.085, 0.11, 0.94)))
+	draw_rect(rr, Hud.GOLD if rand else Color(1, 1, 1, 0.22 if rr.has_point(m) else 0.12), false, 2)
+	_txt(rr.position + Vector2(0, 25), "RANDOM", 18, Hud.GOLD if rand else Color(0.7, 0.78, 0.8), 150)
 	x = w / 2 - 3 * 170 / 2.0 - 10
 	for l: String in ["easy", "normal", "hard"]:
 		var r := Rect2(x, 716, 170, 54)
@@ -200,7 +220,7 @@ func _draw() -> void:
 	_txt(go.position + Vector2(0, 49), "SET SAIL", 34, Color.WHITE, 360)
 	_hot.append([go, _start])
 	_hot.append([tu, tutorial])      # After SET SAIL, which tests and clips find by its place.
-	_sliders.position = Vector2(w / 2 - 846, 728)
+	_sliders.position = Vector2(w / 2 - 846, 698)
 	if _fought:
 		var lb := Rect2(w / 2 + 620, 828, 200, 54)
 		draw_rect(lb, Color(0.12, 0.24, 0.28) if lb.has_point(m) else Color(0.05, 0.11, 0.14))
@@ -222,6 +242,14 @@ func _draw() -> void:
 	draw_rect(wa, Color(1, 1, 1, 0.25), false, 2)
 	_txt(wa.position + Vector2(0, 35), "Watch a battle", 21, Color.WHITE, 200)
 	_hot.append([wa, watch])
+	if Seek.can():      # Under SET SAIL: the other way to fight.
+		var qm := Rect2(w / 2 - 180, 902, 360, 44)
+		var on := Seek.state != Seek.S.OFF
+		draw_rect(qm, Color(0.3, 0.22, 0.06) if qm.has_point(m) else Color(0.16, 0.12, 0.04, 0.94))
+		draw_rect(qm, Color(Hud.GOLD, 0.9 if on else 0.6), false, 2)
+		var n := "%d searching" % Seek.searching if Seek.searching else ("%d in 1v1 battles" % Seek.playing if Seek.playing else "against a human")
+		_txt(qm.position + Vector2(0, 29), "CANCEL THE SEARCH" if on else "QUICK MATCH 1V1  ·  " + n, 17, Hud.GOLD, 360)
+		_hot.append([qm, quick])
 	var v := "Version %s" % ProjectSettings.get_setting("application/config/version")
 	_txt(Vector2(w - 24 - _wide(v, false), h - 18), v, 17, Color(0.45, 0.58, 0.6), 0.0, false)
 	var tu_on := Rect2(x + 30, 716, 190, 54).has_point(m)
@@ -230,8 +258,9 @@ func _draw() -> void:
 	_txt(li.position + Vector2(8, 22), "Licenses", 17, Color(0.85, 0.94, 0.94) if li.has_point(m) else Color(0.55, 0.7, 0.72))
 	draw_line(li.position + Vector2(8, 26), li.position + Vector2(li.size.x - 8, 26), Color(0.55, 0.7, 0.72, 0.6 if li.has_point(m) else 0.3), 1.0)
 	_hot.append([li, licenses])
+	_hot.append([rr, func() -> void: _side = "random"])
 	_txt(Vector2(li.end.x + 14, h - 18), "Free fan project, not affiliated with or endorsed by any manufacturer, navy or government.", 15, Color(0.42, 0.55, 0.57), 0.0, false)
-	_keys(Vector2(w / 2, 978))
+	_keys(Vector2(w / 2, 1010))
 
 
 ## The keys, as they are drawn in the battle.

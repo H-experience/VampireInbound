@@ -12,7 +12,7 @@ os.makedirs(out, exist_ok=True)
 def run(role, part="", **a):
     home = os.path.abspath(f"{out}/{role}{a.get('name', '')}")
     os.makedirs(home, exist_ok=True)
-    env = {**os.environ, "PULSE_SERVER": "/nonexistent", "XDG_DATA_HOME": home}
+    env = {**os.environ, "PULSE_SERVER": "/nonexistent", "XDG_DATA_HOME": home, "VAMPIRE_RELAY": ""}      # Never the real server.
     log = open(f"{home}{part}.log", "w")
     cmd = ["timeout", str(int(secs) * 3 + (600 if what == "twice" else 120)), "godot", "--resolution", "1600x900", "res://tests/duo.tscn", "--", f"--role={role}", f"--out={out}"] + [f"--{k}={v}" for k, v in a.items()]
     return subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env), f"{home}{part}.log"

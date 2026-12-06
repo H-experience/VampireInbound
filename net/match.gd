@@ -23,6 +23,8 @@ const CHECK := 5 * Sim.TPS       ## Ticks between two comparisons of the battles
 const SEATS := 8
 const EMPTY := [true, []]        ## A step without orders.
 const LEVELS := ["easy", "normal", "hard"]
+const PAUSES := 3                ## In a quick match each player may pause so often,
+const PAUSE_MS := 60000          ## for so long each time.
 
 enum Who {OPEN, HUMAN, CPU}
 
@@ -38,6 +40,7 @@ var seed_ := 0
 var speed := 0                   ## See Battle.SPEEDS. The slowest wish counts.
 var halt := ""                   ## Why the battle stands still, or "".
 var paused_by := ""
+var duel := false                ## A quick match against a stranger, see Seek. Pauses are counted.
 var over := false                ## The battle is decided. Nobody has to wait for anybody now.
 var error := ""                  ## It is over, and this is why.
 var stream: Array = []           ## All turns: [a step (or only orders), [[fleet, order], ...]]
@@ -76,6 +79,8 @@ var _lines := 0
 var _gives_up := {}              ## A guest has given up this battle: {game: true}
 var _shut := {}                  ## The host: {token: why this guest can't come in again}
 var _bye := false
+var _pauses := {}                ## The host, in a quick match: {seat: pauses so far}
+var _paused_at := 0
 
 
 class Peer:
@@ -232,12 +237,21 @@ func _wish(seat: int, o: Dictionary) -> void:
 		"pause":
 			if on and not over and not (Orders.yes(o, "on") and _chatty(seat)):
 				var was := paused_by
+				if duel and Orders.yes(o, "on") and not was:
+					if _pauses.get(seat, 0) >= PAUSES:
+						_tell("", "%s has no pauses left" % s.name)
+						return
+					_pauses[seat] = _pauses.get(seat, 0) + 1
+					_paused_at = now
 				paused_by = s.name if Orders.yes(o, "on") else ""
 				if not paused_by:        # Go on, also without those who are not there.
 					for i in seats.size():
 						var p := peer_of(i)
 						if p and p.waiting and not _present(p): _take_over(p)
-				if (was == "") != (paused_by == ""): _tell("", "%s %s" % [s.name, "pauses the battle" if paused_by else "goes on"])
+				if (was == "") != (paused_by == ""):
+					var why := "pauses the battle" if paused_by else "goes on"
+					if duel and paused_by: why += ", %d of %d, for at most a minute" % [_pauses[seat], PAUSES]
+					_tell("", "%s %s" % [s.name, why])
 		_:
 			if on and s.who == Who.HUMAN:
 				var c := Orders.clean(o)
@@ -283,6 +297,7 @@ func can_start() -> bool:
 func start(seed__ := 0) -> void:
 	game += 1
 	on = true
+	_pauses = {}
 	seed_ = seed__ if seed__ else randi() % 1000000 + 1
 	_fresh()
 	for s: Dictionary in seats:
@@ -665,6 +680,9 @@ func _watch() -> void:
 			if now - p.waiting > PATIENCE: _take_over(p)
 			else: missing.append(s.name + (", %d%%" % (p.played * 100 / stream.size()) if stream.size() > 200 and now - p.heard < GONE else ""))
 	if paused_by and not seats.any(func(s: Dictionary) -> bool: return s.name == paused_by and s.who == Who.HUMAN and not s.away): paused_by = ""
+	if duel and paused_by and now - _paused_at > PAUSE_MS:
+		paused_by = ""
+		_tell("", "The minute is over, the battle goes on")
 	speed = mini(slow, seats[you].get("speed", 0)) if on else 0
 	if not on or over: halt = ""
 	elif paused_by: halt = "Paused by %s" % paused_by

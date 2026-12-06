@@ -4,6 +4,8 @@ extends Control
 
 const NOTE := "Vampire Inbound is a free fan project. It is not affiliated with, endorsed by or sponsored by any manufacturer, navy, armed force or government. Names of real ships, aircraft and weapons are only used to describe the real hardware they stand for. All pictures, models, sounds and music were made for this game by its own code."
 
+const PRIVACY := "Privacy: for quick matches and games by code the game connects to a server of Hexperience in Germany (Hetzner). The server sees your internet address and the name you play under, only as long as you are connected, to bring players together and pass their orders on. Nothing is written down or kept, there are no accounts, no tracking and no ads. Without searching, the main menu and battles against the computer only ask the server how many players are searching. Questions: the GitHub page or the itch.io page of the game."
+
 const OWN := """Vampire Inbound
 
 MIT License
@@ -82,7 +84,7 @@ var _box: ScrollContainer
 
 ## Everything that has to go with a copy of the game.
 static func text() -> String:
-	var all := [NOTE, OWN, DEJAVU, "This game uses the Godot Engine.\n\n" + Engine.get_license_text()]
+	var all := [NOTE, PRIVACY, OWN, DEJAVU, "This game uses the Godot Engine.\n\n" + Engine.get_license_text()]
 	var parts := ["Third-party components of the Godot Engine and their licenses:"]
 	for c: Dictionary in Engine.get_copyright_info():
 		var lines := [str(c.name)]

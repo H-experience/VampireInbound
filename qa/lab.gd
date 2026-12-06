@@ -15,7 +15,7 @@ const CLIPS := {   # seconds, side, zoom
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
-	"strike_rus": [34.0, "russia", 0.5], "strike_usa": [46.0, "usa", 0.55],
+	"strike_rus": [34.0, "russia", 0.5], "ai_stack": [44.0, "usa", 0.5], "strike_usa": [46.0, "usa", 0.55],
 	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [33.0, "usa", 1.9], "flares": [14.0, "russia", 1.5],
 	"notch": [24.0, "russia", 1.35], "rolls": [32.0, "usa", 3.0], "crash": [47.0, "usa", 3.2], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
 	"controls": [30.0, "usa", 0.6], "b52": [47.0, "usa", 0.62], "slava": [22.0, "russia", 0.8], "sink": [50.0, "usa", 2.5], "saved": [46.0, "usa", 1.25], "lost": [48.0, "usa", 1.25], "endings": [70.0, "usa", 1.95], "plan": [60.0, "russia", 0.55], "bombers": [34.0, "russia", 0.6], "wounds": [30.0, "usa", 2.6], "map": [24.0, "russia", 0.2], "battle": [40.0, "usa", 0.45],
@@ -30,6 +30,7 @@ var eye := Vector2.ZERO    ## Where a moving camera is. A lambda cannot keep a l
 
 
 func _ready() -> void:
+	Seek.ask_at = 1 << 40      # Battles of the lab never ask for a quick match.
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--clip="):
 			clip = a.trim_prefix("--clip=")
@@ -387,7 +388,8 @@ func _strike_rus() -> void:
 	look(27, 30)
 	at(2.0, func() -> void:
 		know(0)
-		b.strike(100))
+		b.strike(100))        # R: the plan opens with everything that reaches.
+	at(4.5, b.fire_plan)       # R again: carried out.
 	follow = func() -> void:
 		if b.sim.tick % 40 == 0: know(0)
 		# Travel along with the first missiles.
@@ -397,6 +399,31 @@ func _strike_rus() -> void:
 		if far > 0.0:
 			var c: float = (b.cam.position.x) / Battle.PX
 			look(lerpf(c, clampf(far - 4.0, 27, 58), 0.05), 30)
+
+
+## The computer strikes as on Normal: its Granit ships wait for its Tu-22M3s.
+func _ai_stack() -> void:
+	place(0, 22, 30)
+	place(1, 62, 30)
+	var r := b.sim.fleets[1]
+	for i in 4: b.sim._add_plane(r, "tu22m3")
+	know(0)
+	know(1)
+	look(55, 30)
+	at(2.0, func() -> void:
+		know(1)
+		b.sim.order(r.id, {"t": "strike", "target": b.me.carrier.id, "pct": Admiral.LEVELS.normal.pct, "together": Admiral.LEVELS.normal.together}))
+	follow = func() -> void:
+		if b.sim.tick % 40 == 0:
+			know(0)
+			know(1)
+		var x := 0.0
+		var n := 0
+		for p in r.planes:
+			if p.raid and p.asm_n > 0: x += p.x / float(Sim.U); n += 1
+		for m in b.sim.missiles:
+			if m.team == 1 and m.kind == 0: x += m.x / float(Sim.U); n += 1
+		look(lerpf(b.cam.position.x / Battle.PX, clampf(x / n - 4.0, 27.0, 58.0) if n else 55.0, 0.04), 30)
 
 
 func _night() -> void:
@@ -421,7 +448,7 @@ func _strike_usa() -> void:
 	look(30, 30)
 	at(2.0, func() -> void:
 		know(0)
-		b.strike(100))
+		b.strike(100); b.fire_plan())
 	follow = func() -> void:
 		if b.sim.tick % 40 == 0: know(0)
 		if t > 26.0:
@@ -441,7 +468,7 @@ func _b52() -> void:
 	look(20, 30)
 	at(0.5, func() -> void:
 		know(0)
-		b.strike(100))
+		b.strike(100); b.fire_plan())
 	follow = func() -> void:
 		if b.sim.tick % 40 == 0: know(0)
 		var x := 0.0
@@ -466,7 +493,7 @@ func _slava() -> void:
 	look(30, 30)
 	at(2.0, func() -> void:
 		know(0)
-		b.strike(100))
+		b.strike(100); b.fire_plan())
 	follow = func() -> void:
 		if b.sim.tick % 40 == 0: know(0)
 		var far := 0.0
@@ -688,8 +715,12 @@ func _controls() -> void:
 	at(13.0, func() -> void: goal[0] = Vector2(1150, 330))
 	at(14.6, func() -> void: b.set_marker(b.cam.get_canvas_transform().affine_inverse() * dot.position))
 	at(16.0, func() -> void: know(0))
-	press.call(17.0, "Fires all of everything")
-	for i in 14: at(18.8 + i, func() -> void: know(0))
+	press.call(17.0, "Plans a strike with all")
+	at(19.5, func() -> void:
+		for h: Array in b.hud._hot:
+			if b.planning and h[3].contains("Carries out the plan"): _goal[0] = h[0].get_center())
+	at(21.2, func() -> void: if b.planning: b.fire_plan())
+	for i in 8: at(21.3 + i, func() -> void: know(0))
 	cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 
 
@@ -1090,10 +1121,10 @@ func _plan() -> void:
 	at(6.3, func() -> void: _press_hot("A bigger share"))
 	at(8.0, func() -> void: _press_hot("Drag, or", 0.7))
 	at(9.5, func() -> void: _point_at("Ships hold their fire"))
-	at(12.0, func() -> void: _point_at("Fires as planned"))
+	at(12.0, func() -> void: _point_at("Carries out the plan"))
 	at(13.0, func() -> void:
 		know(0)
-		_press_hot("Fires as planned"))
+		_press_hot("Carries out the plan"))
 	at(13.5, func() -> void: b.hud.mouse = Vector2(800, 300))
 	follow = func() -> void:
 		if b.sim.tick % 40 == 0: know(0)
@@ -1130,7 +1161,7 @@ func _progress() -> void:
 	look(30, 30)
 	at(1.5, func() -> void:
 		know(0)
-		b.strike(100))
+		b.strike(100); b.fire_plan())
 	at(22.0, func() -> void: _point_at("Stop waiting"))
 	at(25.0, func() -> void: _press_hot("Stop waiting"))
 	at(26.0, func() -> void: b.hud.mouse = Vector2(800, 300))
@@ -1555,6 +1586,10 @@ func _first(m: Control) -> void:
 		if g.done.has(Guide.WATCH) and not g.done.has(Guide.REPAIR) and t > todo[1] + 7.0 and not b.hurt():
 			_strike_at(b.me.ships[1], "granit", 4, 1)
 		if g.done.size() == 6 and t > todo[1] + 5.0: b.picked = null
+		if g.now == Guide.STRIKE and b.planning and not b.has_meta("lab_go") and t > todo[1]:
+			b.set_meta("lab_go", true)      # The plan is open: read it, then carry it out.
+			todo[1] = t + 2.4
+			hot.call("Carries out the plan", 1)
 		if g.now < 0 or g._end > 0.0 or [g.now, g.done.has(g.now)] == todo[0] or g.now == Guide.BUY and g.done.has(g.now): return
 		todo[0] = [g.now, g.done.has(g.now)]
 		todo[1] = t + 2.4
@@ -1564,7 +1599,7 @@ func _first(m: Control) -> void:
 				goal[0] = b.hud._to_map(z)
 				todo[2] = b.set_marker.bind(z)
 			Guide.BUY: hot.call("Strike fighter", 1)
-			Guide.STRIKE: hot.call("Fires all of everything", 1)
+			Guide.STRIKE: hot.call("Plans a strike with all", 1)
 			Guide.WATCH: hot.call("Click: look there", 1)
 			Guide.REPAIR: todo[2] = b._key.bind(KEY_H)
 
@@ -1614,6 +1649,10 @@ func _tutorial(m: Control) -> void:
 			todo[2].call()
 			todo[2] = Callable()
 			goal[0] = Vector2(1180, 520)
+		if g.at == Tutorial.T.STRIKE and b.planning and not todo[2].is_valid() and todo[3] == "" and not b.has_meta("lab_go"):
+			b.set_meta("lab_go", true)      # The plan is open: read it, then carry it out.
+			todo[1] = t + 3.4
+			hot.call("Carries out the plan")
 		if g.at == todo[0]: return
 		todo[0] = g.at
 		todo[1] = t + 3.4      # Time to read.
@@ -1627,7 +1666,7 @@ func _tutorial(m: Control) -> void:
 			Tutorial.T.AIR: hot.call("Many scouts")
 			Tutorial.T.REPAIR: todo[2] = b._key.bind(KEY_H)
 			Tutorial.T.BUY: hot.call("Heavy bomber")
-			Tutorial.T.STRIKE: hot.call("Fires all of everything")
+			Tutorial.T.STRIKE: hot.call("Plans a strike with all")
 			Tutorial.T.WATCH: hot.call("Click: look there")
 			Tutorial.T.WIN: todo[2] = func() -> void: b.picked = null
 

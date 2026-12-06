@@ -60,6 +60,7 @@ var aim: Array = []                       ## Its targets: [ship, share]
 var fire: Dictionary = {}                 ## Missiles per kind of shooter; all of them where nothing is set.
 var together := true
 var escort := true
+var aimed := -99.0                        ## When a click on the sea last opened or changed the plan, in seconds of real time.
 var _stay := true                         ## The view stays with the fleet.
 var _cam_was := Vector2.INF
 var _zoom_was := 0.0
@@ -107,6 +108,7 @@ var _alt_at := -9.0
 var frozen_hud := false                   ## For recordings: ignore the real mouse.
 var _grab := Vector2.INF                   ## Where the left button went down on the sea: dragging from there moves the view (for fingers).
 var _panning := false
+var _leaving := 0                         ## When the player left a quick match, which waits for the surrender.
 
 var water: ColorRect
 var foam: Puffs
@@ -212,7 +214,8 @@ func _ready() -> void:
 		Art.nations(link.players())
 		names = admirals_of(link)
 		if not journal: journal = new_journal(sim, link)
-		if sim.tick == 0: order({"t": "air", "scout": 30, "defend": 35})
+		if sim.tick == 0:
+			for o: Dictionary in opening(me): order(o)
 	else:
 		var other: String = "russia" if config.nation == "usa" else "usa"
 		var players := []
@@ -228,7 +231,9 @@ func _ready() -> void:
 			admirals.append(Admiral.new(sim, 0, config.level, seed_ + players.size()))
 			reveal = true
 			journal.watched()
-		sim.order(0, {"t": "air", "scout": 30, "defend": 35})
+		if config.get("watch", false): sim.order(0, {"t": "air", "scout": 30, "defend": 35})
+		else:
+			for o: Dictionary in opening(me): sim.order(0, o)
 	water = ColorRect.new()
 	water.position = -Vector2(2500, 2500)
 	water.size = SIZE + Vector2(5000, 5000)
@@ -341,6 +346,17 @@ static func admirals_of(m: Match) -> Array:
 		if n > 1 and all[i] == "Computer":
 			all[i] = "Computer %d" % all.count("Computer")
 	return all
+
+
+## How the player's own fleet starts, see Sfx.start: so many scouts and jets for a strike, all others defend; submarines guard or hunt.
+static func opening(f: Sim.Fleet) -> Array:
+	var n := f.planes.filter(func(p: Sim.Jet) -> bool: return not p.aew and not p.asw and not p.raid).size()
+	if n == 0: return [{"t": "subs", "hunt": Sfx.start.hunt}]
+	var scouts := mini(int(Sfx.start.scouts), n)
+	var strike := mini(int(Sfx.start.strike), n - scouts)
+	var s := roundi(scouts * 100.0 / n)      # Sim._assign_roles() makes jets of it again.
+	var k := roundi(strike * 100.0 / n)
+	return [{"t": "air", "scout": s, "defend": 100 - s - k}, {"t": "subs", "hunt": Sfx.start.hunt}]
 
 
 func who(f: Sim.Fleet) -> String:
@@ -566,6 +582,9 @@ func _next_turn() -> bool:
 
 
 func _process(delta: float) -> void:
+	if _leaving and (sim.winner >= 0 and Time.get_ticks_msec() - _leaving > 1500 or Time.get_ticks_msec() - _leaving > 6000):
+		leave()
+		return
 	_camera(delta)
 	var game := 0.0
 	if linked() and delta > 0.0:
@@ -962,6 +981,9 @@ func _event(e: Array) -> void:
 			Sfx.play("defcon", -5.0, 0.0)
 		"over":
 			hud.over = 0.0
+			if e.size() > 2:
+				var lost: bool = e[1] != me.team
+				announce("YOU SURRENDER" if lost else "THE ENEMY SURRENDERS", "The battle is lost" if lost else "The battle is won", lost, 5.0)
 
 
 ## Ships that are found together are told together. The first one, and the carrier, are worth a headline.
@@ -1945,6 +1967,7 @@ func _click(p: Vector2) -> void:
 	var best := _ship_at(p)
 	if best and best.team != me.team:
 		aim_at(best)
+		aimed = Time.get_ticks_msec() / 1000.0
 		Sfx.play("contact", -10.0, 0.0)
 	else:
 		picked = best if best and not ally(best) else null
@@ -1986,11 +2009,20 @@ func fire_plan() -> void:
 	fire.clear()
 
 
+## Q, E, R and the three buttons in STRIKE: a plan with that share of every missile that reaches the target.
+## Nothing is fired: R again or EXECUTE PLAN carries it out, see fire_plan().
 func strike(pct: int) -> void:
-	if target and leads() and sim.plan_strike(me, target, pct).n > 0:
-		order({"t": "strike", "target": target.id, "pct": pct})
-	else:
+	if not target or not leads() or sim.plan_strike(me, target, pct).n == 0:
 		Sfx.play("deny", -6.0, 0.0)
+		return
+	if not planning or aim.is_empty(): aim = [[target, 1]]
+	planning = true
+	picked = null
+	fire.clear()
+	if pct < 100:
+		for g: Dictionary in sim.shooters(me, aim):
+			if g.n > 0: fire[g.key] = mini(g.n, ceili(g.n * pct / 100.0 / g.per) * g.per)
+	hud._replan()
 
 
 ## What the submarines do.
@@ -2048,10 +2080,9 @@ func _key(k: int) -> void:
 		KEY_C: order({"t": "stance", "v": 2})
 		KEY_Q: strike(25)
 		KEY_E: strike(50)
-		KEY_R:
+		KEY_R:      # Plan everything, then carry it out. FIRE NOW has no key: one R too many would spoil the wave.
 			if planning: fire_plan()
-			elif hud.holding(): order({"t": "now"})
-			else: strike(100)
+			elif not hud.holding(): strike(100)
 		KEY_T: plan(not planning)
 		KEY_G: hunt(not me.hunt)
 		KEY_U, KEY_I, KEY_O, KEY_P: hud.command.preset([KEY_U, KEY_I, KEY_O, KEY_P].find(k))
@@ -2109,15 +2140,32 @@ func _exit_tree() -> void:
 	journal.save()
 
 
+## Leaving a quick match gives it up: first the surrender has to be in the battle, see _process().
 func leave() -> void:
+	if config.get("duel", false) and link and sim.winner < 0 and leads() and not _leaving:
+		surrender()
+		_leaving = Time.get_ticks_msec()
+		return
 	journal.finish()
 	sim.dispose()
 	Net.leave()
 	get_tree().change_scene_to_file("res://game/menu.tscn")
 
 
-## With others: back to the lobby.
+## Gives the battle up: the enemy wins. With friends on the same side it is their battle now.
+func surrender() -> void:
+	if sim.winner >= 0 or not leads(): return
+	order({"t": "surrender"})
+	hud.menu = false
+	paused = false
+
+
+## With others: back to the lobby. After a quick match: the next one.
 func again() -> void:
+	if config.get("duel", false):
+		leave()
+		Seek.search()
+		return
 	journal.finish()
 	if link and Net.link:
 		if link.hosting: link.stop()

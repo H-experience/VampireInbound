@@ -374,7 +374,7 @@ func _order(o: Dictionary) -> String:
 		"repeat": return "%s buying %s." % ["keep" if o.on else "stop", Data.label(o.item)]
 		"care": return "look after %s%s." % [who(o.ship), ", section %d" % (int(o.cell) + 1) if o.get("cell", -1) >= 0 else ""] if o.ship >= 0 else "look after no ship in particular."
 		"spares": return "new parts for %s." % who(o.ship)
-		"strike": return "strike %s with %d%% of everything." % [who(o.target), o.pct]
+		"strike": return "strike %s with %d%% of everything%s." % [who(o.target), o.pct, ", all at once" if o.get("together", false) else ""]
 		"salvo": return "strike %s%s%s." % [list(o.aim.map(func(a: Array) -> String: return who(a[0]))), ", all at once" if o.together else ", in two waves", ", with escorts" if o.escort else ""]
 		"now": return "fire now."
 		"recall": return "call off the strike."

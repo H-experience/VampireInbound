@@ -38,8 +38,8 @@ static func clean(v: Variant) -> Dictionary:
 			if o.has("cell"): c.cell = num(o, "cell", -1, 30)
 			return c
 		"spares": return {"t": t, "ship": num(o, "ship", -1, ID)}
-		"recall", "now": return {"t": t}
-		"strike": return {"t": t, "target": num(o, "target", -1, ID), "pct": num(o, "pct", 1, 100)}
+		"recall", "now", "surrender": return {"t": t}
+		"strike": return {"t": t, "target": num(o, "target", -1, ID), "pct": num(o, "pct", 1, 100), "together": yes(o, "together")}
 		"salvo":
 			if not o.get("aim") is Array or not o.get("fire") is Dictionary: return {}
 			var aim := []
