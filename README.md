@@ -2,8 +2,13 @@
 
 Free, MIT licensed (see `LICENSE`). A fan project, not affiliated with or endorsed by any manufacturer, navy, armed force or government; names of real ships, aircraft and weapons only describe the real hardware.
 
-A lazy naval RTS set in the late 1990s: USA against Russia, real hardware, arcade pace. You are the admiral.
+**1v1 carrier battles for lazy admirals.** USA against Russia in the late 1990s, real hardware, arcade rules.
 You never order a single ship or jet, you only decide where the fleet goes, what the jets do, what to buy and when to strike.
+The skill is the timing: R plans a strike with everything that reaches, R again launches it, and the ships hold their missiles until the bombers fly past, so it all lands as one wave.
+
+- **Quick match:** a 1v1 against a stranger from the main menu, no lobby, no accounts. Fight the computer while you wait; the game asks when somebody is found. USA, Russia or RANDOM: different wishes are kept, otherwise the server draws.
+- **Also:** the computer on Easy, Normal and Hard, a tutorial, private battles with a code from 1v1 to 4v4.
+- **Play:** [itch.io](https://hexperienced.itch.io/vampire-inbound) in the browser, or the downloads for Windows, Linux and macOS under [Releases](https://github.com/H-experience/VampireInbound/releases).
 
     godot --path .                                              play
     godot --headless res://tests/run_tests.tscn                 checks
