@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-06
+
+### Added
+- Open games: a hosted game can go on a public list, and everybody with the same version sees it under MULTIPLAYER and joins with one click. Or keep it private: then only the code lets people in. The game remembers your choice, and the host can switch in the lobby
+- The main menu shows how many open games are waiting for players
+- Every place in the lobby has a list like in Warcraft III: open for a player, the computer on Easy, Normal or Hard, or closed
+- Closed places: uneven battles such as 2 against 1 or 4 against 3. Each side needs at least one fleet
+- The quick match is also on the MULTIPLAYER page
+
+### Changed
+- New places in a bigger game start open instead of as computers
+- Licenses page: a public game shows its host's name in the list of open games
+
 ## [0.12.0] - 2026-12-06
 
 ### Added
