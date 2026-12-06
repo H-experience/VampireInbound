@@ -425,13 +425,18 @@ func _seat(m: Match, i: int, r: Rect2) -> void:
 	if i == m.you: draw_rect(r, Color(Hud.GREEN, 0.7), false, 2)
 	var shut: bool = s.who == Match.Who.CLOSED
 	var t: String = s.name if human else (CPU[s.level] if s.who == Match.Who.CPU else ("Closed" if shut else "Open"))
-	_t(r.position + Vector2(20, 36), t, 22, Color.WHITE if human else (Hud.INK if s.who == Match.Who.CPU else (Debrief.DIM if shut else Hud.GOLD)), Hud.BOLD)
+	var tx := 20.0
+	if human:      # The rank, see Career.
+		Career.insignia(self, s.get("rank", 0), Rect2(r.position + Vector2(14, 12), Vector2(30, r.size.y - 24)), s.nation)
+		tx = 58.0
+	_t(r.position + Vector2(tx, 36), t, 22, Color.WHITE if human else (Hud.INK if s.who == Match.Who.CPU else (Debrief.DIM if shut else Hud.GOLD)), Hud.BOLD)
 	var sub := ""
 	if i == m.you: sub = "You"
 	elif human: sub = "No connection" if s.away else ("%d ms away" % s.ping if s.ping else "Connected")
 	elif s.who == Match.Who.OPEN: sub = "Waits for a player"
 	elif shut: sub = "No fleet here"
-	_t(r.position + Vector2(20, 64), sub, 17, Color(1, 0.62, 0.45) if s.away else Debrief.DIM)
+	if human: sub = Career.title(s.get("rank", 0), s.nation) + "  ·  " + sub
+	_t(r.position + Vector2(tx, 64), sub, 17, Color(1, 0.62, 0.45) if s.away else Debrief.DIM)
 	if human: _t(Vector2(r.end.x - 150, r.position.y + 48), "Ready" if s.set else "Not ready", 19, Hud.GREEN if s.set else Debrief.DIM, Hud.BOLD, 140)
 	var out := Rect2(r.end.x - 244, r.position.y + 22, 90, 38)
 	if m.hosting and human and i != m.you: _button(out, "Remove", m.set_seat.bind(i, Match.Who.OPEN), Color(0.16, 0.25, 0.28), true, 17)

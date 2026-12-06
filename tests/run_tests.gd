@@ -9,6 +9,7 @@ var _fails := 0
 
 
 func _ready() -> void:
+	Career.reset("user://test_career.json")      # Never the player's career.
 	var args := {}
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=")
@@ -313,6 +314,7 @@ func _checks() -> void:
 	check(w.parts[0].broken == 1000, "what is destroyed needs new parts")
 
 	_journal()
+	_career()
 	_teams()
 	_opening()
 	_surrender()
@@ -504,6 +506,52 @@ func _teams() -> void:
 	two._fate(two.fleets[2].carrier)
 	check(two.winner == 1, "the side loses with its last carrier")
 	for x: Sim in [s, two]: x.dispose()
+
+
+## A made-up battle: fleet 0 (us) and fleet 2 (a friend) against fleet 1.
+static func _fake_battle(winner: int, level := "hard") -> Journal:
+	var j := Journal.new()
+	j.head = {"side": 0, "level": level, "winner": winner, "end": "won", "players": [{"team": 0, "nation": "usa"}, {"team": 1, "nation": "russia"}, {"team": 0, "nation": "usa"}]}
+	j.units = {1: {"f": 0, "side": 0, "kind": "sub", "type": "losangeles", "fate": ""}, 2: {"f": 1, "side": 1, "kind": "ship", "type": "kuznetsov", "fate": "sunk"},
+		3: {"f": 0, "side": 0, "kind": "jet", "type": "f14b", "fate": ""}, 4: {"f": 0, "side": 0, "kind": "ship", "type": "ticonderoga", "fate": ""},
+		5: {"f": 2, "side": 0, "kind": "ship", "type": "burke", "fate": "sunk"}, 6: {"f": 1, "side": 1, "kind": "ship", "type": "slava", "fate": "sunk"}}
+	j.rows = [{"k": "sunk", "at": 2, "by": 1}, {"k": "sunk", "at": 6, "by": 5}, {"k": "sunk", "at": 5, "by": 6}]
+	for i in Career.ACE: j.rows.append({"k": "down", "at": 99, "by": 3})
+	for i in Career.SHIELD: j.rows.append({"k": "stop", "by": 4})
+	j.rows.append({"k": "stop", "by": 0})      # Nobody knows who.
+	return j
+
+
+func _career() -> void:
+	print("Career")
+	check(Career.rank_of(0) == 0 and Career.rank_of(999) == 0 and Career.rank_of(1000) == 1 and Career.rank_of(43000) == Career.RANKS.size() - 1 and Career.rank_of(9999999) == Career.RANKS.size() - 1, "ranks by experience")
+	check(Career.title(4, "usa") == "Commander" and Career.title(4, "russia") == "Captain 3rd Rank" and Career.short(99) == "FADM", "rank names of both navies")
+	var s := Career.score(_fake_battle(0), 0, "hard")
+	check(s.stats.sunk == 1 and s.stats.down == Career.ACE and s.stats.stopped == Career.SHIELD, "only what this fleet did counts, not the friend's kill: %s" % s.stats)
+	var raw := Career.FOUGHT + Career.SHIP + Career.CARRIER + Career.ACE * Career.PLANE + Career.SHIELD * Career.STOP
+	check(s.xp == roundi((raw + Career.WON) * 1.5), "experience against Hard: %d" % s.xp)
+	for id: String in ["first_win", "first_blood", "carrier", "sea_wolf", "ace", "shield", "untouchable", "hard"]:
+		check(id in s.medals, "medal " + id)
+	check(not "human" in s.medals and not "underdog" in s.medals, "no medals that were not earned")
+	var lost := Career.score(_fake_battle(1), 0, "easy")
+	check(not lost.won and lost.xp == roundi(raw * 0.5) and not "first_win" in lost.medals, "a lost battle on Easy: %d" % lost.xp)
+	check(Career.score(_fake_battle(0), 2, "normal").stats.sunk == 1 and "untouchable" not in Career.score(_fake_battle(0), 2, "normal").medals, "the friend's own score")
+	check(Career.score(_fake_battle(0), 0, "tutorial", {"graduate": "x"}).xp == 0, "the tutorial pays once")
+	check(Career.file != Career.FILE, "tests never write the player's career")
+	Career.reset("user://test_career.json")
+	var a := Career.award(_fake_battle(0), 0, "hard")
+	check(a.before == 0 and a.after == a.xp and a.promoted == (a.xp >= Career.RANKS[1][0]), "the first award counts")
+	var again := Career.award(_fake_battle(0), 0, "hard")
+	check(again.medals.is_empty() and Career.data.battles == 2 and Career.data.wins == 2 and (again.promoted or a.promoted), "medals only once, and a promotion")
+	check(Career.award(_fake_battle(-1), 0, "hard").is_empty(), "nothing for a battle that did not end")
+	Career._loaded = false
+	Career.load_()
+	check(Career.data.xp == a.xp + again.xp and Career.data.medals.size() == a.medals.size(), "kept in its file")
+	Career.reset("user://test_career.json")
+	var m := Match.open(Line.new(), "Tester", "russia")
+	m.seats[0].rank = 4
+	m.public = true
+	check(m.listing().ends_with("Cpt3 Tester"), "the public list shows the host's rank: " + m.listing())
 
 
 func _journal() -> void:

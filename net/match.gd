@@ -123,7 +123,7 @@ static func open(line_: Line, name_: String, nation := "usa") -> Match:
 	m.hosting = true
 	m.name = name_
 	m.resize(1)
-	m.seats[0].merge({"who": Who.HUMAN, "name": name_, "nation": nation, "set": true}, true)
+	m.seats[0].merge({"who": Who.HUMAN, "name": name_, "nation": nation, "set": true, "rank": Career.rank()}, true)
 	m.seats[1].nation = other(nation)
 	return m
 
@@ -133,6 +133,7 @@ static func join(line_: Line, name_: String) -> Match:
 	m.line = line_
 	m.name = name_
 	m.you = -1
+	m.ask({"t": "rank", "v": Career.rank()})      # Only shown to the others.
 	return m
 
 
@@ -149,7 +150,7 @@ func resize(each: int) -> void:
 	while seats.size() < each * 2:
 		var i := seats.size()
 		seats.append({"team": i % 2, "nation": seats[i - 2].nation if i > 1 else "usa", "who": Who.OPEN,
-			"level": "normal", "name": "", "set": false, "here": false, "away": false, "ping": 0})
+			"level": "normal", "name": "", "set": false, "here": false, "away": false, "ping": 0, "rank": 0})
 
 
 func peer_of(seat: int) -> Peer:
@@ -245,6 +246,8 @@ func _wish(seat: int, o: Dictionary) -> void:
 			if not on and seats[to].who != Who.HUMAN and seats[to].who != Who.CLOSED: _swap(seat, to)
 		"speed":
 			s.speed = Orders.num(o, "v", 0, 2)
+		"rank":
+			if s.who == Who.HUMAN: s.rank = Orders.num(o, "v", 0, Career.RANKS.size() - 1)
 		"done":
 			var p := peer_of(seat)
 			if on and p:
@@ -286,7 +289,7 @@ func _chatty(seat: int) -> bool:
 func _swap(a: int, b: int) -> void:
 	var x: Dictionary = seats[a]
 	var y: Dictionary = seats[b]
-	for k: String in ["who", "name", "set", "here", "away", "ping", "level"]:
+	for k: String in ["who", "name", "set", "here", "away", "ping", "level", "rank"]:
 		var v: Variant = x[k]
 		x[k] = y[k]
 		y[k] = v
@@ -303,13 +306,13 @@ func set_seat(i: int, who: Who, level := "normal") -> void:
 	if i == you: return
 	var p := peer_of(i)
 	if p: _kick(p, "The host closed your place")
-	seats[i].merge({"who": who, "level": level, "name": "", "set": false, "here": false, "away": false, "ping": 0}, true)
+	seats[i].merge({"who": who, "level": level, "name": "", "set": false, "here": false, "away": false, "ping": 0, "rank": 0}, true)
 
 
 ## What the public list of the server says about this game: build, public, free places, places, under way, host.
 func listing() -> String:
 	if not public or duel: return ""
-	return "%d 1 %d %d %d %s" % [_build, seats.filter(func(s: Dictionary) -> bool: return s.who == Who.OPEN).size(), players().size(), int(on), name]
+	return "%d 1 %d %d %d %s" % [_build, seats.filter(func(s: Dictionary) -> bool: return s.who == Who.OPEN).size(), players().size(), int(on), "%s %s" % [Career.short(seats[you].get("rank", 0), seats[you].nation), name] if you >= 0 else name]
 
 
 func can_start() -> bool:
@@ -632,7 +635,7 @@ func _welcome(at: String, v: Array) -> Peer:
 		free = "%s %d" % [n, k]
 		k += 1
 	p.name = free
-	seats[seat].merge({"who": Who.HUMAN, "name": free, "set": false, "here": false, "away": false, "ping": 0, "speed": 0}, true)
+	seats[seat].merge({"who": Who.HUMAN, "name": free, "set": false, "here": false, "away": false, "ping": 0, "speed": 0, "rank": 0}, true)
 	_peers[at] = p
 	_tell("", "%s joins" % free)
 	return p
@@ -648,7 +651,7 @@ func _leaves(p: Peer) -> void:
 	_tell("", "%s leaves" % seats[p.seat].name)
 	_peers.erase(p.at)
 	if on: seats[p.seat].merge({"who": Who.CPU, "level": "normal", "away": false}, true)
-	else: seats[p.seat].merge({"who": Who.OPEN, "name": "", "set": false, "away": false, "ping": 0}, true)
+	else: seats[p.seat].merge({"who": Who.OPEN, "name": "", "set": false, "away": false, "ping": 0, "rank": 0}, true)
 
 
 ## Until it comes back.
@@ -841,7 +844,7 @@ func _seats(v: Array) -> bool:
 	for s: Variant in v[0]:
 		if not s is Dictionary or not s.get("nation") in Data.NATIONS or not s.get("level") in LEVELS: return false
 		all.append({"team": all.size() % 2, "nation": s.nation, "who": Orders.num(s, "who", 0, 3), "level": s.level, "name": Orders.text(s.get("name"), 24),
-			"set": Orders.yes(s, "set"), "here": Orders.yes(s, "here"), "away": Orders.yes(s, "away"), "ping": Orders.num(s, "ping", 0, 9999), "speed": Orders.num(s, "speed", 0, 2)})
+			"set": Orders.yes(s, "set"), "here": Orders.yes(s, "here"), "away": Orders.yes(s, "away"), "ping": Orders.num(s, "ping", 0, 9999), "speed": Orders.num(s, "speed", 0, 2), "rank": Orders.num(s, "rank", 0, Career.RANKS.size() - 1)})
 	seats = all
 	seed_ = v[1]
 	return true

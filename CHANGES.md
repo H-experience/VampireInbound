@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+- A career: every battle that reaches its end gives experience, more on Hard and against human admirals, less on Easy. Eleven ranks from Ensign to Fleet Admiral, with the Soviet names when you play Russia, drawn as gold sleeve stripes
+- Twelve medals, from Graduate and First blood to Carrier killer, Sea wolf, Ace, Underdog and Duelist
+- The debrief has a Career tab: what the battle was worth, the bar to the next rank, a promotion, new medals
+- The main menu shows your rank top left; a click opens the whole career with both ladders, the medals and your numbers
+- The lobby shows the rank of every player, and the list of open games the rank of the host
+- Ranks and medals make no ship stronger: battles against people stay fair
+
 ## [0.13.0] - 2026-12-06
 
 ### Added

@@ -56,16 +56,17 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>Reddit post rewritten: <code>~/Videos/vampire_inbound_reddit.md</code> (open games up to 4v4, places like Warcraft III, uneven 2v1, the YouTube link). Good?</li>
-<li>itch.io: a new section "Open games, up to 4v4" is in <code>~/Videos/vampire_inbound_itch_multiplayer.html</code>. It goes on the page together with the release, because before that the list doesn't exist for players. OK?</li>
-<li>If this round is good: release (new version, new relay on the server, itch text), all in one go.</li>
+<li>Is the XP pace right? About 50 battles to Fleet Admiral, a first promotion after one or two battles.</li>
+<li>Medals: any you want added (or renamed)? Later they can unlock looks or fleet presets, never stronger ships.</li>
+<li>If this round is good: release 0.14.0 (server update included, for the longer names with ranks in the list).</li>
 </ol>
 <textarea id="overall" placeholder="Answers by number, and anything else"></textarea>
 </main><script>
 {
-const ROUND=20;
-const CLIPS=[["Multiplayer: your round 19 notes",[
-	["lobby","Quick match on the Multiplayer page, open places, closed places (19 s)","Under both panels: the gold QUICK MATCH 1V1 bar, the same as in the main menu. Hosting a 4v4: every new place starts Open now. Each place's list has a fifth entry, \"Closed: no fleet here\". Here one Russian place is closed, so it would be 4 against 3. Each side needs at least one fleet to start. Tested: a 2 against 1 over a bad network, the guest sitting behind the closed place, both computers see the same battle; the full test suite is green."]]]];
+const ROUND=21;
+const CLIPS=[["Career: ranks and medals",[
+	["career","A won battle against Hard, then the menu and the career page (28 s)","The debrief opens on the new Career tab when something happened: experience line by line (only what your own fleet did; Easy x0.5, Hard or a human x1.5), PROMOTED, the bar fills up, new medals glow. Then the menu: your rank top left, a click opens the career with both navies' ranks and all twelve medals. The numbers are made up for the clip. A big Hard win is about 1400 XP, Fleet Admiral takes roughly 50 battles."],
+	["lobby","The lobby with ranks (19 s)","Every player in the lobby has their sleeve stripes and rank under the name. The list of open games puts the host's short rank before the name (CDR Luca, Cpt3 Vlad)."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

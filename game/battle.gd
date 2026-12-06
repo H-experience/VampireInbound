@@ -385,6 +385,19 @@ func flag() -> Sim.Ship:
 	return me.carrier
 
 
+## Books the battle into the career, once it has ended. Nothing for battles of two computers and for looks back.
+func career() -> Dictionary:
+	if reel or config.get("watch", false) or not journal or sim.winner < 0: return {}
+	if not link: return Career.award(journal, 0, "tutorial" if config.get("tutorial", false) else str(config.level))
+	var enemy := ""
+	for i in link.seats.size():
+		var st: Dictionary = link.seats[i]
+		if st.team == link.seats[link.you].team or st.who == Match.Who.CLOSED: continue
+		if st.who == Match.Who.HUMAN: enemy = "human"
+		elif enemy != "human" and Match.LEVELS.find(st.level) > Match.LEVELS.find(enemy): enemy = st.level
+	return Career.award(journal, link.fleet(link.you), enemy if enemy else "normal")
+
+
 static func new_journal(sim_: Sim, m: Match) -> Journal:
 	var j := Journal.new(sim_, sim_.fleets[m.fleet(m.you)].team, "online", m.seed_)
 	j.head.names = admirals_of(m)

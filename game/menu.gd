@@ -94,6 +94,35 @@ func lobby() -> void:
 	add_child(a)
 
 
+func career() -> void:
+	var a := Ranks.new()
+	a.nation = _side if _side in Data.NATIONS else "usa"
+	_page = a
+	a.done = a.queue_free
+	a.z_index = 5
+	add_child(a)
+
+
+## Top left: rank, name and how far to the next rank. Opens the career.
+func _badge(m: Vector2) -> void:
+	var xp := Career.xp()
+	var rk := Career.rank_of(xp)
+	var n := _side if _side in Data.NATIONS else "usa"
+	var r := Rect2(24, 24, 380, 92)
+	draw_rect(r, Color(0.1, 0.18, 0.21, 0.94) if r.has_point(m) else Color(0.03, 0.07, 0.09, 0.85))
+	draw_rect(r, Color(Career.GOLD, 0.6 if r.has_point(m) else 0.3), false, 2)
+	Career.insignia(self, rk, Rect2(r.position + Vector2(12, 10), Vector2(46, 72)), n)
+	_txt(r.position + Vector2(74, 32), Career.title(rk, n), 20, Career.GOLD)
+	_txt(r.position + Vector2(74, 56), Net.name_, 17, Color(0.85, 0.92, 0.93), 0.0, false)
+	var bar := Rect2(r.position + Vector2(74, 68), Vector2(r.size.x - 90, 8))
+	draw_rect(bar, Color(1, 1, 1, 0.1))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * Career.progress(xp), bar.size.y)), Career.GOLD)
+	var medals: int = Career.data.medals.size()
+	var ms := "%d medal%s" % [medals, "" if medals == 1 else "s"]
+	if medals: _txt(Vector2(r.end.x - 12 - _wide(ms, false), r.position.y + 56), ms, 17, Color(0.7, 0.8, 0.82), 0.0, false)
+	_hot.append([r, career])
+
+
 func licenses() -> void:
 	var a := Licenses.new()
 	_page = a
@@ -263,6 +292,7 @@ func _draw() -> void:
 	_hot.append([rr, func() -> void: _side = "random"])
 	_txt(Vector2(li.end.x + 14, h - 18), "Free fan project, not affiliated with or endorsed by any manufacturer, navy or government.", 15, Color(0.42, 0.55, 0.57), 0.0, false)
 	_keys(Vector2(w / 2, 1010))
+	_badge(m)
 
 
 ## The keys, as they are drawn in the battle.

@@ -67,7 +67,7 @@ def version(v):
 
 
 def name(words):
-    return "".join(c for c in " ".join(words) if c.isprintable())[:20].strip() or "Admiral"
+    return "".join(c for c in " ".join(words) if c.isprintable())[:28].strip() or "Admiral"
 
 
 def code():
