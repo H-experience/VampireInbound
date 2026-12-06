@@ -75,7 +75,8 @@ func line() -> String:
 			return "%s is damaged. Press H to look after her: her crew then works three times as fast." % sick[0].name
 	if not done.has(STRIKE) and b.target:
 		now = STRIKE
-		if b.hud._plans.get(100, {"n": 0}).n >= ENOUGH: return "The enemy is in range. Press R to fire everything!"
+		if b.planning: return "Your strike plan. Press R again or EXECUTE PLAN to carry it out!"
+		if b.hud._plans.get(100, {"n": 0}).n >= ENOUGH: return "The enemy is in range. Press R to plan a strike, and R again to carry it out!"
 		if b.inbound == 0: return "Enemy found, but too far away. Right-click the sea near them to get closer."
 		now = -1
 	if not done.has(WATCH) and _under_way() and me.op.hit - s.tick < 22 * Sim.TPS:
@@ -140,7 +141,7 @@ func shine() -> void:
 			match now:
 				BUY: hit = tip.contains("keep buying") and can.any(func(n: String) -> bool: return tip.get_slice(".", 0).ends_with(n))
 				FIND: hit = _more() and tip.begins_with("Many scouts")
-				STRIKE: hit = tip.contains("Fires all of everything")
+				STRIKE: hit = tip.contains("Carries out the plan") if b.planning else tip.contains("Plans a strike with all")
 				WATCH: hit = tip.contains("Click: look there") and o[0].position.y > h.size.y - Battle.BOTTOM
 				REPAIR: hit = b.hurt().size() > 0 and tip.begins_with(b.hurt()[0].name + "\n")
 			if hit: h.draw_rect(o[0].grow(1.5), c, false, 3.5)

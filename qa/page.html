@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 14</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 15</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -56,21 +56,17 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>Once approved, this goes out as 0.12.0 to GitHub and itch.io with everything from round 13 and 14. Anything else first?</li>
+<li>Once approved, this goes out as 0.12.0 to GitHub and itch.io with everything from rounds 13 to 15. Anything else first?</li>
 <li>Should the computer's strikes also stack (ships wait for its bombers)? That makes it harder.</li>
 </ol>
 <textarea id="overall" placeholder="Answers by number, and whatever else the tutorial should explain"></textarea>
 </main><script>
 {
-const ROUND=14;
-const CLIPS=[["Quick match",[
-	["quick","Search, ask, accept, surrender","Left: Anna searches from the menu; a line under the search bar says she can fight the computer meanwhile. Right: Ben fights the computer and is asked, because somebody is searching now (buttons Search, Every battle, Not now, Never ask again; never lasts until the game is closed). Both wanted the USA, so the server drew the sides. Near the end Anna surrenders from the menu with a second click: DEFEAT for her, VICTORY for Ben."],
-	["menu","Main menu","RANDOM on the seam above the two sides: SET SAIL then draws a side, and in a quick match it is no wish at all. A side you pick is only a wish there too: you get it when the other wants the other side or RANDOM, otherwise the server draws."]]],
- ["Menu in a battle",[
-	["settings","Pause menu","Surrender beside New battle (a second click makes sure). In a quick match: Continue, Surrender, and Leave: you lose. Leaving a quick match counts as surrendering. In a team only the last fleet with a carrier decides."]]],
- ["Strikes stack",[
-	["plan","Planned strike, ALL AT ONCE","Russia plans a strike with Granit ships and Tu-22M3s. The ships hold everything while the bombers form up (the box says so), fire when the bombers fly past them, and Granits and Kh-22s arrive as one wave. FIRE NOW in the box sends everything planned at once."],
-	["strike_rus","Quick strike with R","R, E and Q now follow the planner's ALL AT ONCE setting (the default). Kuznetsov fires as the bombers pass her while Kirov, further forward, still holds. IN TWO WAVES keeps the old way: ships at once, jets later. The computer still strikes in two waves."]]]];
+const ROUND=15;
+const CLIPS=[["Plan, then execute",[
+	["strike_rus","R plans","R (or 100%, E 50%, Q 25% in STRIKE) no longer fires: it opens the STRIKE PLAN with that share of everything that reaches. R again or EXECUTE PLAN carries it out. Then the ships hold until the Tu-22M3s fly past."],
+	["plan","EXECUTE PLAN, then wait","The big button says EXECUTE PLAN: N MISSILES. Afterwards the STRIKE box shows it forming up with the progress bar. FIRE NOW is still there; its tip now starts with: usually not a good idea. It has no key any more, so a second R can't spoil the wave."],
+	["tutorial","Tutorial","The strike step: press R, the plan opens (the guide now points at EXECUTE PLAN and says so), R again carries it out."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

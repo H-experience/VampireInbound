@@ -97,5 +97,6 @@ func _strike() -> void:
 	if hold: return
 	if b.sim.plan_strike(b.me, b.target, 100).n >= Guide.ENOUGH:
 		b.strike(100)
+		b.fire_plan()
 	elif b.me.mx != b.target.lx:
 		b.order({"t": "marker", "x": b.target.lx, "y": b.target.ly})

@@ -769,7 +769,7 @@ func _strike(r: Rect2) -> void:
 		var can: bool = p.n > 0
 		var heat: float = [1.0, 0.75, 0.55][i]
 		h.button("go%d" % i, q, Color(heat, 0.3 * heat, 0.18 * heat), can and i == 0, can, b.strike.bind(pct), Callable(),
-			_when(p) + "Fires %s of everything that reaches the target. %s\nFiring gives your position away, and empty launchers take time to refill." % [["all", "half", "a quarter"][i],
+			_when(p) + "Plans a strike with %s of everything that reaches the target. R or EXECUTE PLAN carries it out. %s\nFiring gives your position away, and empty launchers take time to refill." % [["all", "half", "a quarter"][i],
 			"Jets form up, ships fire as they fly past, and it all arrives together." if p.get("hold", false) else "Ships fire at once. Jets form up and follow as one big wave."])
 		var y := bh * 0.5 + 6
 		h.txt(q.position + Vector2(9, y + 1), "%d%%" % pct, 19, Color.WHITE if can else Hud.DIM, Hud.BOLD)
@@ -839,6 +839,5 @@ func _progress(r: Rect2) -> void:
 	para(Vector2(r.position.x, bar.end.y + 19), why, LOW, Hud.INK, r.size.x)
 	var q := Rect2(r.position.x, r.end.y - 46, r.size.x, 46)
 	var going: bool = op.get("now", false)
-	h.button("now", q, Color(1.0, 0.3, 0.18), not going, not going, func() -> void: b.order({"t": "now"}), Callable(), "Stop waiting for each other. Ships and aircraft in reach fire at once, the rest fires as soon as it gets there.\nThe enemy has an easier time with several small waves.")
+	h.button("now", q, Color(1.0, 0.3, 0.18), not going, not going, func() -> void: b.order({"t": "now"}), Callable(), "Usually not a good idea. Stop waiting for each other. Ships and aircraft in reach fire at once, the rest fires as soon as it gets there.\nThe enemy has an easier time with several small waves.")
 	h.txt(q.position + Vector2(14, 30), "FIRING AS THEY COME" if going else "FIRE NOW", LOW if going else 20, Hud.DIM if going else Color.WHITE, Hud.BOLD)
-	if not going and not b.planning: cap(Vector2(q.end.x - 8, q.get_center().y - 10), "R")

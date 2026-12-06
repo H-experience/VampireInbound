@@ -2009,11 +2009,20 @@ func fire_plan() -> void:
 	fire.clear()
 
 
+## Q, E, R and the three buttons in STRIKE: a plan with that share of every missile that reaches the target.
+## Nothing is fired: R again or EXECUTE PLAN carries it out, see fire_plan().
 func strike(pct: int) -> void:
-	if target and leads() and sim.plan_strike(me, target, pct).n > 0:
-		order({"t": "strike", "target": target.id, "pct": pct, "together": together})
-	else:
+	if not target or not leads() or sim.plan_strike(me, target, pct).n == 0:
 		Sfx.play("deny", -6.0, 0.0)
+		return
+	if not planning or aim.is_empty(): aim = [[target, 1]]
+	planning = true
+	picked = null
+	fire.clear()
+	if pct < 100:
+		for g: Dictionary in sim.shooters(me, aim):
+			if g.n > 0: fire[g.key] = mini(g.n, ceili(g.n * pct / 100.0 / g.per) * g.per)
+	hud._replan()
 
 
 ## What the submarines do.
@@ -2071,10 +2080,9 @@ func _key(k: int) -> void:
 		KEY_C: order({"t": "stance", "v": 2})
 		KEY_Q: strike(25)
 		KEY_E: strike(50)
-		KEY_R:
+		KEY_R:      # Plan everything, then carry it out. FIRE NOW has no key: one R too many would spoil the wave.
 			if planning: fire_plan()
-			elif hud.holding(): order({"t": "now"})
-			else: strike(100)
+			elif not hud.holding(): strike(100)
 		KEY_T: plan(not planning)
 		KEY_G: hunt(not me.hunt)
 		KEY_U, KEY_I, KEY_O, KEY_P: hud.command.preset([KEY_U, KEY_I, KEY_O, KEY_P].find(k))

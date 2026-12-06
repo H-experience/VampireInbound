@@ -572,8 +572,8 @@ func _planner(w: float, y: float) -> void:
 	# Fire.
 	var go := Rect2(r.position.x + 16, r.end.y - 68, r.size.x - 32, 54)
 	var n: int = salvo.get("n", 0)
-	button("fire", go, Color(1.0, 0.3, 0.18), n > 0, n > 0, b.fire_plan, Callable(), "Fires as planned. Until a missile has left, you can still call it off.")
-	txt(go.position + Vector2(18, 35), "FIRE %d MISSILE%s" % [n, "" if n == 1 else "S"] if n else "NOTHING TO FIRE", 22, Color.WHITE if n else DIM, BOLD)
+	button("fire", go, Color(1.0, 0.3, 0.18), n > 0, n > 0, b.fire_plan, Callable(), "Carries out the plan. Then the STRIKE box shows how it forms up. Until a missile has left, you can still call it off.")
+	txt(go.position + Vector2(18, 35), "EXECUTE PLAN: %d MISSILE%s" % [n, "" if n == 1 else "S"] if n else "NOTHING TO FIRE", 22, Color.WHITE if n else DIM, BOLD)
 	if n:
 		var first: int = salvo.first / Sim.TPS
 		var last: int = salvo.eta / Sim.TPS
@@ -797,7 +797,7 @@ func _hint(w: float, y: float) -> void:
 	elif hurt and not b.picked:
 		s = "%s is damaged. Press H to look after her: her crew then works three times as fast." % hurt[0].name
 	elif holding() and me.stat.strikes < 4 and not me.op.get("now", false) and me.op.fire - b.sim.tick > 10 * Sim.TPS:
-		s = "The strike waits until everything can arrive together. Press R if you can't wait."
+		s = "The strike waits until everything can arrive together. FIRE NOW sends it at once, but in smaller waves that are easier to stop."
 	elif b.sim.torps.any(func(t: Sim.Torpedo) -> bool: return t.team != me.team and t.seen and not t.target is Sim.Sub):
 		s = "A submarine is close. Your helicopters look for it by themselves. More of them, from REINFORCE, hear more of the sea."
 	elif b.now > 45.0 and b.now < 60.0 and me.hunt and not me.subs.is_empty() and not me.subs[0].wound:
@@ -807,7 +807,7 @@ func _hint(w: float, y: float) -> void:
 	elif b.inbound > 0:
 		s = "Your ships defend themselves. Press I to send more jets to DEFEND: they stop missiles further out."
 	elif b.target and _plans.get(100, {"n": 0}).n >= 12 and me.stat.strikes < 2 and not _busy():
-		s = "The enemy is in range. Press T to plan a strike, or R to fire everything."
+		s = "The enemy is in range. Press R to plan a strike with everything, then R again to carry it out."
 	elif b.target and _plans.get(100, {"n": 0}).n == 0 and me.stat.strikes < 2 and not _busy():
 		s = "Enemy found, but out of range. Right-click the sea towards them to bring the fleet closer."
 	elif me.points > 300000 and b._bought.is_empty() and me.repeat.is_empty() and b.sim.defcon() > 1 and b.now > 20.0:

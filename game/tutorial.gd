@@ -130,7 +130,7 @@ func line() -> String:
 			return "You have %d points. Click a picture in REINFORCE to buy it: jets, bombers or ships.\nRight-click one to keep buying it whenever there are points." % (me.points / 1000)
 		T.STRIKE:
 			if b.target == null: return "The enemy has slipped out of sight. Your scouts look for her again.\nSail towards where you saw her last."
-			if b.hud._plans.get(100, {"n": 0}).n >= ENOUGH: return "The enemy is in range. Press R to fire everything at her.\nQ fires a quarter, E half, T opens the planner for a strike with several targets."
+			if b.hud._plans.get(100, {"n": 0}).n >= ENOUGH: return ("Check the plan: who fires how many. Press R or EXECUTE PLAN to carry it out." if b.planning else "The enemy is in range. Press R: it plans a strike with everything that reaches her.\nQ plans a quarter, E half. Click more enemies in the plan to add them.")
 			return "The enemy is too far for your missiles. Right-click the sea near her to sail closer.\nThe bottom bar counts the missiles that can reach her."
 		T.WATCH: return "Your strike is under way. Click the enemy in STRIKE to look there,\nor press K: the film camera follows the action until you press K again."
 		T.DEFEND:

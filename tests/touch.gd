@@ -61,7 +61,7 @@ func _plan() -> void:
 	await wait(0.3)
 	var go := Rect2()
 	for h: Array in b.hud._hot:
-		if h[3].contains("Fires as planned"): go = h[0]
+		if h[3].contains("Carries out the plan"): go = h[0]
 	b.planning = false
 	b.aim = []
 	for i in 5:      # The enemy under the FIRE button that is not there yet.
