@@ -36,6 +36,7 @@ var you := 0                     ## My seat.
 var seats: Array = []            ## [{team, nation, who, level, name, set: ready in the lobby, here: in the battle, away: not heard of, ping}]
 var game := 0                    ## Which battle it is. A new number when the host starts one.
 var on := false                  ## A battle is under way.
+var public := false              ## The host: listed on the server for everybody, see Relay.info.
 var seed_ := 0
 var speed := 0                   ## See Battle.SPEEDS. The slowest wish counts.
 var halt := ""                   ## Why the battle stands still, or "".
@@ -290,6 +291,12 @@ func set_seat(i: int, who: Who, level := "normal") -> void:
 	seats[i].merge({"who": who, "level": level, "name": "", "set": false, "here": false, "away": false, "ping": 0}, true)
 
 
+## What the public list of the server says about this game: build, public, free places, places, under way, host.
+func listing() -> String:
+	if not public or duel: return ""
+	return "%d 1 %d %d %d %s" % [_build, seats.filter(func(s: Dictionary) -> bool: return s.who == Who.OPEN).size(), seats.size(), int(on), name]
+
+
 func can_start() -> bool:
 	return not on and seats.all(func(s: Dictionary) -> bool: return s.who == Who.CPU or s.who == Who.HUMAN and s.set and not s.away)
 
@@ -449,7 +456,9 @@ func poll(ms: int) -> void:
 			if hosting: _from_guest(p[0], v)
 			elif p[0] == line.host or line.host == "": _from_host(v)
 		if error: return
-	if hosting: _watch()
+	if hosting:
+		_watch()
+		if line is Relay: (line as Relay).info = listing()
 	elif _heard and now - _heard > LOST: lost_at = _heard
 	if now >= _next:
 		_last = now

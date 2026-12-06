@@ -236,6 +236,8 @@ func _draw() -> void:
 	draw_rect(mp, Color(0.12, 0.24, 0.28) if mp.has_point(m) else Color(0.05, 0.11, 0.14))
 	draw_rect(mp, Color(1, 1, 1, 0.25), false, 2)
 	_txt(mp.position + Vector2(0, 35), "Multiplayer", 21, Color.WHITE, 200)
+	if Seek.open_games and Seek.can():      # Public games that wait for players, see Lobby.
+		_txt(mp.position + Vector2(0, 80), "%d open game%s" % [Seek.open_games, "" if Seek.open_games == 1 else "s"], 17, Hud.GOLD, 200)
 	_hot.append([mp, lobby])
 	var wa := Rect2(w / 2 + 410, 828, 200, 54)
 	draw_rect(wa, Color(0.12, 0.24, 0.28) if wa.has_point(m) else Color(0.05, 0.11, 0.14))

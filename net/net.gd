@@ -6,6 +6,7 @@ const FILE := "user://net.cfg"
 var link: Match                  ## Null: alone.
 var name_ := ""                  ## What others call this player.
 var last := ""                   ## The last address.
+var public := true               ## Hosted games go on the public list of the server, see Lobby.
 enum Door {SHUT, TRYING, OPEN, STUCK}
 var door := Door.SHUT            ## Has the router been asked to let others in?
 var outside := ""                ## The address on the internet.
@@ -20,6 +21,7 @@ func _ready() -> void:
 	if c.load(FILE) == OK:
 		name_ = Orders.text(c.get_value("me", "name", ""), 20)
 		last = Orders.text(c.get_value("me", "last", ""), 80)
+		public = c.get_value("me", "public", true) == true
 	if not name_: name_ = "Admiral %d" % randi_range(100, 999)
 
 
@@ -29,6 +31,7 @@ func save() -> void:
 	c.load(FILE)
 	c.set_value("me", "name", name_)
 	c.set_value("me", "last", last)
+	c.set_value("me", "public", public)
 	if link and not link.hosting:      # To get the fleet back after a crash.
 		c.set_value("seat", "token", link._token)
 		c.set_value("seat", "host", link.line.host)

@@ -24,6 +24,12 @@ Quick match, on a line of its own:
                                                     out       you didn't answer and are no longer waiting
          stop                                    no longer waiting
 Only the same BUILD plays together. Who wants a side gets it if the other wants the other one or any; otherwise the server draws.
+Watchers also hear   open N   how many public games of their build wait for players.
+
+The list of public games:
+         info BUILD PUBLIC FREE PLACES ON NAME   from a host, whenever that changes; PUBLIC 0 takes the game off the list
+         list BUILD          -> games            the public games of this build, one a line after the first:
+                                CODE FREE PLACES ON NAME
 """
 import asyncio, base64, hashlib, secrets, struct, sys, time
 
@@ -36,6 +42,7 @@ RATE = 400             # Messages a second from one player.
 KEEP = 120             # Seconds a game waits for its host.
 ASK = 20               # Seconds to say yes to an opponent.
 SEEKERS = 2000
+LISTED = 40            # Games in one answer to "list".
 rooms, by_ip = {}, {}
 watchers = {}          # Peer: Seek, also those who only look how many are searching.
 newer = {}             # Version: addresses that used it. Who has an older one is told so.
@@ -44,6 +51,8 @@ newer = {}             # Version: addresses that used it. Who has an older one i
 class Room:
     def __init__(self, duel=False):
         self.secret, self.host, self.guests, self.next, self.left, self.duel = secrets.token_hex(8), None, {}, 1, time.monotonic(), duel
+        self.info = None       # Listed for everybody: [build, free, places, on, name], since when
+        self.since = time.monotonic()
 
 
 class Seek:
@@ -116,8 +125,11 @@ async def hello(r, w):
 
 def text(p, t):
     word = t.split()
-    if p.room is not None or not word: return
+    if not word: return
+    if word[0] == "info" and p.room and p.room.host is p: return info(p.room, word)
+    if p.room is not None: return
     if word[0] in ("watch", "seek", "stop", "yes", "no"): return quick(p, word)
+    if word[0] == "list" and len(word) == 2: return p.send(games(word[1][:24]))
     if word[0] == "host":
         room = rooms.get(word[1]) if len(word) == 3 else None
         if room and secrets.compare_digest(room.secret.encode(), word[2].encode()):
@@ -140,6 +152,27 @@ def text(p, t):
         room.next = room.next % 65535 + 1
         room.guests[p.id] = p
         p.send("ok")
+
+
+def info(room, word):
+    """What a host says about its game. Only a public one that isn't a quick match goes on the list."""
+    if room.duel or len(word) < 6 or not all(x.isdigit() for x in word[2:6]) or word[2] != "1":
+        room.info = None
+        return
+    places = min(int(word[4]), 8)
+    room.info = [word[1][:24], min(int(word[3]), places), places, word[5] != "0", name(word[6:])]
+
+
+def games(build):
+    """The public games of one build whose host is there: those with free places first, then the oldest."""
+    out = [(c, r.info) for c, r in rooms.items() if r.info and r.host and r.info[0] == build]
+    out.sort(key=lambda x: (x[1][3] or not x[1][1], rooms[x[0]].since))
+    return "\n".join(["games"] + [f"{c} {i[1]} {i[2]} {int(i[3])} {i[4]}" for c, i in out[:LISTED]])
+
+
+def waiting(build):
+    """Public games of this build with a free place and no battle under way."""
+    return sum(1 for r in rooms.values() if r.info and r.host and r.info[0] == build and r.info[1] and not r.info[3])
 
 
 def quick(p, word):
@@ -231,6 +264,7 @@ def tell(p, s, c=None):
     look, play, best = c or counts()
     mine = version(s.version)
     p.send(f"count {look.get(s.build, 0)} {play}" + (f" {best}" if mine and best and version(best) > mine else ""))
+    p.send(f"open {waiting(s.build)}")
 
 
 def tick():
