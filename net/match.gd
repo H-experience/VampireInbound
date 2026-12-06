@@ -26,7 +26,7 @@ const LEVELS := ["easy", "normal", "hard"]
 const PAUSES := 3                ## In a quick match each player may pause so often,
 const PAUSE_MS := 60000          ## for so long each time.
 
-enum Who {OPEN, HUMAN, CPU}
+enum Who {OPEN, HUMAN, CPU, CLOSED}      ## CLOSED: no fleet at this place, the teams may be uneven.
 
 var line: Line
 var hosting := false
@@ -148,7 +148,7 @@ func resize(each: int) -> void:
 		seats.pop_back()
 	while seats.size() < each * 2:
 		var i := seats.size()
-		seats.append({"team": i % 2, "nation": seats[i - 2].nation if i > 1 else "usa", "who": Who.OPEN if i == 1 else Who.CPU,
+		seats.append({"team": i % 2, "nation": seats[i - 2].nation if i > 1 else "usa", "who": Who.OPEN,
 			"level": "normal", "name": "", "set": false, "here": false, "away": false, "ping": 0})
 
 
@@ -160,7 +160,22 @@ func peer_of(seat: int) -> Peer:
 
 ## The players as Sim wants them.
 func players() -> Array:
-	return seats.map(func(s: Dictionary) -> Dictionary: return {"team": s.team, "nation": s.nation})
+	return seats.filter(func(s: Dictionary) -> bool: return s.who != Who.CLOSED).map(func(s: Dictionary) -> Dictionary: return {"team": s.team, "nation": s.nation})
+
+
+## The fleet in the battle of this place, -1 if it is closed. Closed places have none, so the numbers differ after one.
+func fleet(seat: int) -> int:
+	if seat < 0 or seat >= seats.size() or seats[seat].who == Who.CLOSED: return -1
+	var n := 0
+	for i in seat: n += int(seats[i].who != Who.CLOSED)
+	return n
+
+
+## The place of this fleet.
+func seat_of(f: int) -> int:
+	for i in seats.size():
+		if fleet(i) == f: return i
+	return -1
 
 
 ## Who leads this fleet, for people.
@@ -169,11 +184,11 @@ func called(seat: int) -> String:
 	return s.name if s.who == Who.HUMAN else ("Computer" if s.who == Who.CPU else "Open")
 
 
-## Fleets the computer leads right now. Only the host asks.
+## Places the computer leads right now. Only the host asks.
 func bots() -> Array:
 	var out := []
 	for i in seats.size():
-		if seats[i].who != Who.HUMAN: out.append(i)
+		if seats[i].who != Who.HUMAN and seats[i].who != Who.CLOSED: out.append(i)
 	return out
 
 
@@ -227,7 +242,7 @@ func _wish(seat: int, o: Dictionary) -> void:
 			if not on: s.set = Orders.yes(o, "on") or seat == you
 		"seat":
 			var to := Orders.num(o, "v", 0, seats.size() - 1)
-			if not on and seats[to].who != Who.HUMAN: _swap(seat, to)
+			if not on and seats[to].who != Who.HUMAN and seats[to].who != Who.CLOSED: _swap(seat, to)
 		"speed":
 			s.speed = Orders.num(o, "v", 0, 2)
 		"done":
@@ -294,11 +309,16 @@ func set_seat(i: int, who: Who, level := "normal") -> void:
 ## What the public list of the server says about this game: build, public, free places, places, under way, host.
 func listing() -> String:
 	if not public or duel: return ""
-	return "%d 1 %d %d %d %s" % [_build, seats.filter(func(s: Dictionary) -> bool: return s.who == Who.OPEN).size(), seats.size(), int(on), name]
+	return "%d 1 %d %d %d %s" % [_build, seats.filter(func(s: Dictionary) -> bool: return s.who == Who.OPEN).size(), players().size(), int(on), name]
 
 
 func can_start() -> bool:
-	return not on and seats.all(func(s: Dictionary) -> bool: return s.who == Who.CPU or s.who == Who.HUMAN and s.set and not s.away)
+	return not on and both_sides() and seats.all(func(s: Dictionary) -> bool: return s.who == Who.CPU or s.who == Who.CLOSED or s.who == Who.HUMAN and s.set and not s.away)
+
+
+## Each team needs at least one fleet.
+func both_sides() -> bool:
+	return [0, 1].all(func(team: int) -> bool: return seats.any(func(s: Dictionary) -> bool: return s.team == team and s.who != Who.CLOSED))
 
 
 func start(seed__ := 0) -> void:
@@ -390,7 +410,7 @@ func turn(sim: Sim, step := true) -> void:
 	var size := 0
 	while _inbox and size < ROOM * 2:        # A turn has to fit into a packet. The rest comes with the next one.
 		size += var_to_bytes(_inbox[0]).size()
-		sim.order(_inbox[0][0], _inbox[0][1])
+		if fleet(_inbox[0][0]) >= 0: sim.order(fleet(_inbox[0][0]), _inbox[0][1])
 		_inbox.pop_front()
 	sim._orders = sim._orders.filter(func(o: Array) -> bool: return not o[1].is_empty())
 	if step and sim._orders.is_empty(): stream.append(EMPTY)
@@ -418,7 +438,7 @@ func next(sim: Sim) -> bool:
 		_dry = 0
 	for o: Array in t[1]:
 		sim.order(o[0], o[1])
-		if o[0] == you and wait.get(o[1].t, 0) > 0: wait[o[1].t] -= 1
+		if o[0] == fleet(you) and wait.get(o[1].t, 0) > 0: wait[o[1].t] -= 1
 	return t[0]
 
 
@@ -515,7 +535,7 @@ func _send_host() -> void:
 
 func _from_guest(at: String, v: Array) -> void:
 	if v[0] == "find":
-		_put(at, ["here", PROTO, name, seats.filter(func(s: Dictionary) -> bool: return s.who == Who.OPEN).size(), seats.size(), on])
+		_put(at, ["here", PROTO, name, seats.filter(func(s: Dictionary) -> bool: return s.who == Who.OPEN).size(), players().size(), on])
 		return
 	if v[0] == "gone":
 		var q: Peer = _peers.get(at)
@@ -820,7 +840,7 @@ func _seats(v: Array) -> bool:
 	var all := []
 	for s: Variant in v[0]:
 		if not s is Dictionary or not s.get("nation") in Data.NATIONS or not s.get("level") in LEVELS: return false
-		all.append({"team": all.size() % 2, "nation": s.nation, "who": Orders.num(s, "who", 0, 2), "level": s.level, "name": Orders.text(s.get("name"), 24),
+		all.append({"team": all.size() % 2, "nation": s.nation, "who": Orders.num(s, "who", 0, 3), "level": s.level, "name": Orders.text(s.get("name"), 24),
 			"set": Orders.yes(s, "set"), "here": Orders.yes(s, "here"), "away": Orders.yes(s, "away"), "ping": Orders.num(s, "ping", 0, 9999), "speed": Orders.num(s, "speed", 0, 2)})
 	seats = all
 	seed_ = v[1]

@@ -57,7 +57,7 @@ class Desk:
 		if not sim or not m.on and (m.hosting or m.store() == 0): return
 		if not m.hosting and not m.here and m.total > 0 and m.store() == 0 and m.stream.size() == m.total: m.here = true
 		if serious and not mate:
-			mate = Admiral.new(sim, m.you, "hard", m.you) if m.hosting else Mate.new(sim, m.you, "hard", m.you)
+			mate = Admiral.new(sim, m.fleet(m.you), "hard", m.you) if m.hosting else Mate.new(sim, m.fleet(m.you), "hard", m.you)
 			if not m.hosting: mate.m = m
 		if sim.winner < 0 and not serious and rng.randf() < 0.0002 * dt: _click(ms)
 		left = minf(left + able * dt / 1000.0, maxf(1.0, able / 20.0))
@@ -74,7 +74,7 @@ class Desk:
 			acc += dt / 1000.0 * Sim.TPS * k
 			while acc >= 1.0 and not (serious and sim.winner >= 0):
 				acc -= 1.0
-				for i: int in m.bots():
+				for i: int in m.bots().map(m.fleet):
 					if not bots.has(i): bots[i] = Admiral.new(sim, i, "hard", i + 1)
 					bots[i].step()
 				if mate: mate.step()
@@ -101,7 +101,7 @@ class Desk:
 					sim.events.clear()
 				for i in range(was, sim.log.size()):
 					var o := str(sim.log[i][2])
-					if sim.log[i][1] == m.you and sent.has(o):
+					if sim.log[i][1] == m.fleet(m.you) and sent.has(o):
 						late.append(ms - sent[o])
 						sent.erase(o)
 				n += 1
@@ -116,7 +116,7 @@ class Desk:
 		if sim.tick % 50 == 0: prints[sim.tick] = sim.fingerprint()
 
 	func _click(ms: int) -> void:
-		var f := sim.fleets[m.you]
+		var f := sim.fleets[m.fleet(m.you)]
 		var o: Dictionary
 		match rng.randi() % 6:
 			0: o = {"t": "marker", "x": rng.randi() % Sim.W, "y": rng.randi() % Sim.H}
@@ -127,7 +127,7 @@ class Desk:
 			5:
 				var foes := sim.ships.filter(func(s: Sim.Ship) -> bool: return s.team != f.team and sim.known(s)).slice(0, 3)
 				o = {"t": "salvo", "aim": foes.map(func(s: Sim.Ship) -> Array: return [s.id, 1]), "fire": {}, "together": true, "escort": true}
-		if m.hosting: sim.order(m.you, o)
+		if m.hosting: sim.order(m.fleet(m.you), o)
 		else:
 			sent[str(o)] = ms
 			m.order(o)
@@ -176,6 +176,7 @@ func _ready() -> void:
 		_duel(c[0], c[1], c[2], c[3])
 	_trouble()
 	_many()
+	_closed()
 	_lobby()
 	_hiccups()
 	for a: Array in [[50, 7, 0], [7, 50, 0], [50, 7, 2], [7, 50, 2]]: _frames(a[0], a[1], a[2])
@@ -318,6 +319,40 @@ func _many() -> void:
 	h.m.start(9)
 	_run(all, t, 60)
 	for i in 4: check(_same(h, all[i + 1]), "guest %d sees the same, tick %d of %d" % [i + 1, all[i + 1].sim.tick, h.sim.tick])
+
+
+## Places can be closed: 2 against 1, and the guest sits behind a closed place, so places and fleets are counted apart.
+func _closed() -> void:
+	print("2 against 1, a place closed")
+	var net := _net(40, 20, 0.02)
+	var h := _side(Match.open(Wire.make(net, "h"), "Anna"), 1)
+	h.m.resize(2)
+	check(h.m.seats.slice(1).all(func(s: Dictionary) -> bool: return s.who == Match.Who.OPEN), "new places wait for players")
+	h.m.set_seat(1, Match.Who.CLOSED)
+	h.m.set_seat(2, Match.Who.CPU, "hard")
+	var g := _side(Match.join(Wire.make(net, "g", "h"), "Ben"), 2)
+	var t := [0]
+	_run([h, g], t, 10, func() -> bool: return g.m.you >= 0)
+	check(g.m.you == 3 and h.m.fleet(3) == 2 and g.m.fleet(1) == -1, "the guest gets the open place, not the closed one")
+	g.m.ask({"t": "seat", "v": 1})
+	_run([h, g], t, 2)
+	check(g.m.you == 3, "and can't sit at the closed one")
+	h.m.set_seat(3, Match.Who.CLOSED)
+	g.m.ask({"t": "set", "on": true})
+	_run([h, g], t, 2)
+	check(not h.m.can_start() and not h.m.both_sides(), "each side needs a fleet")
+	g = _side(Match.join(Wire.make(net, "g2", "h"), "Ben"), 3)
+	h.m.set_seat(3, Match.Who.OPEN)
+	h.m.set_seat(1, Match.Who.CLOSED)
+	_run([h, g], t, 10, func() -> bool: return g.m.you >= 0)
+	g.m.ask({"t": "set", "on": true})
+	_run([h, g], t, 10, func() -> bool: return h.m.can_start())
+	check(h.m.can_start() and h.m.players().size() == 3, "two against one can start")
+	h.m.start(13)
+	_run([h, g], t, 40)
+	check(h.sim.fleets.size() == 3 and h.sim.fleets.filter(func(f: Sim.Fleet) -> bool: return f.team == 0).size() == 2, "the battle has two fleets against one")
+	check(h.sim.log.any(func(o: Array) -> bool: return o[1] == 2) and h.sim.log.any(func(o: Array) -> bool: return o[1] == 1), "the guest and the computer both give orders to their own fleets")
+	check(_same(h, g) and g.sim.tick > 600, "the guest sees the same battle, tick %d" % g.sim.tick)
 
 
 ## Garbage must not hurt anybody.
