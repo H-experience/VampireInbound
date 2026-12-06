@@ -209,7 +209,7 @@ func _ready() -> void:
 			sim = Sim.new(link.players(), link.seed_)
 			link.played = 0
 		past = []
-		me = sim.fleets[link.you]
+		me = sim.fleets[link.fleet(link.you)]
 		wish = link.seats[link.you].get("speed", 0)
 		Art.nations(link.players())
 		names = admirals_of(link)
@@ -340,7 +340,7 @@ func _ready() -> void:
 
 ## The names of all who lead a fleet. Several computers get numbers.
 static func admirals_of(m: Match) -> Array:
-	var all := range(m.seats.size()).map(m.called)
+	var all := range(m.players().size()).map(func(f: int) -> String: return m.called(m.seat_of(f)))
 	var n := all.count("Computer")
 	for i in range(all.size() - 1, -1, -1):
 		if n > 1 and all[i] == "Computer":
@@ -386,9 +386,9 @@ func flag() -> Sim.Ship:
 
 
 static func new_journal(sim_: Sim, m: Match) -> Journal:
-	var j := Journal.new(sim_, sim_.fleets[m.you].team, "online", m.seed_)
+	var j := Journal.new(sim_, sim_.fleets[m.fleet(m.you)].team, "online", m.seed_)
 	j.head.names = admirals_of(m)
-	j.head.you = m.you
+	j.head.you = m.fleet(m.you)
 	return j
 
 
@@ -552,10 +552,10 @@ func _together(delta: float) -> float:
 				_heard()
 			return 0.0
 		# Whoever is missing is replaced by the computer.
-		var bots := link.bots()
+		var bots: Array = link.bots().map(link.fleet)
 		admirals = admirals.filter(func(a: Admiral) -> bool: return a.f.id in bots)
 		for i: int in bots:
-			if not admirals.any(func(a: Admiral) -> bool: return a.f.id == i): admirals.append(Admiral.new(sim, i, link.seats[i].level, link.seed_ + i))
+			if not admirals.any(func(a: Admiral) -> bool: return a.f.id == i): admirals.append(Admiral.new(sim, i, link.seats[link.seat_of(i)].level, link.seed_ + i))
 		_acc += delta * k * Sim.TPS
 		return delta * k
 	if not link.here and link.stream.size() >= link.total and link.store() < Sim.TPS: link.here = true

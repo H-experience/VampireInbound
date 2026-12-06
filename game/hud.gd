@@ -741,9 +741,10 @@ func _others(r: Rect2) -> void:
 			var ms := 0
 			var bad := false
 			if b.linked():
-				var s: Dictionary = m.seats[i]
-				ms = m.ping if not m.hosting and i == 0 else (s.ping if m.hosting else 0)
-				bad = s.who == Match.Who.HUMAN and s.away or i == 0 and m.lost_at > 0
+				var si := m.seat_of(i)
+				var s: Dictionary = m.seats[si]
+				ms = m.ping if not m.hosting and si == 0 else (s.ping if m.hosting else 0)
+				bad = s.who == Match.Who.HUMAN and s.away or si == 0 and m.lost_at > 0
 				if s.who != Match.Who.HUMAN: ms = 0
 				if s.who == Match.Who.CPU and not t.begins_with("Computer"): t += " (computer)"
 			if bad: t += "  no connection"

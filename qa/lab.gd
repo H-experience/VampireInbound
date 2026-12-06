@@ -2232,7 +2232,8 @@ func _tutorial(m: Control) -> void:
 			Tutorial.T.WIN: todo[2] = func() -> void: b.picked = null
 
 
-## Multiplayer: the open games of others on the list, then a 4 against 4 of our own with computers on some places.
+## Multiplayer: the open games of others on the list and the quick match, then a 4 against 4 of our own:
+## the places start open, some get computers, one is closed.
 ## The games are made up; nothing goes to the real server.
 func _lobby(m: Control) -> void:
 	process_priority = 100      # After the lobby: the pointer is its mouse.
@@ -2272,7 +2273,7 @@ func _lobby(m: Control) -> void:
 			var seat := func(i: int) -> Vector2: return Vector2(x + (i % 2) * 720 + 22 + 200, 140 + 104 + i / 2 * 92 + 41)
 			if t < 8.0: goal[0] = Vector2(x + 720 + 28 + 3 * 158 + 75, y + 46)
 			elif t < 8.1: Net.link.resize(4)
-			elif t < 9.2: goal[0] = seat.call(5)
+			elif t < 9.2: goal[0] = seat.call(5) if t > 8.6 else goal[0]
 			elif t < 9.3: l._pick = 5
 			elif t < 10.4: goal[0] = seat.call(5) + Vector2(-40, 41 + 4 + 3 * 42 + 20)
 			elif t < 10.5:
@@ -2280,9 +2281,9 @@ func _lobby(m: Control) -> void:
 				l._pick = -1
 			elif t < 11.6: goal[0] = seat.call(3)
 			elif t < 11.7: l._pick = 3
-			elif t < 12.8: goal[0] = seat.call(3) + Vector2(-40, 41 + 4 + 20)
+			elif t < 12.8: goal[0] = seat.call(3) + Vector2(-40, 41 + 4 + 4 * 42 + 20)
 			elif t < 12.9:
-				Net.link.set_seat(3, Match.Who.OPEN)
+				Net.link.set_seat(3, Match.Who.CLOSED)
 				l._pick = -1
 			elif t < 14.0: goal[0] = seat.call(6)
 			elif t < 14.1: l._pick = 6

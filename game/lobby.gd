@@ -253,7 +253,7 @@ func _door(x: float) -> void:
 		var q := Rect2(r.position.x + 28, y, r.size.x - 56, 46)
 		_button(q, "", join.bind(g[0]), Color(0.07, 0.22, 0.2), g[1] > 0 and not g[3] or Net.old_token(g[0]) != "")
 		_t(q.position + Vector2(16, 30), "%s's game" % g[4], 20, Color.WHITE, Hud.BOLD)
-		_t(q.position + Vector2(300, 30), "%d against %d" % [g[2] / 2, g[2] / 2], 18, Hud.INK)
+		_t(q.position + Vector2(300, 30), "1 against 1" if g[2] == 2 else "%d fleets" % g[2], 18, Hud.INK)
 		_t(q.position + Vector2(420, 30), "battle under way" if g[3] else ("%d of %d free" % [g[1], g[2]] if g[1] else "full"), 18, Hud.GOLD if g[1] and not g[3] else Debrief.DIM)
 		if not g[5]: _t(q.position + Vector2(q.size.x - 60, 30), "LAN", 15, Debrief.DIM, Hud.BOLD)
 		y += 52
@@ -266,7 +266,23 @@ func _door(x: float) -> void:
 	_where.position = r.position + Vector2(28, r.size.y - 80)
 	_where.size = Vector2(450, 44)
 	_button(Rect2(r.position + Vector2(492, r.size.y - 80), Vector2(160, 44)), "Join", func() -> void: join(_where.text))
-	_foot(x, r.end.y + 50)
+	var y2 := r.end.y + 24
+	if Seek.can():      # The other way to play against people, as under SET SAIL in the main menu.
+		var qm := Rect2(x, y2, 1400, 54)
+		var on := Seek.state != Seek.S.OFF
+		draw_rect(qm, Color(0.3, 0.22, 0.06) if qm.has_point(mouse) else Color(0.16, 0.12, 0.04, 0.94))
+		draw_rect(qm, Color(Hud.GOLD, 0.9 if on else 0.6), false, 2)
+		var n := "%d searching" % Seek.searching if Seek.searching else ("%d in 1v1 battles" % Seek.playing if Seek.playing else "the next one who searches")
+		_t(qm.position + Vector2(0, 35), "CANCEL THE SEARCH" if on else "QUICK MATCH 1V1  ·  against %s" % n if not Seek.searching and not Seek.playing else "QUICK MATCH 1V1  ·  " + n, 20, Hud.GOLD, Hud.BOLD, qm.size.x)
+		_hot.append([qm, _quick])
+		y2 += 54
+	_foot(x, y2 + 40)
+
+
+## A 1v1 against a stranger, without a lobby: see Seek. The side is the one from the main menu.
+func _quick() -> void:
+	if Seek.state != Seek.S.OFF: Seek.cancel()
+	else: Seek.search()
 
 
 func _public(on: bool) -> void:
@@ -331,7 +347,7 @@ func _host_panel(m: Match, g: Rect2) -> void:
 	for i in SIZES.size():
 		var q := Rect2(g.position + Vector2(28 + i * 158, 24), Vector2(150, 44))
 		_button(q, SIZES[i], m.resize.bind(i + 1), Color(0.12, 0.36, 0.33) if m.seats.size() == (i + 1) * 2 else Color(0.09, 0.15, 0.18), true, 18)
-	_t(g.position + Vector2(28, 110), "Click a place to choose: open for a player, or a computer.", 18, Debrief.DIM)
+	_t(g.position + Vector2(28, 110), "Click a place: open for a player, a computer, or closed.", 18, Debrief.DIM)
 	_button(Rect2(g.position + Vector2(502, 84), Vector2(150, 40)), "Swap sides", func() -> void: m.ask({"t": "nation", "v": Match.other(m.seats[m.you].nation)}), Color(0.09, 0.15, 0.18), true, 18)
 	var l := m.line as Relay
 	if l and l.url:
@@ -361,8 +377,8 @@ func _host_panel(m: Match, g: Rect2) -> void:
 ## Who sits at this place: open for a player, or a computer of some level. Above everything else, clicks go here first.
 func _choices(m: Match, i: int, under: Rect2) -> void:
 	var s: Dictionary = m.seats[i]
-	var now: String = "open" if s.who == Match.Who.OPEN else s.level
-	var opts := [["open", "Open: waits for a player", Match.Who.OPEN, "normal"], ["easy", CPU.easy, Match.Who.CPU, "easy"], ["normal", CPU.normal, Match.Who.CPU, "normal"], ["hard", CPU.hard, Match.Who.CPU, "hard"]]
+	var now: String = {Match.Who.OPEN: "open", Match.Who.CLOSED: "closed"}.get(s.who, s.level)
+	var opts := [["open", "Open: waits for a player", Match.Who.OPEN, "normal"], ["easy", CPU.easy, Match.Who.CPU, "easy"], ["normal", CPU.normal, Match.Who.CPU, "normal"], ["hard", CPU.hard, Match.Who.CPU, "hard"], ["closed", "Closed: no fleet here", Match.Who.CLOSED, "normal"]]
 	var box := Rect2(under.position + Vector2(0, 2), Vector2(320, opts.size() * 42 + 8))
 	if box.end.y > size.y - 8: box.position.y = under.position.y - 82 - box.size.y - 2      # The last row: above it.
 	draw_rect(box, Color(0.03, 0.06, 0.075, 0.98))
@@ -372,7 +388,7 @@ func _choices(m: Match, i: int, under: Rect2) -> void:
 		var o: Array = opts[n]
 		var q := Rect2(box.position + Vector2(4, 4 + n * 42), Vector2(box.size.x - 8, 40))
 		if q.has_point(mouse) or o[0] == now: draw_rect(q, Color(0.12, 0.36, 0.33) if q.has_point(mouse) else Color(0.08, 0.17, 0.19))
-		_t(q.position + Vector2(14, 27), o[1], 19, Hud.GOLD if o[0] == "open" else Color.WHITE, Hud.BOLD if o[0] == now else Hud.FONT)
+		_t(q.position + Vector2(14, 27), o[1], 19, Hud.GOLD if o[0] == "open" else (Debrief.DIM if o[0] == "closed" else Color.WHITE), Hud.BOLD if o[0] == now else Hud.FONT)
 		hot.append([q, m.set_seat.bind(i, o[2], o[3])])
 	hot.append([box, func() -> void: _pick = i])      # Between the rows: stays open.
 	_hot = hot + _hot
@@ -385,7 +401,7 @@ func _copy(t: String) -> void:
 
 func _start_button(m: Match, g: Rect2) -> void:
 	var can := m.can_start()
-	var why := "START THE BATTLE" if can else ("Waiting for players" if m.seats.any(func(s: Dictionary) -> bool: return s.who == Match.Who.OPEN) else "Not everybody is ready")
+	var why := "START THE BATTLE" if can else ("Each side needs a fleet" if not m.both_sides() else ("Waiting for players" if m.seats.any(func(s: Dictionary) -> bool: return s.who == Match.Who.OPEN) else "Not everybody is ready"))
 	_button(Rect2(g.position.x + 28, g.end.y - 96, g.size.x - 56, 70), why, start, Color(0.68, 0.18, 0.12), can, 26)
 
 
@@ -404,15 +420,17 @@ func _seat(m: Match, i: int, r: Rect2) -> void:
 	var f := Callable()
 	if m.hosting and not human and not m.on:      # Like Warcraft III: a list with an open place and the computers.
 		f = func() -> void: _pick = -1 if _picked == i else i
-	elif not m.hosting and not human and not m.on: f = func() -> void: m.ask({"t": "seat", "v": i})
+	elif not m.hosting and not human and s.who != Match.Who.CLOSED and not m.on: f = func() -> void: m.ask({"t": "seat", "v": i})
 	draw_rect(r, Color(0.1, 0.19, 0.22) if f.is_valid() and r.has_point(mouse) else (Color(0.075, 0.14, 0.165) if human else Color(0.05, 0.095, 0.115)))
 	if i == m.you: draw_rect(r, Color(Hud.GREEN, 0.7), false, 2)
-	var t: String = s.name if human else (CPU[s.level] if s.who == Match.Who.CPU else "Open")
-	_t(r.position + Vector2(20, 36), t, 22, Color.WHITE if human else (Hud.INK if s.who == Match.Who.CPU else Hud.GOLD), Hud.BOLD)
+	var shut: bool = s.who == Match.Who.CLOSED
+	var t: String = s.name if human else (CPU[s.level] if s.who == Match.Who.CPU else ("Closed" if shut else "Open"))
+	_t(r.position + Vector2(20, 36), t, 22, Color.WHITE if human else (Hud.INK if s.who == Match.Who.CPU else (Debrief.DIM if shut else Hud.GOLD)), Hud.BOLD)
 	var sub := ""
 	if i == m.you: sub = "You"
 	elif human: sub = "No connection" if s.away else ("%d ms away" % s.ping if s.ping else "Connected")
 	elif s.who == Match.Who.OPEN: sub = "Waits for a player"
+	elif shut: sub = "No fleet here"
 	_t(r.position + Vector2(20, 64), sub, 17, Color(1, 0.62, 0.45) if s.away else Debrief.DIM)
 	if human: _t(Vector2(r.end.x - 150, r.position.y + 48), "Ready" if s.set else "Not ready", 19, Hud.GREEN if s.set else Debrief.DIM, Hud.BOLD, 140)
 	var out := Rect2(r.end.x - 244, r.position.y + 22, 90, 38)
