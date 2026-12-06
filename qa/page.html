@@ -56,14 +56,18 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>Rounds 13 to 15 were all good. If this one is too, 0.12.0 goes out to GitHub and itch.io. Anything else first?</li>
+<li>Trailer: good for YouTube? The full HD file is <code>~/Videos/vampire_inbound_trailer.mp4</code>. Change lines, timing or music here.</li>
+<li>Screenshots: if good, I replace the old ones on itch.io with these seven.</li>
+<li>Reddit post (you post it; the draft is in <code>~/Videos/vampire_inbound_reddit.md</code>): put your YouTube link in, and check the subreddit's rules on self-promotion first. I couldn't open Reddit from here.</li>
 </ol>
-<textarea id="overall" placeholder="Answers by number, and whatever else the tutorial should explain"></textarea>
+<textarea id="overall" placeholder="Answers by number, and anything else"></textarea>
 </main><script>
 {
-const ROUND=16;
-const CLIPS=[["The computer stacks",[
-	["ai_stack","Russia strikes you, Normal","You play the USA. The computer (as on Normal and Hard) sends Granit ships and four Tu-22M3s at your carrier: the ships hold until the bombers fly past them (around 0:38), then everything comes in as one wave. On Easy it still fires in two waves. 60 computer battles on Normal: USA 33, Russia 27 (before 28 to 32), within chance."]]]];
+const ROUND=17;
+const CLIPS=[["Trailer",[
+	["trailer","The trailer (86 s)","Norwegian Sea, 1998: an F-14B and a Su-33 off their decks, a Phoenix the Flanker notches, the merge, an R-73 into flares, guns, and nose to nose until the cut to black. Radio as text boxes with Piper voices (US brevity: Fox three, trashed, merged, tally, jink; the Russian left untranslated). Then quick cuts of the game with four lines and the end card. This copy is 720p; the full HD file for YouTube is on your disk (see below). Turn sound on."]]],
+	["itch.io screenshots",[
+	["screens","Seven new screenshots","Full HD stills from the trailer footage, three seconds each: VAMPIRE banner, the Granit wave, the impact, the burning Kuznetsov, the strike plan view, the sinking carrier, and the menu with quick match. They would replace the old screenshots on the itch page."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

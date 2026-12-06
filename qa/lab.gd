@@ -15,7 +15,7 @@ const CLIPS := {   # seconds, side, zoom
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
-	"strike_rus": [34.0, "russia", 0.5], "ai_stack": [44.0, "usa", 0.5], "strike_usa": [46.0, "usa", 0.55],
+	"strike_rus": [34.0, "russia", 0.5], "tg_usa": [9.0, "usa", 3.0], "tg_rus": [9.0, "russia", 3.0], "tg_duel": [20.0, "usa", 1.7], "ai_stack": [44.0, "usa", 0.5], "strike_usa": [46.0, "usa", 0.55],
 	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [33.0, "usa", 1.9], "flares": [14.0, "russia", 1.5],
 	"notch": [24.0, "russia", 1.35], "rolls": [32.0, "usa", 3.0], "crash": [47.0, "usa", 3.2], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
 	"controls": [30.0, "usa", 0.6], "b52": [47.0, "usa", 0.62], "slava": [22.0, "russia", 0.8], "sink": [50.0, "usa", 2.5], "saved": [46.0, "usa", 1.25], "lost": [48.0, "usa", 1.25], "endings": [70.0, "usa", 1.95], "plan": [60.0, "russia", 0.55], "bombers": [34.0, "russia", 0.6], "wounds": [30.0, "usa", 2.6], "map": [24.0, "russia", 0.2], "battle": [40.0, "usa", 0.45],
@@ -399,6 +399,149 @@ func _strike_rus() -> void:
 		if far > 0.0:
 			var c: float = (b.cam.position.x) / Battle.PX
 			look(lerpf(c, clampf(far - 4.0, 27, 58), 0.05), 30)
+
+
+## Trailer: one jet leaves the deck, close up and a little slower. The others stay parked.
+func _takeoff(team: int, type: String) -> void:
+	b.sim.zones.clear()
+	b.hud.visible = false
+	var mine := b.sim.fleets.find(b.me)      # Whose deck: the side the clip plays.
+	place(mine, 40, 30)
+	place(1 - mine, 95, 30)
+	var f := b.me
+	var c := f.carrier
+	c.dir = 0 if team == 0 else 512
+	var jet: Array = [null]
+	for p in f.planes:
+		if p.type == type and jet[0] == null and p.st < Sim.P.AIR:
+			jet[0] = p
+			p.st = Sim.P.READY
+		else:
+			p.st = Sim.P.REARM if p.st != Sim.P.READY else p.st
+			p.timer = 1 << 30
+			p.role = Sim.Role.STRIKE
+	var q: Sim.Jet = jet[0]
+	q.role = Sim.Role.SCOUT
+	Engine.time_scale = 0.7
+	b.cam.position = b.at(c, b.alpha)
+	b.cam.zoom = Vector2.ONE * 3.4
+	at(0.6, func() -> void:
+		q.st = Sim.P.QUEUED
+		f.deck_free = b.sim.tick)
+	follow = func() -> void:
+		for p in f.planes:
+			if p != q and p.st == Sim.P.QUEUED: p.st = Sim.P.READY
+		if q.st == Sim.P.AIR:
+			q.out_until = 1 << 30
+			q.timer = 1 << 30
+			q.gx = q.x + (40 if team == 0 else -40) * Sim.U
+			q.gy = q.y
+			b.cam.position = b.cam.position.lerp(b.over_sea(q) + Vector2(0, 10), 0.05)
+			b.cam.zoom = b.cam.zoom.lerp(Vector2.ONE * 2.6, 0.01)
+		else:
+			b.cam.position = b.cam.position.lerp(b.at(c, b.alpha), 0.2)
+
+
+func _tg_usa() -> void:
+	_takeoff(0, "f14b")
+
+
+func _tg_rus() -> void:
+	_takeoff(1, "su33")
+
+
+## Trailer: a Tomcat and a Flanker in five shots, each set up anew: a Phoenix the Su-33 notches, the merge,
+## an R-73 the Tomcat flares, guns, and both nose to nose. Nobody can die, and the film ends before it would matter.
+func _tg_duel() -> void:
+	_empty()
+	place(0, 8, 30)
+	place(1, 92, 30)
+	var us := _solo("f14b", 0, 45.8, 30, 0)
+	var them := _solo("su33", 1, 54.2, 30.6, 512)
+	Engine.time_scale = 0.75
+	var shot := [0, 1.7]           # Which shot, and the zoom it wants.
+	var put := func(p: Sim.Jet, x: float, y: float, dir: int) -> void:
+		p.x = int(x * Sim.U); p.y = int(y * Sim.U); p.px = p.x; p.py = p.y; p.dir = dir
+		p.gx = p.x + int(cos(dir * TAU / 1024) * 40 * Sim.U); p.gy = p.y + int(sin(dir * TAU / 1024) * 40 * Sim.U)
+		p.timer = 1 << 30
+		p.notch_until = 0; p.dodge = 0; p.merged_until = 0
+	var arm := func(p: Sim.Jet, w: String, gun: int) -> void:
+		p.aams.clear()
+		if w: p.aams = [[w, 1, 300000, 9]]
+		p.gun = gun
+		p.next_shot = b.sim.tick + 10
+	arm.call(us, "phoenix", 0)
+	arm.call(them, "", 0)
+	us.next_shot = b.sim.tick + 8
+	b.cam.zoom = Vector2.ONE * 1.7
+	b.cam.position = Vector2(50, 30.3) * Battle.PX
+	at(4.6, func() -> void:          # The merge: nose to nose, close.
+		b.sim.missiles.clear()
+		put.call(us, 48.4, 30, 0); put.call(them, 51.6, 30.25, 512)
+		arm.call(us, "", 0); arm.call(them, "", 0)
+		shot[0] = 1; shot[1] = 3.0
+		b.cam.position = Vector2(50, 30.1) * Battle.PX)
+	at(7.2, func() -> void:          # The Flanker sits behind the Tomcat: an R-73, flares.
+		b.sim.missiles.clear()
+		put.call(us, 50.5, 30, 0); put.call(them, 46.0, 30.3, 0)
+		arm.call(us, "", 0); arm.call(them, "r73", 0)
+		them.next_shot = b.sim.tick + 6
+		shot[0] = 2; shot[1] = 2.6)
+	at(12.0, func() -> void:         # Guns: the Flanker on the Tomcat's tail, the Tomcat jinks.
+		b.sim.missiles.clear()
+		put.call(us, 50.2, 30, 0); put.call(them, 48.9, 30.2, 0)
+		arm.call(us, "", 0); arm.call(them, "", 0)
+		shot[0] = 3; shot[1] = 3.2)
+	at(16.6, func() -> void:         # Nose to nose.
+		b.sim.missiles.clear()
+		put.call(us, 46.0, 30, 0); put.call(them, 54.0, 30.05, 512)
+		Engine.time_scale = 0.35       # Slow, the way films stretch the last second.
+		arm.call(us, "", 0); arm.call(them, "", 0)
+		shot[0] = 4; shot[1] = 2.8
+		b.cam.position = Vector2(50, 30) * Battle.PX)
+	follow = func() -> void:
+		for o in b.sim.ships: o.seen = -(1 << 30)     # Scouts keep away from ships they saw lately.
+		for p: Sim.Jet in [us, them]:
+			p.seen = b.sim.tick
+			p.role = Sim.Role.SCOUT      # Or the air plan calls them home to defend.
+			if p.st == Sim.P.HOME: p.st = Sim.P.AIR      # Out of missiles is no reason to land in a film.
+			p.hp = 99
+			p.out_until = 1 << 30
+			if shot[0] in [1, 4]:        # Straight at each other.
+				var o: Sim.Jet = them if p == us else us      # Aim past the other: a goal within 3 U counts as reached.
+				var v := Vector2(o.x - p.x, o.y - p.y).normalized()
+				p.gx = o.x + int(v.x * 20 * Sim.U); p.gy = o.y + int(v.y * 20 * Sim.U); p.timer = 1 << 30
+		var d := Vector2(us.x - them.x, us.y - them.y).length() / float(Sim.U)
+		if shot[0] == 3:                 # The Tomcat jinks, the Flanker follows and fires.
+			us.gx = us.x + 30 * Sim.U; us.gy = int(30.0 * Sim.U + sin(t * 1.6) * 1.4 * Sim.U); us.timer = 1 << 30
+			them.gx = us.x + 20 * Sim.U; them.gy = us.y; them.timer = 1 << 30
+		if shot[0] in [3, 4] and b.sim.tick != int(get_meta("shot_tick", -1)) and b.sim.tick % 3 == 0:
+			set_meta("shot_tick", b.sim.tick)
+			if shot[0] == 3 and d < 2.2: b._burst(them, us)
+			if shot[0] == 4 and d < 1.0 and not has_meta("cut"):
+				set_meta("cut", true)
+				print("TG CUT t=%.2f" % t)
+			if shot[0] == 4 and d < 3.2:
+				b._burst(us, them)
+				b._burst(them, us)
+		for m in b.sim.missiles:
+			m.shake = 200      # Every missile is beaten.
+			if m.fooled and not m.notched and not m.has_meta("off"):
+				m.set_meta("off", true)      # Away after the flares, not into the tail of the jet.
+				m.gx = m.x + 4 * Sim.U; m.gy = m.y + 3 * Sim.U
+		for p: Sim.Jet in [us, them]:
+			if not p.alive and not has_meta("dead"):
+				set_meta("dead", true)
+				print("TG DEAD %s at t=%.1f" % [p.type, t])
+		var mid := (b.at(us, b.alpha) + b.at(them, b.alpha)) / 2
+		var fit := 1920.0 / (Battle.PX * (d + 2.6))      # Both in the picture.
+		var to: Vector2 = b.at(us, b.alpha).lerp(mid, 0.4) if shot[0] == 2 else mid
+		b.cam.zoom = b.cam.zoom.lerp(Vector2.ONE * minf(shot[1], fit), 0.06)
+		b.cam.position = b.cam.position.lerp(to, 0.1)
+		var note := "%d %d" % [shot[0], b.sim.missiles.size()]
+		if note != str(get_meta("tg", "")):
+			set_meta("tg", note)
+			print("TG t=%.1f shot=%d missiles=%d" % [t, shot[0], b.sim.missiles.size()])
 
 
 ## The computer strikes as on Normal: its Granit ships wait for its Tu-22M3s.
