@@ -7,6 +7,8 @@ const SETTING := "application/config/relay"      ## wss://..., empty if there is
 const ENV := "VAMPIRE_RELAY"                      ## Tests and the lab use another one, or none if it is empty.
 
 var code := ""                   ## What guests have to type.
+var info := ""                   ## The host: what the public list says about the game, see tools/relay.py. Empty: not listed.
+var _told := ""                  ## The info the server has.
 var near: Line                   ## The host: the direct line.
 var url := ""
 var _ws: WebSocketPeer
@@ -92,7 +94,11 @@ func poll(now := 0) -> Array:
 	_ws.poll()
 	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and not _asked:
 		_asked = true
+		_told = ""
 		_ws.send_text(("host %s %s" % [code, _secret] if code else "host") if _hosting else "join " + code)
+	if _hosting and _asked and code and _told != info and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		_told = info
+		_ws.send_text("info " + (info if info else "0 0 0 0 0"))
 	while _ws.get_available_packet_count() > 0 and out.size() < 400:      # The last words also count when the line is closed already.
 		var b := _ws.get_packet()
 		if _ws.was_string_packet(): _word(b.get_string_from_utf8())

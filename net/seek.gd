@@ -15,6 +15,11 @@ var state := S.OFF
 var searching := 0               ## Others who search right now, with this version.
 var playing := 0                 ## People in quick matches.
 var newer := ""                  ## A newer version that others play.
+var open_games := 0              ## Public games of this version that wait for players, see Lobby.
+var games: Array = []            ## The public games: [code, free places, places, under way, host], while somebody looks.
+var games_at := 0                ## When the list came.
+var _list_until := 0             ## The lobby looks at the list until then.
+var _list_at := 0
 var foe := ""
 var nation := ""
 var note := ""                   ## For a few seconds: what has just happened.
@@ -90,6 +95,11 @@ func decline() -> void:
 	_tell("You said no and stopped searching")
 
 
+## The lobby shows the public games: ask the server for them every two seconds for a while.
+func look_at_games() -> void:
+	_list_until = _now() + 1500
+
+
 func _seek() -> void:
 	_say("seek %d %s %s %s" % [Match.build(), _version(), nation, Net.name_ if Net.name_ else "Admiral"])
 
@@ -152,9 +162,15 @@ func _line(now: int) -> void:
 		elif now - _hi > 25000:
 			_hi = now
 			_say("watch %d %s" % [Match.build(), _version()])
+		if now < _list_until and now >= _list_at:
+			_list_at = now + 2000
+			_say("list %d" % Match.build())
 		while _ws.get_available_packet_count() > 0:
 			var b := _ws.get_packet()
-			if _ws.was_string_packet(): _word(b.get_string_from_utf8().split(" ", false))
+			if not _ws.was_string_packet(): continue
+			var t := b.get_string_from_utf8()
+			if t.begins_with("games"): _games(t)
+			else: _word(t.split(" ", false))
 	elif st == WebSocketPeer.STATE_CLOSED:
 		_ws = null
 		_open = false
@@ -169,6 +185,8 @@ func _word(w: PackedStringArray) -> void:
 				searching = int(w[1])
 				playing = int(w[2])
 				newer = Orders.text(w[3], 16) if w.size() > 3 else ""
+		"open":
+			if w.size() >= 2: open_games = clampi(int(w[1]), 0, 999)
 		"found":
 			if state == S.WAIT and w.size() >= 3 and w[1] in Data.NATIONS:
 				state = S.FOUND
@@ -191,6 +209,15 @@ func _word(w: PackedStringArray) -> void:
 		"follow":
 			if state == S.YES and w.size() >= 3:
 				_into(Match.join(Relay.joining(w[1], url), _name()))
+
+
+func _games(t: String) -> void:
+	games.clear()
+	games_at = _now()
+	for l in t.split("\n").slice(1, 41):
+		var w := l.split(" ", false)
+		if w.size() >= 5 and Relay.is_code(w[0]):
+			games.append([w[0], clampi(int(w[1]), 0, 8), clampi(int(w[2]), 2, 8), w[3] == "1", Orders.text(" ".join(w.slice(4)), 20)])
 
 
 func _name() -> String:

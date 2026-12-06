@@ -14,7 +14,7 @@ const CLIPS := {   # seconds, side, zoom
 	"passing": [62.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
-	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
+	"menu": [5.0, "usa", 0.8], "lobby": [19.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
 	"strike_rus": [34.0, "russia", 0.5], "g_plan": [48.0, "russia", 0.95], "g_vampire": [70.0, "usa", 0.9], "f_cat": [6.5, "usa", 4.2], "f_ski": [6.5, "russia", 4.2], "f_fox": [9.0, "usa", 3.6], "f_merge": [7.0, "usa", 4.0], "f_flares": [8.0, "usa", 3.2], "f_guns": [6.0, "usa", 3.6], "f_head": [3.1, "usa", 2.6], "tg_usa": [9.0, "usa", 3.0], "tg_rus": [9.0, "russia", 3.0], "tg_duel": [20.0, "usa", 1.7], "ai_stack": [44.0, "usa", 0.5], "strike_usa": [46.0, "usa", 0.55],
 	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [33.0, "usa", 1.9], "flares": [14.0, "russia", 1.5],
 	"notch": [24.0, "russia", 1.35], "rolls": [32.0, "usa", 3.0], "crash": [47.0, "usa", 3.2], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
@@ -42,14 +42,14 @@ func _ready() -> void:
 	Sfx.level.first = float(clip == "first")
 	Sfx.last = {"side": "usa", "level": "easy"}
 	left = CLIPS[clip][0]
-	if clip in ["menu", "arsenal", "settings", "first", "tutorial", "licenses"]:
+	if clip in ["menu", "arsenal", "settings", "first", "tutorial", "licenses", "lobby"]:
 		var m: Control = load("res://game/menu.tscn").instantiate()
 		add_child(m)
 		if clip == "settings":
 			_settings(m)
 		if clip == "first":
 			_first(m)
-		if clip in ["tutorial", "licenses"]:
+		if clip in ["tutorial", "licenses", "lobby"]:
 			call("_" + clip, m)
 		if clip == "arsenal":
 			m.arsenal.call_deferred()
@@ -2230,6 +2230,69 @@ func _tutorial(m: Control) -> void:
 			Tutorial.T.STRIKE: hot.call("Plans a strike with all")
 			Tutorial.T.WATCH: hot.call("Click: look there")
 			Tutorial.T.WIN: todo[2] = func() -> void: b.picked = null
+
+
+## Multiplayer: the open games of others on the list, then a 4 against 4 of our own with computers on some places.
+## The games are made up; nothing goes to the real server.
+func _lobby(m: Control) -> void:
+	process_priority = 100      # After the lobby: the pointer is its mouse.
+	var top := CanvasLayer.new()
+	top.layer = 9
+	add_child(top)
+	var dot := pointer()
+	top.add_child(dot)
+	dot.position = Vector2(1100, 700)
+	var goal := [dot.position]
+	var lob: Array = [null]
+	var made_up := [["K7QMX", 1, 2, false, "Nordmann"], ["4HT2B", 3, 8, false, "Kapitan Vlad"], ["Z2RWD", 2, 4, false, "Ensign Kim"], ["WQ9PZ", 0, 4, true, "Sea Dog"]]
+	Seek.open_games = 3
+	var hot_of := func(c: Control, f: Callable) -> Rect2:
+		for h: Array in c._hot:
+			if h[1] == f: return h[0]
+		return Rect2(goal[0], Vector2.ZERO)
+	at(0.5, func() -> void: goal[0] = hot_of.call(m, m.lobby).get_center())
+	at(2.0, func() -> void:
+		m.lobby()
+		lob[0] = m.get_child(-1))
+	at(2.6, func() -> void: goal[0] = Vector2(1330, 275))
+	at(3.6, func() -> void: goal[0] = Vector2(1330, 327))
+	at(4.6, func() -> void: goal[0] = Vector2(1330, 431))
+	at(5.6, func() -> void: goal[0] = Vector2(lob[0].size.x / 2 - 700 + 28 + 180, 150 + 560 - 73))
+	at(6.6, func() -> void:
+		lob[0].host()
+		(Net.link.line as Relay).code = "R8VEN")
+	follow = func() -> void:
+		Seek.games = made_up
+		Seek.games_at = Time.get_ticks_msec()
+		var l: Lobby = lob[0]
+		if l and Net.link and t > 7.0:
+			var x: float = l.size.x / 2 - 700
+			var rows: int = Net.link.seats.size() / 2
+			var y: float = 140 + 120 + rows * 92 + 20
+			var seat := func(i: int) -> Vector2: return Vector2(x + (i % 2) * 720 + 22 + 200, 140 + 104 + i / 2 * 92 + 41)
+			if t < 8.0: goal[0] = Vector2(x + 720 + 28 + 3 * 158 + 75, y + 46)
+			elif t < 8.1: Net.link.resize(4)
+			elif t < 9.2: goal[0] = seat.call(5)
+			elif t < 9.3: l._pick = 5
+			elif t < 10.4: goal[0] = seat.call(5) + Vector2(-40, 41 + 4 + 3 * 42 + 20)
+			elif t < 10.5:
+				Net.link.set_seat(5, Match.Who.CPU, "hard")
+				l._pick = -1
+			elif t < 11.6: goal[0] = seat.call(3)
+			elif t < 11.7: l._pick = 3
+			elif t < 12.8: goal[0] = seat.call(3) + Vector2(-40, 41 + 4 + 20)
+			elif t < 12.9:
+				Net.link.set_seat(3, Match.Who.OPEN)
+				l._pick = -1
+			elif t < 14.0: goal[0] = seat.call(6)
+			elif t < 14.1: l._pick = 6
+			elif t < 15.2: goal[0] = seat.call(6) + Vector2(-40, 41 + 4 + 1 * 42 + 20)
+			elif t < 15.3:
+				Net.link.set_seat(6, Match.Who.CPU, "easy")
+				l._pick = -1
+			else: goal[0] = Vector2(x + 720 + 28 + 150, y + 252)
+		dot.position = dot.position.lerp(goal[0], 0.1)
+		if l: l.mouse = dot.position
 
 
 ## The page with the licenses, from the link in the corner of the menu.

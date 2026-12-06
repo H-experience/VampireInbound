@@ -56,15 +56,15 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>Good for YouTube now? The full HD file is <code>~/Videos/vampire_inbound_trailer.mp4</code> (replaced).</li>
-<li>The new itch screenshots are live.</li>
+<li>Should new places in a bigger game start open instead of as computers? Now 2v2 to 4v4 fill up with "Computer, normal" and the host opens what should wait for players.</li>
+<li>After this round: release with the new relay on the server (older versions keep working with it).</li>
 </ol>
 <textarea id="overall" placeholder="Answers by number, and anything else"></textarea>
 </main><script>
 {
-const ROUND=18;
-const CLIPS=[["Trailer, reworked",[
-	["trailer","The trailer (97 s)","New opening shot like a film: letterbox, dawn light, sharper jets (rendered at twice the game's resolution for the close-ups). Tomcat off the catapult, Flanker off the ramp, Phoenix and the notch, the merge in slow motion, an R-73 into flares, guns, nose to nose, cut to black. Five radio lines only, in the black bars: Fox three, Блядь, Flares flares, Сука, Shit. Then the game: the R key and what it does, the ships HOLDING their Granits while the Tu-22M3s come, FIRE as the bombers pass, one wave, VAMPIRE, hits, the quick match. Turn sound on."]]]];
+const ROUND=19;
+const CLIPS=[["Multiplayer: public games",[
+	["lobby","Open games and computer places (19 s)","Main menu: under Multiplayer it says how many public games wait for players. The JOIN page lists them (here made up: no real server in the recording) with size and free places; a battle under way is grey. Host a game: \"Everybody: on the list\" or \"Only with the code\", switchable later. In the lobby every place but yours has a list like Warcraft III: Open, or a computer easy, normal or hard. 1v1 up to 4v4 as before. Not in the clip: the server part, tested with a relay on this computer (list, places taken, under way, private, host gone, other versions)."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

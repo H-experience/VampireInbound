@@ -19,6 +19,8 @@ var _found := {}                 ## address: [name, free places, places, under w
 var _ask_at := 0
 var _joined := 0                 ## Since when we knock on the door.
 var _copied := 0
+var _pick := -1                  ## The host chooses who sits at this place: a small list under it.
+var _picked := -1                ## The place whose list was open before this click.
 
 
 ## A text field in the style of the game.
@@ -87,6 +89,7 @@ func host() -> void:
 		return
 	_note = ""
 	Net.link = Match.open(line, _my_name(), side)
+	Net.link.public = Net.public
 	Net.link.told.connect(_said)
 	Net.save()
 
@@ -141,6 +144,7 @@ func _process(_d: float) -> void:
 			Net.leave()
 		elif m.called_up(): _go()
 		return
+	if can_play() and Relay.where(): Seek.look_at_games()
 	if _ear and now > _ask_at:
 		_ask_at = now + 1000
 		var b := PackedByteArray([86, 73, 0])
@@ -174,6 +178,8 @@ func _go() -> void:
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		for x: LineEdit in [_name, _where, _chat]: x.release_focus()
+		_picked = _pick
+		_pick = -1
 		for h: Array in _hot:
 			if h[0].has_point(e.position):
 				Sfx.play("click", -4.0, 0.0)
@@ -222,7 +228,7 @@ func _foot(x: float, y: float) -> void:
 
 func _door(x: float) -> void:
 	_button(Rect2(x + 1250, 60, 150, 46), "Back", back)
-	var r := Rect2(x, 150, 680, 380)
+	var r := Rect2(x, 150, 680, 560)
 	if not can_play():
 		_panel(Rect2(x, 150, 1400, 200), "NOT IN THE BROWSER")
 		_t(Vector2(x + 28, 240), "Multiplayer works in the version you download. A browser is not allowed to connect two players directly.", 20)
@@ -232,24 +238,52 @@ func _door(x: float) -> void:
 	_t(r.position + Vector2(28, 142), "Your name", 18)
 	_name.position = r.position + Vector2(28, 156)
 	_name.size = Vector2(360, 44)
-	_button(Rect2(r.position + Vector2(28, 250), Vector2(360, 74)), "HOST A GAME", host, Color(0.68, 0.18, 0.12), true, 26)
+	if Relay.where():
+		_t(r.position + Vector2(28, 250), "Who can join", 18)
+		_button(Rect2(r.position + Vector2(28, 264), Vector2(300, 44)), "Everybody: on the list", func() -> void: _public(true), Color(0.12, 0.36, 0.33) if Net.public else Color(0.09, 0.15, 0.18), true, 18)
+		_button(Rect2(r.position + Vector2(340, 264), Vector2(300, 44)), "Only with the code", func() -> void: _public(false), Color(0.09, 0.15, 0.18) if Net.public else Color(0.12, 0.36, 0.33), true, 18)
+		_t(r.position + Vector2(28, 340), "Everybody sees your game and your name in their list." if Net.public else "Only who has the code finds your game.", 17, Debrief.DIM)
+	_button(Rect2(r.position + Vector2(28, r.size.y - 110), Vector2(360, 74)), "HOST A GAME", host, Color(0.68, 0.18, 0.12), true, 26)
 	r.position.x += 720
 	_panel(r, "JOIN A GAME")
-	if direct(): _t(r.position + Vector2(28, 82), "Games in your network. Click one to join.", 18, Debrief.DIM)
+	var rows := _open_games()
+	_t(r.position + Vector2(28, 82), "Open games. Click one to join." if rows else "No open games right now.", 18, Debrief.DIM)
 	var y := r.position.y + 100
-	for k: String in _found.keys().slice(0, 3):
-		var g: Array = _found[k]
+	for g: Array in rows.slice(0, 6):
 		var q := Rect2(r.position.x + 28, y, r.size.x - 56, 46)
-		_button(q, "", join.bind(k), Color(0.07, 0.22, 0.2), g[1] > 0 and not g[3] or Net.old_token(k) != "")
-		_t(q.position + Vector2(16, 30), "%s's game" % g[0], 20, Color.WHITE, Hud.BOLD)
-		_t(q.position + Vector2(330, 30), "battle under way" if g[3] else "%d of %d places free" % [g[1], g[2]], 18)
+		_button(q, "", join.bind(g[0]), Color(0.07, 0.22, 0.2), g[1] > 0 and not g[3] or Net.old_token(g[0]) != "")
+		_t(q.position + Vector2(16, 30), "%s's game" % g[4], 20, Color.WHITE, Hud.BOLD)
+		_t(q.position + Vector2(300, 30), "%d against %d" % [g[2] / 2, g[2] / 2], 18, Hud.INK)
+		_t(q.position + Vector2(420, 30), "battle under way" if g[3] else ("%d of %d free" % [g[1], g[2]] if g[1] else "full"), 18, Hud.GOLD if g[1] and not g[3] else Debrief.DIM)
+		if not g[5]: _t(q.position + Vector2(q.size.x - 60, 30), "LAN", 15, Debrief.DIM, Hud.BOLD)
 		y += 52
-	if _found.is_empty() and direct(): _t(Vector2(r.position.x + 28, y + 40), "Searching" + ".".repeat(1 + Time.get_ticks_msec() / 500 % 3), 20, Debrief.DIM)
-	_t(r.position + Vector2(28, 284), "Or join with the code your friend sees" if Relay.where() else "Or join by address, also over the internet", 18)
-	_where.position = r.position + Vector2(28, 300)
+	if rows.is_empty():
+		var why := "Host one, and others find it here"
+		if Seek.can(): why += ", or try the quick match: %s" % ("%d searching" % Seek.searching if Seek.searching else "a 1v1 against the next one who searches")
+		_t(Vector2(r.position.x + 28, y + 30), why + ".", 18)
+		if direct() and not Relay.where(): _t(Vector2(r.position.x + 28, y + 64), "Searching" + ".".repeat(1 + Time.get_ticks_msec() / 500 % 3), 20, Debrief.DIM)
+	_t(r.position + Vector2(28, r.size.y - 96), "Or join with the code your friend sees" if Relay.where() else "Or join by address, also over the internet", 18)
+	_where.position = r.position + Vector2(28, r.size.y - 80)
 	_where.size = Vector2(450, 44)
-	_button(Rect2(r.position + Vector2(492, 300), Vector2(160, 44)), "Join", func() -> void: join(_where.text))
-	_foot(x, 590)
+	_button(Rect2(r.position + Vector2(492, r.size.y - 80), Vector2(160, 44)), "Join", func() -> void: join(_where.text))
+	_foot(x, r.end.y + 50)
+
+
+func _public(on: bool) -> void:
+	Net.public = on
+	Net.save()
+
+
+## The games to join: public ones from the server and those in the home network.
+## [where: code or address, free places, places, under way, host, public]. A public game is only shown once.
+func _open_games() -> Array:
+	var out: Array = []
+	if Relay.where() and Time.get_ticks_msec() - Seek.games_at < 8000:
+		for g: Array in Seek.games: out.append(g + [true])
+	for k: String in _found.keys():
+		var f: Array = _found[k]
+		if not out.any(func(o: Array) -> bool: return o[5] and o[4] == f[0] and o[2] == f[2]): out.append([k, f[1], f[2], f[3], f[0], false])
+	return out
 
 
 func _knock(x: float) -> void:
@@ -289,13 +323,15 @@ func _lobby(x: float) -> void:
 	draw_rect(g, Debrief.PANEL)
 	if m.hosting: _host_panel(m, g)
 	else: _guest_panel(m, g)
+	if _pick >= 0 and _pick < m.seats.size() and m.hosting and m.seats[_pick].who != Match.Who.HUMAN:      # Last: on top of all.
+		_choices(m, _pick, Rect2(Vector2(x + (_pick % 2) * 720 + 22, 140 + 104 + _pick / 2 * 92 + 82), Vector2(636, 0)))
 
 
 func _host_panel(m: Match, g: Rect2) -> void:
 	for i in SIZES.size():
 		var q := Rect2(g.position + Vector2(28 + i * 158, 24), Vector2(150, 44))
 		_button(q, SIZES[i], m.resize.bind(i + 1), Color(0.12, 0.36, 0.33) if m.seats.size() == (i + 1) * 2 else Color(0.09, 0.15, 0.18), true, 18)
-	_t(g.position + Vector2(28, 110), "Click an open place to put a computer there.", 18, Debrief.DIM)
+	_t(g.position + Vector2(28, 110), "Click a place to choose: open for a player, or a computer.", 18, Debrief.DIM)
 	_button(Rect2(g.position + Vector2(502, 84), Vector2(150, 40)), "Swap sides", func() -> void: m.ask({"t": "nation", "v": Match.other(m.seats[m.you].nation)}), Color(0.09, 0.15, 0.18), true, 18)
 	var l := m.line as Relay
 	if l and l.url:
@@ -303,6 +339,11 @@ func _host_panel(m: Match, g: Rect2) -> void:
 		_t(g.position + Vector2(330, 178), l.code if l.code else "...", 44, Hud.GOLD, Hud.BOLD)
 		if l.code: _button(Rect2(g.position + Vector2(502, 142), Vector2(150, 40)), "Copied" if Time.get_ticks_msec() < _copied else "Copy", _copy.bind(l.code), Color(0.09, 0.15, 0.18), true, 18)
 		_t(g.position + Vector2(28, 214), "In the same network your game also shows up by itself.", 18, Debrief.DIM)
+		if not m.duel:
+			_button(Rect2(g.position + Vector2(28, 232), Vector2(300, 40)), "On the public list" if m.public else "Only with the code", func() -> void:
+				m.public = not m.public
+				_public(m.public), Color(0.12, 0.36, 0.33) if m.public else Color(0.09, 0.15, 0.18), true, 18)
+			_t(g.position + Vector2(342, 258), "click to change", 16, Debrief.DIM)
 		_start_button(m, g)
 		return
 	_t(g.position + Vector2(28, 152), "How others find you", 18, Hud.GOLD, Hud.BOLD)
@@ -315,6 +356,26 @@ func _host_panel(m: Match, g: Rect2) -> void:
 	elif Net.door == Net.Door.OPEN:
 		_button(Rect2(g.position + Vector2(28, 262), Vector2(300, 44)), "Copied" if Time.get_ticks_msec() < _copied else "Copy the address", _copy.bind(Net.outside))
 	_start_button(m, g)
+
+
+## Who sits at this place: open for a player, or a computer of some level. Above everything else, clicks go here first.
+func _choices(m: Match, i: int, under: Rect2) -> void:
+	var s: Dictionary = m.seats[i]
+	var now: String = "open" if s.who == Match.Who.OPEN else s.level
+	var opts := [["open", "Open: waits for a player", Match.Who.OPEN, "normal"], ["easy", CPU.easy, Match.Who.CPU, "easy"], ["normal", CPU.normal, Match.Who.CPU, "normal"], ["hard", CPU.hard, Match.Who.CPU, "hard"]]
+	var box := Rect2(under.position + Vector2(0, 2), Vector2(320, opts.size() * 42 + 8))
+	if box.end.y > size.y - 8: box.position.y = under.position.y - 82 - box.size.y - 2      # The last row: above it.
+	draw_rect(box, Color(0.03, 0.06, 0.075, 0.98))
+	draw_rect(box, Color(1, 1, 1, 0.3), false, 2)
+	var hot: Array = []
+	for n in opts.size():
+		var o: Array = opts[n]
+		var q := Rect2(box.position + Vector2(4, 4 + n * 42), Vector2(box.size.x - 8, 40))
+		if q.has_point(mouse) or o[0] == now: draw_rect(q, Color(0.12, 0.36, 0.33) if q.has_point(mouse) else Color(0.08, 0.17, 0.19))
+		_t(q.position + Vector2(14, 27), o[1], 19, Hud.GOLD if o[0] == "open" else Color.WHITE, Hud.BOLD if o[0] == now else Hud.FONT)
+		hot.append([q, m.set_seat.bind(i, o[2], o[3])])
+	hot.append([box, func() -> void: _pick = i])      # Between the rows: stays open.
+	_hot = hot + _hot
 
 
 func _copy(t: String) -> void:
@@ -341,9 +402,8 @@ func _seat(m: Match, i: int, r: Rect2) -> void:
 	var s: Dictionary = m.seats[i]
 	var human: bool = s.who == Match.Who.HUMAN
 	var f := Callable()
-	if m.hosting and not human:      # Open, then the levels of the computer.
-		var next: Array = {"open": [Match.Who.CPU, "easy"], "easy": [Match.Who.CPU, "normal"], "normal": [Match.Who.CPU, "hard"], "hard": [Match.Who.OPEN, "normal"]}["open" if s.who == Match.Who.OPEN else s.level]
-		f = m.set_seat.bind(i, next[0], next[1])
+	if m.hosting and not human and not m.on:      # Like Warcraft III: a list with an open place and the computers.
+		f = func() -> void: _pick = -1 if _picked == i else i
 	elif not m.hosting and not human and not m.on: f = func() -> void: m.ask({"t": "seat", "v": i})
 	draw_rect(r, Color(0.1, 0.19, 0.22) if f.is_valid() and r.has_point(mouse) else (Color(0.075, 0.14, 0.165) if human else Color(0.05, 0.095, 0.115)))
 	if i == m.you: draw_rect(r, Color(Hud.GREEN, 0.7), false, 2)
