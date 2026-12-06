@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-06
+
 ### Added
 - Quick match: a 1v1 against a stranger over the internet, from the main menu, after a battle, or while you fight the computer. When somebody is found you accept or decline, then you are in the battle without a lobby
 - While you search, the menu reminds you that you can fight the computer meanwhile; the search goes on
