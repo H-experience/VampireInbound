@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-06
+
 ### Added
 - A career: every battle that reaches its end gives experience, more on Hard and against human admirals, less on Easy. Eleven ranks from Ensign to Fleet Admiral, with the Soviet names when you play Russia, drawn as gold sleeve stripes
 - Twelve medals, from Graduate and First blood to Carrier killer, Sea wolf, Ace, Underdog and Duelist
