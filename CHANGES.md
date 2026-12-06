@@ -10,6 +10,7 @@
 - In a quick match every player can pause three times, for at most a minute each
 - Multiplayer works with a short code through the server, also in the browser
 - R, E, Q and the three strike buttons no longer fire: they open a strike plan with all, half or a quarter of what reaches the target. R again or EXECUTE PLAN carries it out, and the STRIKE box then shows it forming up. FIRE NOW stays in the box but has no key any more
+- On Normal and Hard the computer's strikes stack too: its ships wait for its bombers. On Easy it still fires in two waves
 - RANDOM beside the two sides in the main menu. In a quick match your side is only a wish: you get it when the other player wants the other side or doesn't mind, otherwise the server draws
 - Licenses page: what the server sees and that it keeps nothing
 - Settings, "Start": how many jets scout and how many wait for a strike when a battle begins, and whether the submarines guard or hunt

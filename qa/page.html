@@ -36,7 +36,7 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 @media(max-width:960px){.desk{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.grid{grid-template-columns:1fr 1fr}.keys{display:none}}
 </style></head><body><main>
-<header><h1>Vampire Inbound QA, round 15</h1><p id="tally" role="status"></p></header>
+<header><h1>Vampire Inbound QA, round 16</h1><p id="tally" role="status"></p></header>
 <div class="desk">
 <section aria-label="Clip player">
 <video id="v" loop muted autoplay playsinline preload="auto"></video>
@@ -56,17 +56,14 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>Once approved, this goes out as 0.12.0 to GitHub and itch.io with everything from rounds 13 to 15. Anything else first?</li>
-<li>Should the computer's strikes also stack (ships wait for its bombers)? That makes it harder.</li>
+<li>Rounds 13 to 15 were all good. If this one is too, 0.12.0 goes out to GitHub and itch.io. Anything else first?</li>
 </ol>
 <textarea id="overall" placeholder="Answers by number, and whatever else the tutorial should explain"></textarea>
 </main><script>
 {
-const ROUND=15;
-const CLIPS=[["Plan, then execute",[
-	["strike_rus","R plans","R (or 100%, E 50%, Q 25% in STRIKE) no longer fires: it opens the STRIKE PLAN with that share of everything that reaches. R again or EXECUTE PLAN carries it out. Then the ships hold until the Tu-22M3s fly past."],
-	["plan","EXECUTE PLAN, then wait","The big button says EXECUTE PLAN: N MISSILES. Afterwards the STRIKE box shows it forming up with the progress bar. FIRE NOW is still there; its tip now starts with: usually not a good idea. It has no key any more, so a second R can't spoil the wave."],
-	["tutorial","Tutorial","The strike step: press R, the plan opens (the guide now points at EXECUTE PLAN and says so), R again carries it out."]]]];
+const ROUND=16;
+const CLIPS=[["The computer stacks",[
+	["ai_stack","Russia strikes you, Normal","You play the USA. The computer (as on Normal and Hard) sends Granit ships and four Tu-22M3s at your carrier: the ships hold until the bombers fly past them (around 0:38), then everything comes in as one wave. On Easy it still fires in two waves. 60 computer battles on Normal: USA 33, Russia 27 (before 28 to 32), within chance."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

@@ -15,7 +15,7 @@ const CLIPS := {   # seconds, side, zoom
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
-	"strike_rus": [34.0, "russia", 0.5], "strike_usa": [46.0, "usa", 0.55],
+	"strike_rus": [34.0, "russia", 0.5], "ai_stack": [44.0, "usa", 0.5], "strike_usa": [46.0, "usa", 0.55],
 	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [33.0, "usa", 1.9], "flares": [14.0, "russia", 1.5],
 	"notch": [24.0, "russia", 1.35], "rolls": [32.0, "usa", 3.0], "crash": [47.0, "usa", 3.2], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
 	"controls": [30.0, "usa", 0.6], "b52": [47.0, "usa", 0.62], "slava": [22.0, "russia", 0.8], "sink": [50.0, "usa", 2.5], "saved": [46.0, "usa", 1.25], "lost": [48.0, "usa", 1.25], "endings": [70.0, "usa", 1.95], "plan": [60.0, "russia", 0.55], "bombers": [34.0, "russia", 0.6], "wounds": [30.0, "usa", 2.6], "map": [24.0, "russia", 0.2], "battle": [40.0, "usa", 0.45],
@@ -399,6 +399,31 @@ func _strike_rus() -> void:
 		if far > 0.0:
 			var c: float = (b.cam.position.x) / Battle.PX
 			look(lerpf(c, clampf(far - 4.0, 27, 58), 0.05), 30)
+
+
+## The computer strikes as on Normal: its Granit ships wait for its Tu-22M3s.
+func _ai_stack() -> void:
+	place(0, 22, 30)
+	place(1, 62, 30)
+	var r := b.sim.fleets[1]
+	for i in 4: b.sim._add_plane(r, "tu22m3")
+	know(0)
+	know(1)
+	look(55, 30)
+	at(2.0, func() -> void:
+		know(1)
+		b.sim.order(r.id, {"t": "strike", "target": b.me.carrier.id, "pct": Admiral.LEVELS.normal.pct, "together": Admiral.LEVELS.normal.together}))
+	follow = func() -> void:
+		if b.sim.tick % 40 == 0:
+			know(0)
+			know(1)
+		var x := 0.0
+		var n := 0
+		for p in r.planes:
+			if p.raid and p.asm_n > 0: x += p.x / float(Sim.U); n += 1
+		for m in b.sim.missiles:
+			if m.team == 1 and m.kind == 0: x += m.x / float(Sim.U); n += 1
+		look(lerpf(b.cam.position.x / Battle.PX, clampf(x / n - 4.0, 27.0, 58.0) if n else 55.0, 0.04), 30)
 
 
 func _night() -> void:
