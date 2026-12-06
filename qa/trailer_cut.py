@@ -49,7 +49,7 @@ def card(length, extra="", film=False):
 # ---------------------------------------------------------------- the film
 card(2.6, text("NORWEGIAN SEA", 2.6, size=40, y="h*0.47", start=0.3, font=MONO, color="#d9d2bf") + "," +
      text("05:47 LOCAL", 2.6, size=30, y="h*0.53", start=0.9, font=MONO, color="#9a937f"), film=True)
-INTRO = [("f_cat", 3.2, 5.5), ("f_ski", 3.0, 5.5), ("f_fox", 3.5, 8.0), ("f_merge", 3.0, 5.3), ("f_flares", 1.2, 6.4), ("f_guns", 1.0, 4.5), ("f_head", 1.0, 5.3)]
+INTRO = [("f_cat", 3.2, 5.5), ("f_ski", 3.0, 5.5), ("f_fox", 3.5, 8.0)]      # The user's cut: the film ends with the notch.
 for n, s, l in INTRO:
     clip(n, s, l, film=True)
 card(1.4)                                   # Black, and nothing to hear.
@@ -72,7 +72,8 @@ clip("menu", 0.3, 3.4, text("QUICK MATCH 1V1 AGAINST HUMANS", 3.4, size=64, y="h
 END_LEN = 6.5
 
 # Radio: (line, shot, seconds into that shot). The Tomcat speaks in the lower bar, the Flanker in the upper one.
-RADIO = [("pilot_fox3", "f_fox", 2.0), ("ivan_blyat", "f_fox", 4.6), ("rio_flares", "f_flares", 1.3), ("ivan_suka", "f_flares", 4.8), ("pilot_shit", "f_head", 3.0)]
+RADIO = [("pilot_fox3", "f_fox", 2.0), ("ivan_blyat", "f_fox", 4.6)]
+VOICES = False     # Text only, like the old space sims: the user took the voices out.
 
 
 def length(p):
@@ -159,7 +160,7 @@ body = concat("body", [boxed, rest])
 inputs = ["-i", body, "-i", ROOT / "assets/music/calm.ogg", "-i", ROOT / "assets/music/hot.ogg"]
 mix = [f"[0:a]volume='if(lt(t,{FILM_END:.2f}),1.15,0.75)':eval=frame[ga]"]
 labels = ["[ga]"]
-for k, (name, t0) in enumerate(cues):
+for k, (name, t0) in enumerate(cues if VOICES else []):
     ms = int(t0 * 1000)
     inputs += ["-i", SRC / "vo" / f"{name}.wav"]
     mix.append(f"[{k + 3}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=2.2,adelay={ms}|{ms}[r{k}]")
