@@ -15,7 +15,7 @@ const CLIPS := {   # seconds, side, zoom
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
 	"menu": [5.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
-	"strike_rus": [34.0, "russia", 0.5], "tg_usa": [9.0, "usa", 3.0], "tg_rus": [9.0, "russia", 3.0], "tg_duel": [20.0, "usa", 1.7], "ai_stack": [44.0, "usa", 0.5], "strike_usa": [46.0, "usa", 0.55],
+	"strike_rus": [34.0, "russia", 0.5], "g_plan": [48.0, "russia", 0.95], "g_vampire": [70.0, "usa", 0.9], "f_cat": [6.5, "usa", 4.2], "f_ski": [6.5, "russia", 4.2], "f_fox": [9.0, "usa", 3.6], "f_merge": [7.0, "usa", 4.0], "f_flares": [8.0, "usa", 3.2], "f_guns": [6.0, "usa", 3.6], "f_head": [3.1, "usa", 2.6], "tg_usa": [9.0, "usa", 3.0], "tg_rus": [9.0, "russia", 3.0], "tg_duel": [20.0, "usa", 1.7], "ai_stack": [44.0, "usa", 0.5], "strike_usa": [46.0, "usa", 0.55],
 	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [33.0, "usa", 1.9], "flares": [14.0, "russia", 1.5],
 	"notch": [24.0, "russia", 1.35], "rolls": [32.0, "usa", 3.0], "crash": [47.0, "usa", 3.2], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
 	"controls": [30.0, "usa", 0.6], "b52": [47.0, "usa", 0.62], "slava": [22.0, "russia", 0.8], "sink": [50.0, "usa", 2.5], "saved": [46.0, "usa", 1.25], "lost": [48.0, "usa", 1.25], "endings": [70.0, "usa", 1.95], "plan": [60.0, "russia", 0.55], "bombers": [34.0, "russia", 0.6], "wounds": [30.0, "usa", 2.6], "map": [24.0, "russia", 0.2], "battle": [40.0, "usa", 0.45],
@@ -63,7 +63,8 @@ func _ready() -> void:
 	if clip == "debrief":
 		_debrief()
 		return
-	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": arg("mood", clip if clip in Mood.ALL else {"fires": "dusk", "launches": "night"}.get(clip, "day"))}
+	if "--hires" in OS.get_cmdline_user_args(): _hires()
+	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": arg("mood", clip if clip in Mood.ALL else {"fires": "dusk", "launches": "night"}.get(clip, "dawn" if clip.begins_with("f_") else "day"))}
 	for a in OS.get_cmdline_user_args():      # --mood=night shows any clip at another time of day.
 		if a.begins_with("--mood="): Battle.config.mood = a.trim_prefix("--mood=")
 	b = load("res://game/battle.tscn").instantiate()
@@ -85,6 +86,22 @@ func _ready() -> void:
 					get_viewport().get_texture().get_image().save_png("res://build/tmp/still_%s_%s%s.png" % [clip, x, "" if b.mood.kind == "day" or clip in Mood.ALL else "_" + b.mood.kind])])
 			cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 			left = cue[-1][0] + 0.5
+
+
+## --hires: the sheets qa/trailer_jets.py renders at a higher resolution, for close-ups in the trailer.
+func _hires() -> void:
+	if Art.meta.is_empty(): Art._load()
+	var dir := ProjectSettings.globalize_path("res://build/trailer/units/")
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "units.json"))
+	for n: String in meta:
+		var img := Image.load_from_file(dir + n + ".png")
+		if img == null: continue
+		img.generate_mipmaps()
+		var m: Dictionary = Art.meta[n].duplicate()
+		m.merge(meta[n], true)
+		Art.meta[n] = m
+		Art.tex[n] = ImageTexture.create_from_image(img)
+		print("HIRES ", n, " ", img.get_size())
 
 
 ## --mood=night and --zoom=0.4 show a clip in another light and from further away.
@@ -542,6 +559,407 @@ func _tg_duel() -> void:
 		if note != str(get_meta("tg", "")):
 			set_meta("tg", note)
 			print("TG t=%.1f shot=%d missiles=%d" % [t, shot[0], b.sim.missiles.size()])
+
+
+## ---------------------------------------------------------------- the trailer's opening, shot by shot
+## Each shot is its own clip at dawn, with the --hires sheets. Nobody can die: the film ends before it would matter.
+
+## Both jets stay in the air, unhurt, and nothing written shows up.
+func _film_keep(js: Array) -> void:
+	for o in b.sim.ships: o.seen = -(1 << 30)      # Scouts keep away from ships they saw lately.
+	for p: Sim.Jet in js:
+		if not p.alive: continue
+		p.seen = b.sim.tick
+		p.role = Sim.Role.SCOUT
+		if p.st == Sim.P.HOME: p.st = Sim.P.AIR
+		p.out_until = 1 << 30
+		p.wound = Sim.W_.NONE
+		p.limp = 0
+	b._tags.clear()
+	for m in b.sim.missiles: m.shake = 200      # Every missile is beaten.
+
+
+## Flies at a point and far beyond it: a goal within 3 U counts as reached.
+func _aim(p: Sim.Jet, x: float, y: float) -> void:
+	var v := Vector2(x * Sim.U - p.x, y * Sim.U - p.y).normalized()
+	p.gx = p.x + int(v.x * 30 * Sim.U)
+	p.gy = p.y + int(v.y * 30 * Sim.U)
+	p.timer = 1 << 30
+
+
+func _put(p: Sim.Jet, x: float, y: float, dir: int) -> void:
+	p.x = int(x * Sim.U); p.y = int(y * Sim.U); p.px = p.x; p.py = p.y; p.dir = dir
+	p.gx = p.x + int(cos(dir * TAU / 1024) * 40 * Sim.U); p.gy = p.y + int(sin(dir * TAU / 1024) * 40 * Sim.U)
+	p.timer = 1 << 30
+	p.notch_until = 0; p.dodge = 0
+
+
+func _arm(p: Sim.Jet, w: String, gun := 0) -> void:
+	p.aams.clear()
+	if w: p.aams = [[w, 1, 300000, 9]]
+	p.gun = gun
+	p.next_shot = 1 << 30
+
+
+func _film_sea(a: Array, z: Array) -> Array:
+	_empty()
+	Sfx.level["names"] = 0.0
+	b.over.visible = false
+	place(0, 4, 4)
+	place(1, 96, 56)
+	var us := _solo("f14b", 0, a[0], a[1], a[2])
+	var them := _solo("su33", 1, z[0], z[1], z[2])
+	_arm(us, ""); _arm(them, "")
+	us.flares = 6; them.flares = 6; us.chaff = 6; them.chaff = 6
+	return [us, them]
+
+
+func _cam(to: Vector2, zoom: float, k := 0.08, kz := 0.05) -> void:
+	b.cam.position = b.cam.position.lerp(to, k)
+	b.cam.zoom = b.cam.zoom.lerp(Vector2.ONE * zoom, kz)
+
+
+## Off the deck: close on the jet at the catapult or the ramp, burners lit, and the camera barely keeps up with it.
+func _film_deck(type: String) -> void:
+	b.sim.zones.clear()
+	b.hud.visible = false
+	b.over.visible = false
+	Sfx.level["names"] = 0.0
+	var mine := b.sim.fleets.find(b.me)
+	place(mine, 40, 30)
+	place(1 - mine, 95, 30)
+	var f := b.me
+	var c := f.carrier
+	c.dir = 0 if f.face > 0 else 512
+	var jet: Array = [null]
+	for p in f.planes:
+		if p.type == type and jet[0] == null and p.st < Sim.P.AIR:
+			jet[0] = p
+			p.st = Sim.P.READY
+		else:
+			p.st = Sim.P.REARM if p.st != Sim.P.READY else p.st
+			p.timer = 1 << 30
+			p.role = Sim.Role.STRIKE
+	var q: Sim.Jet = jet[0]
+	q.role = Sim.Role.SCOUT
+	Engine.time_scale = 0.5
+	var sv: ShipView = b.ship_views[c.id]
+	var cats: Array = ShipView.CATS[c.type]
+	var cc: Array = cats[q.id % cats.size()]
+	var start := func() -> Vector2: return sv.position + sv.deck.position + sv.on_ship(cc[0], cc[1], 0.0)
+	b.cam.zoom = Vector2.ONE * 5.2
+	b.cam.position = start.call() + Vector2(60 * f.face, -10)
+	at(0.6, func() -> void:
+		q.st = Sim.P.QUEUED
+		f.deck_free = b.sim.tick)
+	follow = func() -> void:
+		b._tags.clear()
+		for p in f.planes:
+			if p != q and p.st == Sim.P.QUEUED: p.st = Sim.P.READY
+		if q.st == Sim.P.AIR:
+			q.out_until = 1 << 30
+			q.timer = 1 << 30
+			q.hot_until = b.sim.tick + 99
+			q.gx = q.x + 40 * f.face * Sim.U
+			q.gy = q.y - 3 * Sim.U
+			_cam(b.over_sea(q) + Vector2(70 * f.face, 0), 3.0, 0.07, 0.015)
+			if not has_meta("off"):
+				set_meta("off", true)
+				print("FILM off the deck at t=%.2f" % t)
+		elif q.st == Sim.P.CAT and b.deck_spots.has(q.id):
+			_cam(b.deck_spots[q.id][0] + Vector2(60 * f.face, -10), 4.4, 0.08, 0.02)
+		else:
+			_cam(start.call() + Vector2(60 * f.face, -10), 5.2, 0.2)
+
+
+func _f_cat() -> void:
+	_film_deck("f14b")
+
+
+func _f_ski() -> void:
+	_film_deck("su33")
+
+
+## Fox three: the Phoenix leaves the Tomcat, the camera rides along, the Flanker turns side on and dives, it goes past.
+func _f_fox() -> void:
+	var js := _film_sea([45.0, 30.0, 0], [57.0, 30.4, 512])
+	var us: Sim.Jet = js[0]
+	var them: Sim.Jet = js[1]
+	_arm(us, "phoenix")
+	us.next_shot = b.sim.tick + 50
+	Engine.time_scale = 0.6
+	b.cam.zoom = Vector2.ONE * 4.0
+	b.cam.position = b.over_sea(us) + Vector2(150, 0)
+	follow = func() -> void:
+		_film_keep(js)
+		us.hot_until = b.sim.tick + 99
+		var m: Sim.Missile = null
+		for x in b.sim.missiles:
+			if x.alive and x.type == "phoenix": m = x
+		if m and not has_meta("fired"):
+			set_meta("fired", true); print("FILM fox three at t=%.2f" % t)
+		var on_them := has_meta("cut")
+		if m and not on_them:
+			var gone := Vector2(m.x - us.x, m.y - us.y).length() / Sim.U
+			if gone > 1.9:      # Cut: from here we wait with the Flanker.
+				set_meta("cut", true); print("FILM cut to the flanker at t=%.2f" % t)
+				b.cam.position = b.over_sea(them) + Vector2(-260, 0)
+				b.cam.zoom = Vector2.ONE * 3.6
+				on_them = true
+		if not on_them:
+			var to := b.over_sea(us) + Vector2(150, 0)
+			if m: to = to.lerp(b._msl_at(m), 0.5)
+			_cam(to, 4.0 if m == null else 3.2, 0.08, 0.03)
+			return
+		var tp := b.over_sea(them)
+		if m:
+			var d := Vector2(m.x - them.x, m.y - them.y).length() / Sim.U
+			Engine.time_scale = 0.25 if d < 4.2 else 0.6
+			_cam(tp.lerp(b._msl_at(m), 0.35), clampf(1920.0 / (Battle.PX * (d + 2.4)), 2.6, 3.6), 0.12, 0.05)
+		else:
+			if not has_meta("gone"):
+				set_meta("gone", true); print("FILM phoenix gone at t=%.2f" % t)
+			Engine.time_scale = move_toward(Engine.time_scale, 0.6, 0.01)
+			_cam(tp, 3.4, 0.08)
+
+
+## The merge: nose to nose, close, slow as they pass, then both break away.
+func _f_merge() -> void:
+	var js := _film_sea([46.4, 29.8, 0], [53.6, 30.5, 512])
+	var us: Sim.Jet = js[0]
+	var them: Sim.Jet = js[1]
+	Engine.time_scale = 0.6
+	b.cam.zoom = Vector2.ONE * 4.0
+	b.cam.position = Vector2(50, 29.85) * Battle.PX
+	follow = func() -> void:
+		_film_keep(js)
+		us.hot_until = b.sim.tick + 99
+		them.hot_until = b.sim.tick + 99
+		var d := Vector2(us.x - them.x, us.y - them.y).length() / Sim.U
+		var past := us.x > them.x
+		if not past:
+			_aim(us, them.x / float(Sim.U), them.y / float(Sim.U) - 0.4)
+			_aim(them, us.x / float(Sim.U), us.y / float(Sim.U) + 0.4)
+		elif not has_meta("past"):
+			set_meta("past", true); print("FILM merged at t=%.2f" % t)
+			_aim(us, us.x / float(Sim.U) + 3, us.y / float(Sim.U) - 6)      # Both break, away from each other.
+			_aim(them, them.x / float(Sim.U) - 3, them.y / float(Sim.U) + 6)
+		Engine.time_scale = 0.22 if d < 1.4 else 0.6
+		var mid := (b.over_sea(us) + b.over_sea(them)) / 2
+		_cam(mid, clampf(1920.0 / (Battle.PX * (d + 2.0)), 2.6, 4.2), 0.06, 0.04)
+
+
+## An R-73 from behind, flares, and it bursts on one of them just behind the Tomcat, which breaks hard.
+func _f_flares() -> void:
+	var js := _film_sea([50.0, 30.0, 0], [45.4, 30.2, 0])
+	var us: Sim.Jet = js[0]
+	var them: Sim.Jet = js[1]
+	_arm(them, "r73")
+	them.next_shot = b.sim.tick + 30
+	Engine.time_scale = 0.7
+	b.cam.zoom = Vector2.ONE * 3.2
+	b.cam.position = (b.over_sea(us) + b.over_sea(them)) / 2
+	follow = func() -> void:
+		_film_keep(js)
+		them.hot_until = b.sim.tick + 99
+		var m: Sim.Missile = null
+		for x in b.sim.missiles:
+			if x.alive and x.type == "r73": m = x
+		if m:
+			if not has_meta("fired"):
+				set_meta("fired", true); print("FILM r73 away at t=%.2f" % t)
+			us.hot_until = b.sim.tick + 99
+			var d := Vector2(m.x - us.x, m.y - us.y).length() / Sim.U
+			Engine.time_scale = 0.3 if d < 3.0 else 0.7
+			if m.fooled and not has_meta("fooled"):
+				set_meta("fooled", true); print("FILM flares at t=%.2f" % t)
+				_aim(us, us.x / float(Sim.U) + 4, us.y / float(Sim.U) + 5)      # Break right.
+			_cam(b.over_sea(us).lerp(b._msl_at(m), 0.45), clampf(1920.0 / (Battle.PX * (d + 2.4)), 2.6, 3.8), 0.1, 0.05)
+		else:
+			if has_meta("fired") and not has_meta("gone"):
+				set_meta("gone", true); print("FILM r73 gone at t=%.2f" % t)
+			if has_meta("gone"): Engine.time_scale = move_toward(Engine.time_scale, 0.7, 0.01)
+			_cam(b.over_sea(us).lerp(b.over_sea(them), 0.3), 3.2, 0.06)
+
+
+## Guns: the Flanker on the Tomcat's tail, the Tomcat jinks left and right, tracers all around it.
+func _f_guns() -> void:
+	var js := _film_sea([50.0, 30.0, 0], [48.5, 30.15, 0])
+	var us: Sim.Jet = js[0]
+	var them: Sim.Jet = js[1]
+	Engine.time_scale = 0.6
+	b.cam.zoom = Vector2.ONE * 3.6
+	b.cam.position = (b.over_sea(us) + b.over_sea(them)) / 2
+	follow = func() -> void:
+		_film_keep(js)
+		us.hot_until = b.sim.tick + 99
+		them.hot_until = b.sim.tick + 99
+		_aim(us, us.x / float(Sim.U) + 6, 30.0 + sin(t * 2.4) * 2.2)
+		_aim(them, us.x / float(Sim.U), us.y / float(Sim.U))
+		var d := Vector2(us.x - them.x, us.y - them.y).length() / Sim.U
+		if b.sim.tick % 4 == 0 and b.sim.tick != int(get_meta("tk", -1)) and d < 2.4 and t > 0.6:
+			set_meta("tk", b.sim.tick)
+			b._burst(them, us)
+			b._tags.clear()
+		_cam((b.over_sea(us) + b.over_sea(them)) / 2 + Vector2(40, 0), clampf(1920.0 / (Battle.PX * (d + 2.4)), 2.8, 3.8), 0.08)
+
+
+## Nose to nose, both firing, slower and slower; the film cuts before they meet.
+func _f_head() -> void:
+	var js := _film_sea([46.2, 30.0, 0], [53.8, 30.05, 512])
+	var us: Sim.Jet = js[0]
+	var them: Sim.Jet = js[1]
+	Engine.time_scale = 0.55
+	b.cam.zoom = Vector2.ONE * 2.6
+	b.cam.position = Vector2(50, 29.9) * Battle.PX
+	follow = func() -> void:
+		_film_keep(js)
+		us.hot_until = b.sim.tick + 99
+		them.hot_until = b.sim.tick + 99
+		_aim(us, them.x / float(Sim.U), them.y / float(Sim.U))
+		_aim(them, us.x / float(Sim.U), us.y / float(Sim.U))
+		var d := Vector2(us.x - them.x, us.y - them.y).length() / Sim.U
+		Engine.time_scale = lerpf(0.18, 0.55, clampf((d - 1.0) / 3.0, 0.0, 1.0))
+		if b.sim.tick % 3 == 0 and b.sim.tick != int(get_meta("tk", -1)) and d < 3.4 and d > 0.7:
+			set_meta("tk", b.sim.tick)
+			b._burst(us, them)
+			b._burst(them, us)
+			b._tags.clear()
+		if d < 0.9 and not has_meta("cut"):
+			set_meta("cut", true); print("FILM cut at t=%.2f" % t)
+		var mid := (b.over_sea(us) + b.over_sea(them)) / 2
+		_cam(mid, clampf(1920.0 / (Battle.PX * (d + 1.6)), 2.4, 4.6), 0.1, 0.05)
+
+
+## ---------------------------------------------------------------- the trailer's strike, so that it can be seen
+
+## Words over the picture that stay the same size however far the camera is: [world position, text, colour, size].
+var marks: Array = []
+
+
+func _marks() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 40
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void:
+		var vp := c.get_viewport_rect().size
+		for m: Array in marks:
+			var q: Vector2 = (m[0] - b.cam.position) * b.cam.zoom.x + vp / 2
+			var w := Hud.BOLD.get_string_size(m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, m[3]).x
+			c.draw_string_outline(Hud.BOLD, q - Vector2(w / 2, 0), m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, m[3], 7, Color(0, 0.03, 0.06, 0.9 * m[2].a))
+			c.draw_string(Hud.BOLD, q - Vector2(w / 2, 0), m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, m[3], m[2]))
+	layer.add_child(c)
+	add_child(layer)
+	c.process_mode = Node.PROCESS_MODE_ALWAYS
+	set_meta("marks", c)
+
+
+## Russia: R plans the strike, R again carries it out. The ships hold their Granits while the Tu-22M3s come,
+## and fire as the bombers pass over them. Then the whole salvo crosses the sea as one wave.
+func _g_plan() -> void:
+	place(0, 22, 30)
+	place(1, 62, 30)
+	b.order({"t": "stance", "v": 1})
+	for i in 4: b.sim._add_plane(b.me, "tu22m3")
+	Sfx.level["names"] = 0.0
+	know(0)
+	_marks()
+	look(26, 30)
+	b.cam.zoom = Vector2.ONE * 0.95
+	var fired := {}
+	at(1.5, func() -> void:
+		know(0)
+		b.strike(100)
+		print("FILM plan at t=%.2f" % t))
+	at(4.0, func() -> void:
+		b.fire_plan()
+		print("FILM execute at t=%.2f" % t))
+	follow = func() -> void:
+		if b.sim.tick % 40 == 0: know(0)
+		marks.clear()
+		var held := 0
+		var ships_x := 0.0
+		for s in b.me.ships:
+			var q: Array = s.asm_queue
+			if not q.is_empty() and q[0][0] == Sim.HELD:
+				held += q.size()
+				fired[-s.id - 1] = true      # This one waits: it will say FIRE.
+				marks.append([b.at(s, b.alpha) - Vector2(0, 70), "HOLDING  %d" % q.size(), Color(1.0, 0.86, 0.35), 30])
+			elif fired.has(-s.id - 1):
+				if not fired.has(s.id): fired[s.id] = t
+				var a := clampf(1.0 - (t - fired[s.id]) / 2.5, 0.0, 1.0)
+				if a > 0.0: marks.append([b.at(s, b.alpha) - Vector2(0, 70), "FIRE", Color(1.0, 0.45, 0.2, a), 40])
+			ships_x += s.x / float(Sim.U)
+		if held > 0: set_meta("held", true)
+		var bx := 0.0
+		var bn := 0
+		for p in b.me.planes:
+			if p.type == "tu22m3" and p.alive and p.st == Sim.P.AIR:
+				bx += p.x / float(Sim.U); bn += 1
+				if p.x > 9 * Sim.U and p.asm_n > 0 and p == b.me.planes.filter(func(o: Sim.Jet) -> bool: return o.type == "tu22m3")[0]:
+					marks.append([b.over_sea(p) - Vector2(0, 60), "TU-22M3 ×4", Color(0.85, 0.92, 1.0), 26])
+		get_meta("marks").queue_redraw()
+		# The clock: quick while the ships wait, real time as the bombers come over, quick again on the way.
+		var far := 0.0
+		for m in b.sim.missiles:
+			if m.kind == 0 and m.team == b.me.team: far = maxf(far, m.x / float(Sim.U))
+		if t < 4.5:
+			Engine.time_scale = 1.0
+		elif held > 0 and (bn == 0 or bx / bn < 17.0):
+			Engine.time_scale = 4.0
+		elif far < 34.0:
+			Engine.time_scale = 1.0
+		else:
+			Engine.time_scale = 2.2
+		far = maxf(far, float(get_meta("far", 0.0)))      # The camera never goes back.
+		set_meta("far", far)
+		if far > 0.0 and not has_meta("first"):
+			set_meta("first", true); print("FILM first launch at t=%.2f" % t)
+		if held == 0 and has_meta("held") and not has_meta("all"):
+			set_meta("all", true); print("FILM all fired at t=%.2f" % t)
+		if far < 32.0:
+			look(lerpf(b.cam.position.x / Battle.PX, 25.5, 0.05), 30)
+			b.cam.zoom = b.cam.zoom.lerp(Vector2.ONE * (0.95 if t < 4.5 else 0.88), 0.03)
+		else:
+			look(lerpf(b.cam.position.x / Battle.PX, clampf(far - 6.0, 26, 54), 0.06), 30)
+			b.cam.zoom = b.cam.zoom.lerp(Vector2.ONE * 0.8, 0.02)
+
+
+## The same strike from the other side: the computer stacks it, the wave arrives as one, VAMPIRE, and it hits.
+func _g_vampire() -> void:
+	place(0, 22, 30)
+	place(1, 62, 30)
+	var r := b.sim.fleets[1]
+	for i in 4: b.sim._add_plane(r, "tu22m3")
+	Sfx.level["names"] = 0.0
+	know(0)
+	know(1)
+	at(1.0, func() -> void:
+		know(1)
+		b.sim.order(r.id, {"t": "strike", "target": b.me.carrier.id, "pct": 100, "together": true}))
+	b.cam.zoom = Vector2.ONE * 0.9
+	look(25, 30)
+	follow = func() -> void:
+		if b.sim.tick % 40 == 0:
+			know(0)
+			know(1)
+		var near := 99.0
+		var n := 0
+		for m in b.sim.missiles:
+			if m.team == 1 and m.kind == 0:
+				near = minf(near, absf(m.x - b.me.carrier.x) / float(Sim.U))
+				n += 1
+		Engine.time_scale = 1.0 if near < 16.0 else 3.0
+		if n > 0 and not has_meta("in"):
+			set_meta("in", true); print("FILM missiles out at t=%.2f" % t)
+		if near < 16.0 and not has_meta("close"):
+			set_meta("close", true); print("FILM missiles close at t=%.2f" % t)
+		var c := b.at(b.me.carrier, b.alpha)
+		var z := 1.25 if near < 6.0 else (0.75 if near < 16.0 else 0.9)
+		b.cam.position = b.cam.position.lerp(c + Vector2(110 if near < 6.0 else 260, 60), 0.04)
+		b.cam.zoom = b.cam.zoom.lerp(Vector2.ONE * z, 0.03)
 
 
 ## The computer strikes as on Normal: its Granit ships wait for its Tu-22M3s.

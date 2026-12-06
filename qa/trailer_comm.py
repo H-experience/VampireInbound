@@ -13,21 +13,11 @@ W, H = 820, 132
 
 WHO = {"pilot": ("TOMCAT 101  ·  PILOT", "#4aa3ff"), "rio": ("TOMCAT 101  ·  RIO", "#4aa3ff"), "ivan": ("СУ-33  ·  БОРТ 67", "#ff5a4a")}
 TEXT = {
-    "rio_bandit": "Bandit, nose, twenty miles, hot.",
     "pilot_fox3": "Fox three.",
-    "ivan_lit": "Засветился! Пуск по мне!",
-    "ivan_notch": "Ухожу вниз.",
-    "rio_trashed": "Trashed. He notched it.",
+    "ivan_blyat": "Блядь!",
+    "rio_flares": "Flares! Flares!",
+    "ivan_suka": "Сука!",
     "pilot_shit": "Shit.",
-    "pilot_merged": "Merged. Tally one.",
-    "ivan_pusk": "Захват. Пуск!",
-    "rio_flares": "Missile, six o'clock! Flares, flares! Break right!",
-    "ivan_cyka": "Сука, мимо прошла, блядь.",
-    "pilot_guns": "Guns, guns!",
-    "rio_jink": "Jink! Jink!",
-    "rio_head": "He's coming around. Head on!",
-    "ivan_davai": "Ну давай, давай.",
-    "pilot_here": "Here we go.",
 }
 
 
