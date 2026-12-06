@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "build/qa"; OUT.mkdir(parents=True, exist_ok=True)
 (ROOT / "build/.gdignore").touch()
 names = re.findall(r'"(\w+)": \[[\d.]+, "(?:usa|russia)"', (ROOT / "qa/lab.gd").read_text())
-STILL = ("paused", "menu", "arsenal", "settings", "debrief", "licenses", "lobby")
+STILL = ("paused", "menu", "arsenal", "settings", "debrief", "licenses", "lobby", "career")
 
 # Films that the lab does not play.
 FILMS = {"reel": ["res://qa/reel.tscn", "--", "--seed=501", "--mood=dusk", "--first=2", "--only=3"],

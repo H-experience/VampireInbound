@@ -39,11 +39,14 @@ var _rows_of := ""
 var _age := 0.0
 var _seen := Vector2.ZERO
 var _stories := {}
+var _career_from := -1.0                ## When the career page was first shown, for its bar that fills up.
+var award := {}                         ## What the battle did for the career, see Career.award(). Empty for older battles.
 
 
-static func open(journal: Journal, where: Node) -> Debrief:
+static func open(journal: Journal, where: Node, award := {}) -> Debrief:
 	var d := Debrief.new()
 	d.j = journal
+	d.award = award
 	d.t = Tally.new(journal)
 	d.me = journal.head.side
 	Art.nations(journal.head.players)
@@ -53,6 +56,7 @@ static func open(journal: Journal, where: Node) -> Debrief:
 			most = s.hits.size()
 			d.strike = s.n
 	d.ship = d.t.carrier(1 - int(journal.head.winner) if journal.head.winner >= 0 else d.me)
+	if award.get("promoted", false) or award.get("medals", []): d.tab = d.tabs().size() - 1      # Good news first.
 	where.add_child(d)
 	return d
 
@@ -69,7 +73,7 @@ func _process(delta: float) -> void:
 	modulate.a = clampf(_age * 1.6, 0.0, 1.0)
 	if not frozen:
 		mouse = get_local_mouse_position()
-	if mouse != _seen or _age < 1.0:
+	if mouse != _seen or _age < 1.0 or award and tabs()[tab].begins_with("Career") and _age - _career_from < 4.0:
 		queue_redraw()
 	_seen = mouse
 
@@ -133,7 +137,9 @@ func _input(e: InputEvent) -> void:
 
 
 func tabs() -> Array:
-	return TABS + ["Fleets"] if t.teams() else TABS
+	var all: Array = TABS + ["Fleets"] if t.teams() else TABS.duplicate()
+	if award: all.append("Career +%d XP" % award.xp)
+	return all
 
 
 func _go(to: int) -> void:
@@ -271,7 +277,8 @@ func _draw() -> void:
 		4: _ships(r)
 		5: _aircraft(r)
 		6: _log(r)
-		7: _fleets(r)
+		7: _fleets(r) if t.teams() else _career(r)
+		8: _career(r)
 	_draw_tip()
 
 
@@ -333,6 +340,58 @@ func _overview(r: Rect2) -> void:
 			else:
 				ship = o.id
 				_go(4)])
+
+
+# ---------------------------------------------------------------- career
+
+func _career(r: Rect2) -> void:
+	if _career_from < 0: _career_from = _age
+	var age := _age - _career_from
+	var nation: String = j.head.players[int(j.head.get("you", 0))].nation
+	var lw := r.size.x * 0.5 - 8
+	_panel(Rect2(r.position, Vector2(lw, r.size.y)), "YOUR CAREER", "only for your pride: ranks and medals make no ship stronger")
+	var fill := smoothstep(0.6, 2.4, age)
+	var now_xp := roundi(lerpf(award.before, award.after, fill))
+	var rk := Career.rank_of(now_xp)
+	var ins := Rect2(r.position + Vector2(28, 64), Vector2(110, 170))
+	Career.insignia(self, rk, ins, nation)
+	var tx := ins.end.x + 28
+	var up: bool = award.promoted and rk > Career.rank_of(award.before)
+	if up:
+		var glow := 0.6 + 0.4 * sin(age * 5.0)
+		_t(Vector2(tx, ins.position.y + 30), "PROMOTED", 26, Color(GOLD, glow), Hud.BOLD)
+	_t(Vector2(tx, ins.position.y + (70 if up else 44)), Career.title(rk, nation), 30, Color.WHITE, Hud.BOLD, 0, r.position.x + lw - tx - 20)
+	var bar := Rect2(tx, ins.position.y + (100 if up else 74), r.position.x + lw - tx - 28, 18)
+	draw_rect(bar, Color(1, 1, 1, 0.08))
+	var p0 := Career.progress(award.before) if Career.rank_of(award.before) == rk else 0.0
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * p0, bar.size.y)), Color(GOLD, 0.45))
+	draw_rect(Rect2(bar.position + Vector2(bar.size.x * p0, 0), Vector2(bar.size.x * maxf(0.0, Career.progress(now_xp) - p0), bar.size.y)), GOLD)
+	var top := rk == Career.RANKS.size() - 1
+	_t(bar.position + Vector2(0, 44), "%d XP" % now_xp + ("" if top else "   ·   %d to %s" % [Career.RANKS[rk + 1][0] - now_xp, Career.title(rk + 1, nation)]), LOW, DIM)
+	var y := ins.end.y + 50
+	for l: Array in award.lines:
+		_t(Vector2(r.position.x + 28, y), l[0], 20, INK)
+		_t(Vector2(r.position.x + lw - 168, y), "%+d XP" % l[1], 20, Color.WHITE if l[1] >= 0 else DIM, Hud.BOLD, 2, 140)
+		y += 34
+	draw_line(Vector2(r.position.x + 28, y - 18), Vector2(r.position.x + lw - 28, y - 18), LINE, 1.0)
+	_t(Vector2(r.position.x + 28, y + 10), "This battle", 22, GOLD, Hud.BOLD)
+	_t(Vector2(r.position.x + lw - 168, y + 10), "%+d XP" % award.xp, 22, GOLD, Hud.BOLD, 2, 140)
+	var rx := r.position.x + lw + 16
+	var rw := r.size.x - lw - 16
+	_panel(Rect2(rx, r.position.y, rw, r.size.y), "MEDALS", "%d of %d" % [Career.data.medals.size(), Career.MEDALS.size()])
+	var ids := Career.MEDALS.keys()
+	var cw := (rw - 40) / 4.0
+	var ch := minf((r.size.y - 70) / 3.0, 230.0)
+	for i in ids.size():
+		var id: String = ids[i]
+		var q := Rect2(rx + 20 + (i % 4) * cw, r.position.y + 56 + (i / 4) * ch, cw - 12, ch - 12)
+		var new: bool = id in award.medals
+		var has: bool = Career.data.medals.has(id)
+		if new: draw_rect(q, Color(GOLD, 0.1 + 0.06 * sin(age * 4.0)))
+		if q.has_point(mouse): _tip = [[Career.MEDALS[id][1], INK]]
+		Career.medal(self, id, Rect2(q.position + Vector2(q.size.x / 2 - 34, 12), Vector2(68, ch - 96)), has)
+		_t(Vector2(q.position.x, q.end.y - 50), Career.MEDALS[id][0], 18, Color.WHITE if has else Color(DIM, 0.6), Hud.BOLD, 1, q.size.x)
+		_t(Vector2(q.position.x, q.end.y - 24), "NEW" if new else (Career.data.medals[id] if has else Career.MEDALS[id][1]), LOW if not new else 18, GOLD if new else Color(DIM, 0.8 if has else 0.5), Hud.BOLD if new else Hud.FONT, 1, q.size.x)
 
 
 func _side(s: int) -> String:

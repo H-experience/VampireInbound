@@ -172,6 +172,7 @@ func _same(a: Desk, b: Desk) -> bool:
 
 
 func _ready() -> void:
+	Career.reset("user://test_career.json")      # Never the player's career.
 	for c: Array in [[5, 3, 0.0, "in the same house"], [45, 20, 0.02, "across the country"], [140, 90, 0.15, "across the world with bad wireless"]]:
 		_duel(c[0], c[1], c[2], c[3])
 	_trouble()
@@ -417,6 +418,13 @@ func _lobby() -> void:
 	var g: Desk = p[1]
 	var t := [0]
 	_run(p, t, 5, func() -> bool: return g.m.you == 1)
+	h.m.seats[0].rank = 5
+	g.m.ask({"t": "rank", "v": 7})
+	_run(p, t, 3)
+	check(h.m.seats[1].rank == 7 and g.m.seats[1].rank == 7 and g.m.seats[0].rank == 5, "both see each other's rank")
+	g.m.ask({"t": "rank", "v": 99})
+	_run(p, t, 3)
+	check(h.m.seats[1].rank == Career.RANKS.size() - 1, "no rank above the top")
 	g.m.ask({"t": "say", "text": "one"})
 	_run(p, t, 2)
 	g.asleep = t[0] + 7000       # Somebody holds the window for a while.
