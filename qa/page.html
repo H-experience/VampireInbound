@@ -56,17 +56,15 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>Is the XP pace right? About 50 battles to Fleet Admiral, a first promotion after one or two battles.</li>
-<li>Medals: any you want added (or renamed)? Later they can unlock looks or fleet presets, never stronger ships.</li>
-<li>If this round is good: release 0.14.0 (server update included, for the longer names with ranks in the list).</li>
+<li>Released already as 0.14.1, as you asked. Anything still looking wrong?</li>
+<li>EMCON has the same rule; its session has been told.</li>
 </ol>
 <textarea id="overall" placeholder="Answers by number, and anything else"></textarea>
 </main><script>
 {
-const ROUND=21;
-const CLIPS=[["Career: ranks and medals",[
-	["career","A won battle against Hard, then the menu and the career page (28 s)","The debrief opens on the new Career tab when something happened: experience line by line (only what your own fleet did; Easy x0.5, Hard or a human x1.5), PROMOTED, the bar fills up, new medals glow. Then the menu: your rank top left, a click opens the career with both navies' ranks and all twelve medals. The numbers are made up for the clip. A big Hard win is about 1400 XP, Fleet Admiral takes roughly 50 battles."],
-	["lobby","The lobby with ranks (19 s)","Every player in the lobby has their sleeve stripes and rank under the name. The list of open games puts the host's short rank before the name (CDR Luca, Cpt3 Vlad)."]]]];
+const ROUND=22;
+const CLIPS=[["Torpedoes and missiles that lose their target",[
+	["orphan","Two torpedoes for a Burke that something else sinks first (20 s)","An Oscar fires two torpedoes at the Burke; just before they arrive she is sunk by something else (staged). Before: both torpedoes vanished on the spot, as in your EMCON highlight. Now they run on past the wreck, would take another enemy close ahead, and fizzle out after a few seconds. Air defence missiles whose target is already down now fly on and blow themselves up with a puff instead of vanishing (tested, not in the clip)."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-08
+
+### Fixed
+- A torpedo whose target was sunk by something else no longer vanishes: it runs on for a few seconds, takes on another enemy close ahead if there is one, and otherwise fizzles out. The second torpedo of a pair used to disappear the moment the first one sank the ship
+- The same for air defence missiles: when their aircraft or missile is already destroyed and there is no other target near, they fly on and blow themselves up a moment later, with a puff. A Sparrow or R-27R still loses its way when the aircraft that guides it goes down
+
 ## [0.14.0] - 2026-12-06
 
 ### Added

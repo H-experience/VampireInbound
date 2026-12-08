@@ -10,7 +10,7 @@ const CLIPS := {   # seconds, side, zoom
 	"listen": [62.0, "usa", 1.2],
 	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
 	"lean": [66.0, "usa", 2.6], "lean_rus": [44.0, "russia", 2.6], "low": [40.0, "usa", 0.78], "surfaced": [56.0, "usa", 1.3],
-	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
+	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "orphan": [20.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
 	"passing": [62.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
@@ -294,6 +294,33 @@ func _torpedo() -> void:
 		var all := b.sim.torps.filter(func(q: Sim.Torpedo) -> bool: return q.alive)
 		if not all.is_empty(): eye = eye.lerp(Vector2(all[0].x, all[0].y) / Sim.U, 0.03)
 		look(eye.x, eye.y)
+
+
+## Two torpedoes for a Burke that something else sinks just before they arrive: they run on and fizzle out, nothing vanishes.
+func _orphan() -> void:
+	place(0, 30, 30)
+	place(1, 92, 30)
+	b.sim.zones.clear()
+	b.order({"t": "air", "scout": 0, "defend": 0})
+	for p in b.me.planes.duplicate():
+		if p.asw: p.st = Sim.P.REARM; p.timer = 99999
+	boat(0, 0, 12, 50, 0)
+	var boss := boat(1, 0, 42.5, 25, 512)
+	for o in b.me.ships: o.towed = 0
+	var burke: Sim.Ship = b.me.ships[2]
+	at(0.6, func() -> void:
+		for i in 2:
+			var q := Deep._torpedo(b.sim, "type65", boss.x, boss.y, burke, b.sim.fleets[1], boss.name)
+			q.dir = (q.dir + i * 40 - 20) & 1023)
+	follow = func() -> void:
+		var all := b.sim.torps.filter(func(q: Sim.Torpedo) -> bool: return q.alive)
+		if not burke.alive or all.is_empty(): pass
+		elif IMath.dist(all[0].x - burke.x, all[0].y - burke.y) < 3 * Sim.U and burke.hull.fate == Hull.Fate.AFLOAT:      # Something else got her first.
+			burke.hull.fate = Hull.Fate.SUNK
+			b.sim._fate(burke)
+		eye = eye.lerp(Vector2(all[0].x, all[0].y) / Sim.U if not all.is_empty() else eye, 0.03)
+		look(eye.x, eye.y)
+	eye = Vector2(36.5, 26)
 
 
 ## One floods, blows its tanks, comes up and is lost there, so the crew gets out. The other one never comes up.

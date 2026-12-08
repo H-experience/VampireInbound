@@ -916,6 +916,8 @@ func _event(e: Array) -> void:
 		"splash":
 			if e[1].kind == 0 and _can_see(e[1]):
 				blasts.column(pos(e[1].x, e[1].y), 0.65)
+			elif e[1].adrift and _can_see(e[1]):      # Blows itself up: its target is gone.
+				pyro.puff(pos(e[1].x, e[1].y) - Vector2(0, height(e[1])), 40, 1.2, Color(0.55, 0.55, 0.55, 0.5))
 		"hit":
 			_ship_hit(e[1], e[2], e[3], e[4])
 		"sunk":

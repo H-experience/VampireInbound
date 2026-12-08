@@ -260,6 +260,9 @@ static func _listen(sim: Sim) -> void:
 
 # ---------------------------------------------------------------- torpedoes
 
+const LOST_RUN := 8 * TPS        ## How long a torpedo runs on after its target went down, at most to the end of its run.
+const SEARCH := 2 * U            ## How far ahead it finds another target then.
+
 static func _torpedo(sim: Sim, type: String, x: int, y: int, target: Sim.Ship, f: Sim.Fleet, src: String) -> Sim.Torpedo:
 	var w: Dictionary = sim._weapon[type]
 	var t := Sim.Torpedo.new()
@@ -283,9 +286,23 @@ static func _step_torp(sim: Sim, t: Sim.Torpedo) -> void:
 	t.py = t.y
 	if not t.alive:
 		return
-	if sim.tick >= t.dies or not t.target.alive:
+	if sim.tick >= t.dies:
 		t.alive = false
 		sim.events.append(["torp_end", t])
+		return
+	if not t.target.alive and not t.fooled:      # Sunk by something else first: it does not vanish, it runs on.
+		var next := _another(sim, t)
+		if next:
+			t.target = next
+			t.tried = false
+			t.seen = false
+			t.lost = false
+		elif not t.lost:
+			t.lost = true
+			t.dies = mini(t.dies, sim.tick + LOST_RUN)
+	if t.lost:
+		t.x += IMath.COS[t.dir] * t.speed / IMath.ONE
+		t.y += IMath.SIN[t.dir] * t.speed / IMath.ONE
 		return
 	var o := t.target
 	var dx := o.x - t.x
@@ -313,6 +330,21 @@ static func _step_torp(sim: Sim, t: Sim.Torpedo) -> void:
 			_hurt_sub(sim, o, t.fleet, t.src, t.type, int(sim._weapon[t.type].dmg) * 8, t.dir)
 		else:
 			_hurt_ship(sim, o, t)
+
+
+## An enemy close ahead of a torpedo whose target is gone, as a homing torpedo searches again. Null if there is none.
+static func _another(sim: Sim, t: Sim.Torpedo) -> Sim.Ship:
+	var best: Sim.Ship = null
+	var near := SEARCH
+	for o: Sim.Ship in sim.ships + sim.subs:
+		if not o.alive or o.team == t.team: continue
+		var dx := o.x - t.x
+		var dy := o.y - t.y
+		var d := IMath.dist(dx, dy)
+		if d < near and dx * IMath.COS[t.dir] + dy * IMath.SIN[t.dir] > 0:
+			near = d
+			best = o
+	return best
 
 
 ## Goes off under the keel. A destroyer may break in two, bigger ships flood.
