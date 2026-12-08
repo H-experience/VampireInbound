@@ -11,6 +11,9 @@ const VIS := 14              ## Ticks a sighting stays live. Every unit is check
 const CONTACT := 45 * TPS    ## How long an old sighting is still good enough to shoot at.
 const SEEKER := 10 * U       ## A missile finds its own target within this distance.
 const ADRIFT := 3 * Sim.TPS    ## An air defence missile whose target is gone flies on so long, then blows itself up.
+const REASSIGN := 5 * U        ## A ship's fire control sends a missile whose target is gone to another one this close.
+const SEEK_AIR := 2 * U        ## How far the seeker of an air-to-air missile that homes by itself finds another target.
+const SEEK_CONE := 866         ## Its cone: cosine x 1000 of 30 degrees off the nose. It never turns back.
 const ZONE_R := 7 * U
 const ZONES := [[50, 30], [34, 12], [34, 48], [66, 12], [66, 48]]
 const CAT := 60              ## Ticks from the catapult to the bow, and from the first wire to a stop.
@@ -2187,11 +2190,43 @@ func _spent(m: Missile) -> void:
 	events.append(["splash", m])
 
 
+## Another target for an air defence missile whose own is gone, as a real one would get it.
+## A ship's missile is guided by the ship's fire control (illuminator, datalink): the ship sends it to the next incoming
+## missile in reach, as Aegis does. A Fox 1 follows its aircraft's one lock: none. Those that home by themselves (their
+## own radar: Phoenix and AMRAAM, or infrared) take the nearest of the same kind, only in the cone ahead of their seeker
+## and close by. Null: none.
 func _retarget(m: Missile):
+	var w: Dictionary = _weapon[m.type]
+	if w.kind == "sam":
+		return _reassign(m)
+	if w.get("led", false):
+		return null
 	var best = null
-	var bd := 5 * U
-	var seen: Array[Missile] = _threats[m.team]
-	for o in seen:
+	var bd := SEEK_AIR
+	var pool: Array = _threats[m.team] if m.target is Missile else planes
+	for o in pool:
+		if not o.alive or o.team == m.team:
+			continue
+		if o is Missile and o.engaged > o.want or o is Jet and o.st != P.AIR and o.st != P.HOME:
+			continue
+		var dx: int = o.x - m.x
+		var dy: int = o.y - m.y
+		var d := IMath.dist(dx, dy)
+		if d < bd and (dx * _cos[m.dir] + dy * _sin[m.dir]) * 1000 > d * IMath.ONE * SEEK_CONE:
+			bd = d
+			best = o
+	if best:
+		m.target.engaged -= 1
+		best.engaged += 1
+		m.target = best
+	return best
+
+
+## The ship's fire control sends its missile to the nearest incoming missile in reach that is not covered yet.
+func _reassign(m: Missile):
+	var best = null
+	var bd := REASSIGN
+	for o: Missile in _threats[m.team]:
 		if o.alive and o.engaged <= o.want:
 			var d := IMath.dist(o.x - m.x, o.y - m.y)
 			if d < bd:

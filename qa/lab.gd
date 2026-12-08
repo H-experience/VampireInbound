@@ -10,7 +10,7 @@ const CLIPS := {   # seconds, side, zoom
 	"listen": [62.0, "usa", 1.2],
 	"reds": [44.0, "russia", 0.6], "paused": [22.0, "usa", 0.6],
 	"lean": [66.0, "usa", 2.6], "lean_rus": [44.0, "russia", 2.6], "low": [40.0, "usa", 0.78], "surfaced": [56.0, "usa", 1.3],
-	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "orphan": [20.0, "usa", 1.6], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
+	"subhunt": [42.0, "usa", 1.25], "torpedo": [34.0, "usa", 1.6], "orphan": [20.0, "usa", 1.6], "seekers": [22.0, "usa", 1.7], "subloss": [40.0, "usa", 1.7], "oscarfire": [32.0, "russia", 0.95], "rbu": [26.0, "russia", 1.5], "subwar": [60.0, "usa", 0.5], "debrief": [42.0, "usa", 0.8],
 	"passing": [62.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
@@ -1209,6 +1209,63 @@ func _solo(type: String, team: int, x: float, y: float, dir: int) -> Sim.Jet:
 	p.timer = 1 << 30          # Keeps its course.
 	p.seen = b.sim.tick
 	return p
+
+
+## Missiles whose target is shot down by something else first. A Phoenix has its own radar: it finds the next Flanker
+## ahead. A Sparrow is guided by the Tomcat's radar: it flies on and blows itself up.
+func _seekers() -> void:
+	b.sim.zones.clear()
+	for f in b.sim.fleets:
+		f.planes.clear()
+	b.sim.planes.clear()
+	b.reveal = true
+	b.hud.visible = false
+	Engine.time_scale = 0.7
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var card := Control.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(card)
+	var now := ["phoenix", null]
+	card.draw.connect(func() -> void:
+		var r := Rect2(40, 40, 760, 120)
+		card.draw_rect(r, Color(0.02, 0.07, 0.1, 0.88))
+		card.draw_string(Hud.BOLD, r.position + Vector2(20, 48), Data.WEAPONS[now[0]].name, HORIZONTAL_ALIGNMENT_LEFT, 720, 32, Color.WHITE)
+		card.draw_string(Hud.FONT, r.position + Vector2(20, 92), "Own radar: its target is gone, it takes the next one ahead" if now[0] == "phoenix" else "Guided by the Tomcat: its target is gone, it flies on and blows itself up", HORIZONTAL_ALIGNMENT_LEFT, 720, 22, Hud.GOLD))
+	var scene := func(weapon: String) -> void:
+		for p in b.sim.planes: p.alive = false
+		now[0] = weapon
+		var cat := _solo("f14b", 0, 38, 31, 0)
+		var one := _solo("su33", 1, 47, 30.6, 0)
+		var two := _solo("su33", 1, 47.8, 30.75, 0)
+		for p: Sim.Jet in [cat, one, two]:
+			p.aams.clear()
+			p.next_shot = 1 << 30
+		one.hp = 99
+		two.hp = 99
+		one.raid = true      # Bombers do not notch: the clip is about what happens after.
+		two.raid = true
+		cat.aams = [[weapon, 1, Data.WEAPONS[weapon].range, 1]]
+		b.sim._launch_interceptor(cat, weapon, one)
+		b._event(b.sim.events.pop_back())
+		b.sim.missiles[-1].tried = true      # No chaff in this clip.
+		now[1] = one
+	follow = func() -> void:
+		card.queue_redraw()
+		for p in b.sim.planes: p.seen = b.sim.tick
+		var at_: Vector2 = b.cam.position
+		for m in b.sim.missiles:
+			if m.type == now[0] and m.alive:
+				at_ = b.at(m, b.alpha) - Vector2(0, b.height(m))
+				var one: Sim.Jet = now[1]
+				if one and one.alive and m.target == one and IMath.dist(one.x - m.x, one.y - m.y) < Sim.U:      # Something else got it first.
+					b.sim._down(one, b.sim.fleets[0], ["test", "gun"])
+				break
+		b.cam.position = b.cam.position.lerp(at_, 0.1)
+	look(44, 31)
+	at(0.3, func() -> void: scene.call("phoenix"))
+	at(11.0, func() -> void: scene.call("aim7"))
+	cue.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 
 
 ## A tail chase: flares and chaff, close up.
