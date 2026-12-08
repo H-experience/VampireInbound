@@ -529,16 +529,55 @@ func _orphans() -> void:
 	var t2 := Deep._torpedo(sim, "mk48", other.x - Sim.U, other.y, foe, us, "test")
 	Deep._step_torp(sim, t2)
 	check(t2.alive and not t2.lost and t2.target == other, "or finds another enemy close ahead")
+	var behind: Sim.Ship = sim.fleets[1].ships[2]
+	var t3 := Deep._torpedo(sim, "mk48", behind.x + Sim.U, behind.y, foe, us, "test")
+	t3.dir = 0      # Heading east, away from her.
+	Deep._step_torp(sim, t3)
+	check(t3.lost and t3.target == foe, "but never one behind it")
 	sim.step()
-	var jet: Sim.Jet = sim.fleets[1].planes[0]
-	sim._launch_interceptor(us.ships[0], "sm2", jet)
-	var m: Sim.Missile = sim.missiles[-1]
-	jet.alive = false
-	sim._step_missile(m)
-	check(m.alive and m.adrift, "an air defence missile flies on when its aircraft is already down")
-	var mx := m.x
-	sim._step_missile(m)
-	check(m.x != mx, "straight on")
+	# An air defence missile heading east at a target that is shot down by something else; another enemy aircraft
+	# close ahead in the cone, one close behind.
+	var fly := func(type: String, ahead: bool) -> Sim.Missile:
+		var jets: Array = sim.fleets[1].planes.slice(0, 2)
+		for p: Sim.Jet in jets:
+			p.alive = true
+			p.st = Sim.P.AIR
+		sim._launch_interceptor(us.ships[0], type, jets[0])
+		var m: Sim.Missile = sim.missiles[-1]
+		m.lit = sim.tick
+		m.x = 50 * Sim.U
+		m.y = 50 * Sim.U
+		m.dir = 0
+		jets[1].x = m.x + (Sim.U if ahead else -Sim.U)
+		jets[1].y = m.y + Sim.U / 4
+		jets[0].alive = false
+		sim._step_missile(m)
+		return m
+	for type: String in ["sm2", "s300f", "aim7", "r27"]:
+		var m: Sim.Missile = fly.call(type, true)
+		check(m.alive and m.adrift and m.target == sim.fleets[1].planes[0], "%s, guided from outside, takes no new target and flies on" % type)
+	var granit := sim._missile("granit", sim.fleets[1], 52 * Sim.U, 51 * Sim.U, 512, sim._weapon["granit"])
+	granit.want = 2
+	sim._threats[0].append(granit)
+	var sent: Sim.Missile = fly.call("sm2", false)
+	check(sent.alive and not sent.adrift and sent.target == granit, "a ship's missile is sent to the next incoming missile by the ship's fire control")
+	var fox1: Sim.Missile = fly.call("aim7", false)
+	check(fox1.adrift, "a Fox 1 is not")
+	granit.alive = false
+	sim._threats[0].clear()
+	var drift: Sim.Missile = fly.call("sm2", true)
+	var x1 := drift.x
+	sim._step_missile(drift)
+	check(drift.x > x1, "straight on")
+	for i in Sim.ADRIFT + 2:
+		sim.tick += 1
+		sim._step_missile(drift)
+	check(not drift.alive, "and blows itself up after %d ticks" % Sim.ADRIFT)
+	for type: String in ["amraam", "phoenix", "sidewinder", "r73"]:
+		var m: Sim.Missile = fly.call(type, true)
+		check(m.alive and not m.adrift and m.target == sim.fleets[1].planes[1], "%s, homing by itself, locks on to the aircraft ahead" % type)
+		m = fly.call(type, false)
+		check(m.alive and m.adrift, "%s never turns back for one behind" % type)
 	sim.dispose()
 
 

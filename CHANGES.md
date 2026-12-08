@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-08
+
+### Changed
+- What a weapon does when its target is destroyed by something else first, now as real ones do:
+  - Torpedoes only take another enemy ahead of them, inside their seeker's cone, never one behind. Otherwise they run on and fizzle out
+  - Missiles with their own radar (Phoenix, AMRAAM) or infrared (Sidewinder, R-73, R-27ET) only lock on to another target in the cone ahead of their seeker and close by; they never turn back. Otherwise they fly on and blow themselves up
+  - Missiles guided by an aircraft (Sparrow, R-27ER) take no other target
+  - A ship's air defence missiles are sent to the next incoming missile by the ship's fire control, as before
+
 ## [0.14.1] - 2026-12-08
 
 ### Fixed

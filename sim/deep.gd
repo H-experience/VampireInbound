@@ -262,6 +262,7 @@ static func _listen(sim: Sim) -> void:
 
 const LOST_RUN := 8 * TPS        ## How long a torpedo runs on after its target went down, at most to the end of its run.
 const SEARCH := 2 * U            ## How far ahead it finds another target then.
+const SEARCH_CONE := 707         ## Only inside its seeker's cone: cosine x 1000 of 45 degrees off the nose.
 
 static func _torpedo(sim: Sim, type: String, x: int, y: int, target: Sim.Ship, f: Sim.Fleet, src: String) -> Sim.Torpedo:
 	var w: Dictionary = sim._weapon[type]
@@ -332,7 +333,8 @@ static func _step_torp(sim: Sim, t: Sim.Torpedo) -> void:
 			_hurt_ship(sim, o, t)
 
 
-## An enemy close ahead of a torpedo whose target is gone, as a homing torpedo searches again. Null if there is none.
+## An enemy close ahead of a torpedo whose target is gone, inside its seeker's cone, as a homing torpedo searches again.
+## Never a friend (a choice of the game). Null if there is none.
 static func _another(sim: Sim, t: Sim.Torpedo) -> Sim.Ship:
 	var best: Sim.Ship = null
 	var near := SEARCH
@@ -341,7 +343,7 @@ static func _another(sim: Sim, t: Sim.Torpedo) -> Sim.Ship:
 		var dx := o.x - t.x
 		var dy := o.y - t.y
 		var d := IMath.dist(dx, dy)
-		if d < near and dx * IMath.COS[t.dir] + dy * IMath.SIN[t.dir] > 0:
+		if d < near and (dx * IMath.COS[t.dir] + dy * IMath.SIN[t.dir]) * 1000 > d * IMath.ONE * SEARCH_CONE:
 			near = d
 			best = o
 	return best
