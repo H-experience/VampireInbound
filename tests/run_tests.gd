@@ -315,6 +315,7 @@ func _checks() -> void:
 
 	_journal()
 	_career()
+	_orphans()
 	_teams()
 	_opening()
 	_surrender()
@@ -506,6 +507,39 @@ func _teams() -> void:
 	two._fate(two.fleets[2].carrier)
 	check(two.winner == 1, "the side loses with its last carrier")
 	for x: Sim in [s, two]: x.dispose()
+
+
+## A torpedo or an air defence missile whose target is destroyed by something else no longer vanishes on the spot.
+func _orphans() -> void:
+	print("Weapons whose target is gone")
+	var sim := duel(3)
+	var us := sim.fleets[0]
+	var foe: Sim.Ship = sim.fleets[1].ships[0]
+	var t := Deep._torpedo(sim, "mk48", foe.x - 20 * Sim.U, foe.y, foe, us, "test")
+	foe.alive = false
+	var at := sim.tick
+	Deep._step_torp(sim, t)
+	check(t.alive and t.lost, "the torpedo runs on after its target went down")
+	var x0 := t.x
+	for i in Deep.LOST_RUN + 2:
+		sim.tick += 1
+		Deep._step_torp(sim, t)
+	check(not t.alive and t.x != x0 and sim.tick - at <= Deep.LOST_RUN + 2, "and ends after its run, %d ticks later" % (sim.tick - at))
+	var other: Sim.Ship = sim.fleets[1].ships[1]
+	var t2 := Deep._torpedo(sim, "mk48", other.x - Sim.U, other.y, foe, us, "test")
+	Deep._step_torp(sim, t2)
+	check(t2.alive and not t2.lost and t2.target == other, "or finds another enemy close ahead")
+	sim.step()
+	var jet: Sim.Jet = sim.fleets[1].planes[0]
+	sim._launch_interceptor(us.ships[0], "sm2", jet)
+	var m: Sim.Missile = sim.missiles[-1]
+	jet.alive = false
+	sim._step_missile(m)
+	check(m.alive and m.adrift, "an air defence missile flies on when its aircraft is already down")
+	var mx := m.x
+	sim._step_missile(m)
+	check(m.x != mx, "straight on")
+	sim.dispose()
 
 
 ## A made-up battle: fleet 0 (us) and fleet 2 (a friend) against fleet 1.

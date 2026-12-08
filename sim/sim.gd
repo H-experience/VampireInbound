@@ -10,6 +10,7 @@ const H := 60 * U
 const VIS := 14              ## Ticks a sighting stays live. Every unit is checked once per 10 ticks.
 const CONTACT := 45 * TPS    ## How long an old sighting is still good enough to shoot at.
 const SEEKER := 10 * U       ## A missile finds its own target within this distance.
+const ADRIFT := 3 * Sim.TPS    ## An air defence missile whose target is gone flies on so long, then blows itself up.
 const ZONE_R := 7 * U
 const ZONES := [[50, 30], [34, 12], [34, 48], [66, 12], [66, 48]]
 const CAT := 60              ## Ticks from the catapult to the bow, and from the first wire to a stop.
@@ -111,6 +112,7 @@ class Torpedo:
 	var seen := false           ## The other side has heard it.
 	var tried := false
 	var fooled := false
+	var lost := false           ## Its target went down: it runs on straight until it finds another or its run ends.
 	var alive := true
 
 class Jet:
@@ -198,6 +200,7 @@ class Missile:
 	var led: Jet = null         ## Who has to keep the target lit up.
 	var tried := false          ## Countermeasures get one chance against each missile.
 	var fooled := false         ## It follows a decoy now.
+	var adrift := false         ## Air defence: its target was destroyed by something else and there is no other. It flies on, then blows itself up.
 	var notched := false        ## It has lost its target and flies on into nothing.
 	var shake := 0
 	var born := 0
@@ -2018,9 +2021,14 @@ func _step_missile(m: Missile) -> void:
 			return
 		if not t.alive:
 			t = _retarget(m)
-			if not t:
-				_spent(m)
+			if not t:      # It does not vanish: it flies on and blows itself up a little later.
+				if not m.adrift:
+					m.adrift = true
+					m.dies = mini(m.dies, tick + ADRIFT)
+				m.x += _cos[m.dir] * m.speed / IMath.ONE
+				m.y += _sin[m.dir] * m.speed / IMath.ONE
 				return
+			m.adrift = false
 		var dx: int = t.x - m.x
 		var dy: int = t.y - m.y
 		var d := IMath.dist(dx, dy)
