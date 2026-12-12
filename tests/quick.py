@@ -114,9 +114,80 @@ async def main():
     m = await f.word("count", 4)
     check(len(m.split()) == 3, "the newest doesn't: " + m)
     for x in (a, b, c, d, f, g): x.close()
+
+    await ladder()
     ticks.cancel()
     server.close()
     print("All good" if not fails else f"{fails} failed")
+
+
+async def ladder():
+    """1v1s between players who said who they are, from two addresses, change the rating."""
+    import tempfile, json
+    relay.WAIT = 1
+    keys = {n: os.urandom(16).hex() for n in ("Hanna", "Ivan", "Jo")}
+    h, i = await Client().open(), await Client().open()
+    h.say(f"me {keys['Hanna']} Hanna")
+    i.say(f"me {keys['Ivan']} Ivan")
+    m = await h.word("me ")
+    check(m == "me 1000 0 0 0 0 Hanna", "a new player starts at 1000 without a rank: " + m)
+    check(await h.word("top") == "top", "and the ladder is empty")
+
+    async def duel(rated, said_h, said_i):
+        h.say("seek B9 0.15.0 usa Hanna")
+        i.say("seek B9 0.15.0 russia Ivan")
+        await h.word("found")
+        f = await h.word("foe")
+        h.say("yes")
+        i.say("yes")
+        la, lb = await h.word("lead"), await i.word("follow")
+        check(la.endswith(" rated") == rated and lb.endswith(" rated") == rated, f"rated {rated}: {la!r} {lb!r}, {f!r}")
+        c = la.split()[1]
+        if said_h: h.say(f"result {c} {keys['Hanna']} {said_h}")
+        if said_i: i.say(f"result {c} {keys['Ivan']} {said_i}")
+        return c
+
+    await duel(False, "", "")
+    check(not relay.duels, "from the same address nothing counts")
+    for p in relay.watchers:
+        if p.who == relay.hashed(keys["Ivan"]): p.ip = "10.9.9.9"
+    h.got.clear()
+    c = await duel(True, "win", "loss")
+    m = await h.word("me ")
+    check(m == "me 1020 1 1 1 20 Hanna", "both agree: Hanna wins 20 and leads: " + m)
+    t = await h.word("top")
+    check(t == "top\n1020 1 1 Hanna\n980 1 0 Ivan", "the ladder: " + repr(t))
+    check(await i.word("me ") == "me 980 1 0 2 -20 Ivan", "Ivan hears his own")
+    i.say(f"result {c} {keys['Ivan']} win")
+    await asyncio.sleep(0.3)
+    check(relay.ladder[relay.hashed(keys["Ivan"])]["r"] == 980, "a settled duel can't be reported again")
+    await duel(True, "win", "win")
+    await asyncio.sleep(0.3)
+    check(relay.ladder[relay.hashed(keys["Hanna"])]["g"] == 1 and not relay.duels, "both say they won: it doesn't count")
+    c = await duel(True, "", "")
+    h.say(f"result {c} {os.urandom(16).hex()} win")
+    await asyncio.sleep(0.3)
+    check(not relay.duels[c].said, "a stranger's key can't report")
+    i.say(f"result {c} {keys['Ivan']} win")
+    await asyncio.sleep(1.8)
+    check(relay.ladder[relay.hashed(keys["Ivan"])]["g"] == 2 and relay.ladder[relay.hashed(keys["Ivan"])]["w"] == 1, "only Ivan says something (Hanna closed the game): after a while it counts")
+    j = await Client().open()
+    j.say(f"me {keys['Jo']} hanna")
+    check(await j.word("taken") == "taken hanna", "a name on the ladder is taken, also in other letters")
+    check((await j.word("me ")).endswith(" Admiral"), "and the new player keeps the old one")
+    h.got.clear()
+    h.say(f"me {keys['Hanna']} Hanna the Second")
+    check((await h.word("me ")).endswith(" Hanna the Second"), "a player can change the name")
+    relay.ladder_file = os.path.join(tempfile.mkdtemp(), "ladder.json")
+    relay.save()
+    text = open(relay.ladder_file).read()
+    before = dict(relay.ladder)
+    relay.ladder = {}
+    relay.load()
+    check(len(relay.ladder) == 2 and all(relay.ladder[k] == before[k] for k in relay.ladder), "the ladder comes back from its file, only who played")
+    check("10.9.9.9" not in text and "127.0.0.1" not in text and keys["Hanna"] not in text, "no addresses and no keys in it")
+    relay.ladder_file = ""
+    for x in (h, i, j): x.close()
 
 
 async def loop():

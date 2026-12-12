@@ -109,6 +109,7 @@ var frozen_hud := false                   ## For recordings: ignore the real mou
 var _grab := Vector2.INF                   ## Where the left button went down on the sea: dragging from there moves the view (for fingers).
 var _panning := false
 var _leaving := 0                         ## When the player left a quick match, which waits for the surrender.
+var _reported := false                    ## The result of a quick match that counts is with the server.
 
 var water: ColorRect
 var foam: Puffs
@@ -517,6 +518,9 @@ func _told_by(from: String, text: String) -> void:
 ## Nobody is there any more. The computer leads all other fleets, and nothing is lost.
 func alone(why: String) -> void:
 	if not link: return
+	if config.get("rated", "") and sim.winner < 0 and not _reported:      # The opponent is gone: a win, unless the opponent says otherwise.
+		_reported = true
+		Seek.report(config.rated, true)
 	link.told.disconnect(_told_by)
 	link = null
 	Net.leave()
@@ -535,6 +539,9 @@ func _step() -> void:
 	if reel: reel.feed()
 	sim.step()
 	if link and sim.winner < 0: link.stepped(sim)
+	if sim.winner >= 0 and config.get("rated", "") and not _reported:
+		_reported = true
+		Seek.report(config.rated, sim.winner == me.team)
 	_heard()
 	_trails()
 

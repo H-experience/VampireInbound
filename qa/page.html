@@ -56,16 +56,17 @@ textarea{display:block;width:100%;margin-top:6px;min-height:170px;resize:vertica
 <div id="groups"></div>
 <h3><label for="overall">Your decisions, and everything else</label></h3>
 <ol style="margin:0 0 14px;padding-left:22px;line-height:1.55;max-width:70ch">
-<li>Ship SAMs: the ship's fire control sends them to the next incoming missile (Aegis does this). Without it the USA dropped from 47-33 to 35-45 in 80 AI battles; with it 46-34 (Hard 2v2: 55-25 before, 52-28 now). Released as 0.14.2, as you asked.</li>
-<li>Anything still looking wrong?</li>
+<li>Rating: Elo, everyone starts at 1000, K 40 for the first 10 matches, then 20. Only 1v1 quick matches count, and only between two different internet addresses (no farming with a second copy).</li>
+<li>Results: both games report. If they agree, it counts. If they contradict each other, it doesn't. If one is silent for a minute (closed the game, lost the line), the other's word counts. Leaving a quick match is a loss as before.</li>
+<li>The server keeps only name, rating and a hash of a random key your game makes. No address, no account. The privacy text says so.</li>
+<li>Should the ladder show everybody from their first match (now), or only after 3 matches?</li>
 </ol>
 <textarea id="overall" placeholder="Answers by number, and anything else"></textarea>
 </main><script>
 {
-const ROUND=23;
-const CLIPS=[["Realistic seekers (your rules from the EMCON session)",[
-	["seekers","Phoenix and Sparrow whose target is shot down first (22 s)","Part 1: a Phoenix (own radar) at a Flanker that something else shoots down first: it locks on to the second Flanker just ahead and hits it. Part 2: a Sparrow, guided by the Tomcat's radar: its target is gone, it flies on straight and blows itself up. Infrared missiles do what the Phoenix does; R-27ER does what the Sparrow does. Nothing turns back."],
-	["orphan","Torpedoes whose target is sunk first (20 s)","They run on past the wreck. Only an enemy ahead, inside 45 degrees and close, would be taken; otherwise they fizzle out after a few seconds."]]]];
+const ROUND=24;
+const CLIPS=[["Ladder for 1v1 quick matches",[
+	["ladder","Main menu: the top 10, always visible, and a new name (13 s)","Top right: the best ten of the 1v1 quick matches (wins-losses, rating), your own place and the last change under it (the names here are made up). Top left, under the career: Change name opens a box; Enter or Save keeps it. A name somebody else already has on the ladder stays theirs: you keep your old one there and get a note. When a match is found you also see the opponent's rating."]]]];
 const $=id=>document.getElementById(id),all=CLIPS.flatMap(g=>g[1]),v=$("v"),notes={},dirty=new Set(),busy=new Set(),timers={};
 let col=null,now=0,ready=false;const FRAME=1/60;
 const get=id=>notes[id]||(notes[id]={verdict:"",text:""});

@@ -10,7 +10,9 @@ os.makedirs(out, exist_ok=True)
 PORT = 41396
 live = "--live" in sys.argv
 url = "wss://91-98-144-86.sslip.io" if live else f"ws://127.0.0.1:{PORT}"
-relay = None if live else subprocess.Popen([sys.executable, os.path.join(here, "..", "tools", "relay.py"), str(PORT), "127.0.0.1"], stdout=subprocess.DEVNULL)
+board = os.path.abspath(f"{out}/ladder.json")
+if os.path.exists(board): os.remove(board)
+relay = None if live else subprocess.Popen([sys.executable, os.path.join(here, "..", "tools", "relay.py"), str(PORT), "127.0.0.1", board], stdout=subprocess.DEVNULL, env={**os.environ, "VAMPIRE_LADDER_TEST": "1"})
 time.sleep(0.5)
 film = "--film" in sys.argv
 sys.path.insert(0, os.path.join(here, "..", "tools"))
@@ -57,6 +59,12 @@ for p, f in games:
     for l in errors[:6]: print("   ", l)
     bad += len(errors) + p.returncode + ("SEEK" not in t) + (" FAIL " in t)
     prints.append(dict(re.findall(r"tick (\d+) print (-?\d+)", t)))
+if not live:      # Anna gave up: both games told the server, and the ladder has it.
+    import json
+    got = sorted((o["n"], o["r"], o["g"], o["w"]) for o in json.load(open(board)).values()) if os.path.exists(board) else []
+    ok = got == [("Anna", 980, 1, 0), ("Ben", 1020, 1, 1)]
+    print("ladder", got, "ok" if ok else "WRONG")
+    bad += not ok
 both = [k for k in prints[0] if k in prints[1]]
 off = [k for k in both if prints[0][k] != prints[1][k]]
 print(f"{len(both)} ticks compared, {len(off)} differ {off[:3]}")
