@@ -7,7 +7,8 @@ Wants=network-online.target
 [Service]
 User=vampire
 Group=vampire
-ExecStart=/usr/bin/python3 /opt/vampire-relay/relay.py 41338 127.0.0.1
+StateDirectory=vampire-relay
+ExecStart=/usr/bin/python3 /opt/vampire-relay/relay.py 41338 127.0.0.1 /var/lib/vampire-relay/ladder.json
 Restart=always
 RestartSec=2
 NoNewPrivileges=yes

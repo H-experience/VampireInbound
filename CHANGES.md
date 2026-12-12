@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-12
+
+### Added
+- A ladder for 1v1 quick matches: an Elo rating (everyone starts at 1000), and the top 10 always in the main menu, with your own place and how much the last match changed it
+  - Both games report the result; only 1v1 quick matches between two internet addresses count. Leaving a quick match is a loss
+  - When an opponent is found you see their rating
+- Change name, under the career in the main menu. A name somebody else already has on the ladder stays theirs
+
+### Changed
+- The server keeps the ladder: your name, your rating and a hash of a random key your game made. No address, no account (see Licenses, Privacy)
+
 ## [0.14.2] - 2026-12-08
 
 ### Changed

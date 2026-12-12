@@ -17,6 +17,7 @@ var _sliders: Sliders
 var _units := {}
 var _page: Control               ## The arsenal or the last battles, on top of the menu.
 var _fought := false             ## There are battles to look at again.
+var _edit: LineEdit              ## The new name, while it is being changed.
 
 
 func _ready() -> void:
@@ -50,6 +51,9 @@ func _gui_input(e: InputEvent) -> void:
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
+	if _edit:
+		if e.pressed and e.keycode == KEY_ESCAPE: _named(false)
+		return
 	if e.pressed and e.keycode in [KEY_ENTER, KEY_KP_ENTER] and not is_instance_valid(_page):
 		_start()
 
@@ -121,6 +125,90 @@ func _badge(m: Vector2) -> void:
 	var ms := "%d medal%s" % [medals, "" if medals == 1 else "s"]
 	if medals: _txt(Vector2(r.end.x - 12 - _wide(ms, false), r.position.y + 56), ms, 17, Color(0.7, 0.8, 0.82), 0.0, false)
 	_hot.append([r, career])
+	var cn := Rect2(24, 122, _wide("Change name", false) + 20, 28)
+	draw_rect(cn, Color(0.1, 0.18, 0.21, 0.94) if cn.has_point(m) else Color(0.03, 0.07, 0.09, 0.7))
+	draw_rect(cn, Color(1, 1, 1, 0.3 if cn.has_point(m) else 0.12), false, 1)
+	_txt(cn.position + Vector2(10, 20), "Change name", 17, Color(0.85, 0.92, 0.93), 0.0, false)
+	_hot.append([cn, rename])
+
+
+## What others call this player: in quick matches, games with friends and on the ladder.
+func rename() -> void:
+	if _edit: return
+	_edit = LineEdit.new()
+	_edit.text = Net.name_
+	_edit.max_length = 20
+	_edit.add_theme_font_size_override("font_size", 26)
+	_edit.size = Vector2(440, 52)
+	_edit.text_submitted.connect(func(_t: String) -> void: _named(true))
+	add_child(_edit)
+	_edit.grab_focus()
+	_edit.select_all()
+
+
+func _named(ok: bool) -> void:
+	if not _edit: return
+	var n := Orders.text(_edit.text, 20).strip_edges()
+	if ok and n:
+		Net.name_ = n
+		Net.save()
+	_edit.queue_free()
+	_edit = null
+
+
+## Top right, always: the best of the 1v1 quick matches, and where this player stands.
+func _ladder(m: Vector2) -> void:
+	if not Seek.can(): return
+	var r := Rect2(size.x - 404, 24, 380, 336)
+	draw_rect(r, Color(0.03, 0.07, 0.09, 0.85))
+	draw_rect(r, Color(Hud.GOLD, 0.3), false, 2)
+	_txt(r.position + Vector2(16, 32), "LADDER  ·  1V1 QUICK MATCH", 18, Hud.GOLD)
+	var y := r.position.y + 66
+	if not Seek.top_at:
+		_txt(Vector2(r.position.x + 16, y), "Asking the server...", 17, Color(0.55, 0.7, 0.72), 0.0, false)
+	elif Seek.top.is_empty():
+		_txt(Vector2(r.position.x + 16, y), "Nobody yet. Win a quick match", 17, Color(0.7, 0.8, 0.82), 0.0, false)
+		_txt(Vector2(r.position.x + 16, y + 24), "and your name is up here", 17, Color(0.7, 0.8, 0.82), 0.0, false)
+	for i in Seek.top.size():
+		var e: Array = Seek.top[i]
+		var mine: bool = Seek.place == i + 1 and e[3] == Seek.ladder_name
+		var c := Hud.GOLD if mine else (Color(0.9, 0.95, 0.95) if i < 3 else Color(0.72, 0.82, 0.84))
+		if mine: draw_rect(Rect2(r.position.x + 6, y - 19, r.size.x - 12, 25), Color(Hud.GOLD, 0.12))
+		_txt(Vector2(r.position.x + 16, y), "%d" % (i + 1), 17, c)
+		_txt(Vector2(r.position.x + 50, y), e[3], 17, c, 0.0, i < 3 or mine)
+		var g := "%d-%d" % [e[2], e[1] - e[2]]
+		_txt(Vector2(r.end.x - 96 - _wide(g, false), y), g, 17, Color(0.5, 0.62, 0.64), 0.0, false)
+		var rt := str(e[0])
+		_txt(Vector2(r.end.x - 16 - _wide(rt, true), y), rt, 17, c)
+		y += 25
+	var you := "You: play a quick match to get on it"
+	if Seek.place:
+		you = "You: #%d  ·  %d  ·  %s%d last match" % [Seek.place, Seek.rating, "+" if Seek.change >= 0 else "", Seek.change]
+	elif Seek.rating:
+		you = "You: %d, no match yet" % Seek.rating
+	draw_line(Vector2(r.position.x + 12, r.end.y - 38), Vector2(r.end.x - 12, r.end.y - 38), Color(1, 1, 1, 0.12), 1.0)
+	_txt(Vector2(r.position.x + 16, r.end.y - 13), you, 17, Hud.GOLD if Seek.place else Color(0.7, 0.8, 0.82), 0.0, false)
+	if Seek.ladder_name and Seek.ladder_name != Net.name_ and Seek.place:
+		var as_ := "as " + Seek.ladder_name
+		_txt(Vector2(r.end.x - 16 - _wide(as_, false), r.end.y - 13), as_, 17, Color(0.55, 0.7, 0.72), 0.0, false)
+
+
+## Over everything while the name is changed.
+func _rename_box(m: Vector2) -> void:
+	_hot.clear()
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0.01, 0.02, 0.7))
+	var r := Rect2(size.x / 2 - 260, size.y / 2 - 130, 520, 250)
+	draw_rect(r, Color(0.03, 0.07, 0.09, 0.98))
+	draw_rect(r, Hud.GOLD, false, 2)
+	_txt(r.position + Vector2(0, 44), "YOUR NAME", 26, Hud.GOLD, r.size.x)
+	_txt(r.position + Vector2(0, 74), "Others see it in quick matches, games with friends and on the ladder", 15, Color(0.6, 0.75, 0.76), r.size.x, false)
+	_edit.position = r.position + Vector2(40, 96)
+	for b: Array in [[Rect2(r.position + Vector2(40, 176), Vector2(210, 50)), "Save", func() -> void: _named(true), Color(0.12, 0.42, 0.24)],
+			[Rect2(r.position + Vector2(270, 176), Vector2(210, 50)), "Cancel", func() -> void: _named(false), Color(0.16, 0.22, 0.25)]]:
+		draw_rect(b[0], b[3].lightened(0.15) if b[0].has_point(m) else b[3])
+		draw_rect(b[0], Color(1, 1, 1, 0.4), false, 2)
+		_txt(b[0].position + Vector2(0, 33), b[1], 20, Color.WHITE, b[0].size.x)
+		_hot.append([b[0], b[2]])
 
 
 func licenses() -> void:
@@ -191,6 +279,7 @@ func _unit(n: String, team: int, p: Vector2, dir: float, l: float) -> void:
 		add_child(s)
 		_units[k] = s
 	_units[k].position = p
+	_units[k].visible = not _edit      # They are nodes: above the box for the name.
 	_units[k].scale = Vector2.ONE * l / Art.meta[n].px
 
 
@@ -293,6 +382,8 @@ func _draw() -> void:
 	_txt(Vector2(li.end.x + 14, h - 18), "Free fan project, not affiliated with or endorsed by any manufacturer, navy or government.", 15, Color(0.42, 0.55, 0.57), 0.0, false)
 	_keys(Vector2(w / 2, 1010))
 	_badge(m)
+	_ladder(m)
+	if _edit: _rename_box(m)
 
 
 ## The keys, as they are drawn in the battle.

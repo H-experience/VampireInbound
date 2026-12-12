@@ -14,7 +14,7 @@ const CLIPS := {   # seconds, side, zoom
 	"passing": [62.0, "usa", 0.95], "slide": [44.0, "usa", 3.0],
 	"deckfire": [44.0, "usa", 2.9], "deckhit": [34.0, "russia", 3.1],
 	"progress": [52.0, "usa", 0.55], "log": [34.0, "usa", 0.5], "names": [26.0, "usa", 0.5], "eject": [50.0, "usa", 3.2],
-	"menu": [5.0, "usa", 0.8], "lobby": [19.0, "usa", 0.8], "career": [28.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
+	"menu": [5.0, "usa", 0.8], "lobby": [19.0, "usa", 0.8], "career": [28.0, "usa", 0.8], "ladder": [13.0, "usa", 0.8], "arsenal": [16.0, "usa", 0.8], "deck": [14.0, "usa", 1.5], "deck_rus": [12.0, "russia", 1.5],
 	"strike_rus": [34.0, "russia", 0.5], "g_plan": [48.0, "russia", 0.95], "g_vampire": [70.0, "usa", 0.9], "f_cat": [6.5, "usa", 4.2], "f_ski": [6.5, "russia", 4.2], "f_fox": [9.0, "usa", 3.6], "f_merge": [7.0, "usa", 4.0], "f_flares": [8.0, "usa", 3.2], "f_guns": [6.0, "usa", 3.6], "f_head": [3.1, "usa", 2.6], "tg_usa": [9.0, "usa", 3.0], "tg_rus": [9.0, "russia", 3.0], "tg_duel": [20.0, "usa", 1.7], "ai_stack": [44.0, "usa", 0.5], "strike_usa": [46.0, "usa", 0.55],
 	"holds": [18.0, "usa", 0.62], "breaks": [23.0, "usa", 0.62], "dogfight": [18.0, "usa", 0.7], "missiles": [33.0, "usa", 1.9], "flares": [14.0, "russia", 1.5],
 	"notch": [24.0, "russia", 1.35], "rolls": [32.0, "usa", 3.0], "crash": [47.0, "usa", 3.2], "guns": [13.0, "usa", 1.9], "shipguns": [20.0, "usa", 1.0], "altitude": [24.0, "usa", 1.1], "settings": [12.0, "usa", 0.8],
@@ -65,6 +65,9 @@ func _ready() -> void:
 		return
 	if clip == "career":
 		_career()
+		return
+	if clip == "ladder":
+		_ladder()
 		return
 	if "--hires" in OS.get_cmdline_user_args(): _hires()
 	Battle.config = {"nation": CLIPS[clip][1], "level": "normal", "seed": 11, "mood": arg("mood", clip if clip in Mood.ALL else {"fires": "dusk", "launches": "night"}.get(clip, "dawn" if clip.begins_with("f_") else "day"))}
@@ -2520,6 +2523,49 @@ func _surfaced() -> void:
 
 
 ## A battle won against Hard: the debrief opens on the promotion, then the badge in the menu and the whole career.
+## The ladder of quick matches in the main menu, made up, and a new name. Nothing of the player's is read or written.
+func _ladder() -> void:
+	Net.keep = false
+	Career.reset("user://lab_career.json")
+	Career.data.merge({"xp": 9300, "battles": 14, "wins": 9}, true)
+	Net.name_ = "Hex"
+	var fill := func() -> void:
+		Seek.top = [[1312, 41, 33, "Kestrel"], [1268, 37, 27, "Vasily K"], [1197, 22, 16, "Tomcat Tom"], [1150, 30, 19, "Hex"], [1104, 12, 8, "Nordwind"],
+			[1061, 18, 10, "Admiral 412"], [1032, 9, 5, "Sea Dart"], [1011, 6, 3, "Granit Gary"], [990, 14, 6, "Ivanka"], [974, 5, 2, "Bluewater"]]
+		Seek.top_at = 1
+		Seek.place = 4
+		Seek.rating = 1150
+		Seek.change = 14
+		Seek.rated_games = 30
+		Seek.ladder_name = Net.name_
+	fill.call()
+	var m: Control = load("res://game/menu.tscn").instantiate()
+	add_child(m)
+	var top := CanvasLayer.new()
+	top.layer = 9
+	add_child(top)
+	var dot := pointer()
+	top.add_child(dot)
+	var size := get_viewport().get_visible_rect().size
+	var goal := [size * Vector2(0.5, 0.5)]
+	dot.position = goal[0]
+	follow = func() -> void:
+		dot.position = dot.position.lerp(goal[0], 0.08)
+		Seek.top_at = maxi(Seek.top_at, 1)
+	at(1.0, func() -> void: goal[0] = Vector2(size.x - 220, 200))
+	at(4.0, func() -> void: goal[0] = Vector2(80, 136))
+	at(5.5, func() -> void: m.rename())
+	for i in 6:
+		at(6.6 + i * 0.22, func() -> void: m._edit.text = "Hex the Bold".left(i * 2 + 2))
+	at(7.0, func() -> void: goal[0] = size / 2 + Vector2(-115, 70))
+	at(9.4, func() -> void:
+		m._named(true)
+		for e: Array in Seek.top:
+			if e[3] == "Hex": e[3] = Net.name_
+		Seek.ladder_name = Net.name_)
+	at(10.2, func() -> void: goal[0] = Vector2(size.x - 220, 150))
+
+
 func _career() -> void:
 	Career.reset("user://lab_career.json")      # Made up, never the player's.
 	Career.data.merge({"xp": 9300, "battles": 14, "wins": 9, "sunk": 31, "down": 122, "stopped": 410, "medals": {"graduate": "2026-12-01", "first_win": "2026-12-01", "first_blood": "2026-12-02"}}, true)

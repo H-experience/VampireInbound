@@ -21,6 +21,20 @@ var games_at := 0                ## When the list came.
 var _list_until := 0             ## The lobby looks at the list until then.
 var _list_at := 0
 var foe := ""
+var foe_rating := 0              ## 0: unknown.
+## The ladder of quick matches, from the server.
+var rating := 0                  ## 0: not heard yet.
+var rated_games := 0
+var rated_wins := 0
+var place := 0                   ## On the ladder. 0: no rated match yet.
+var change := 0                  ## The last match.
+var ladder_name := ""            ## The name on the ladder, which is not this player's if somebody else had it first.
+var top: Array = []              ## The best: [rating, games, wins, name].
+var top_at := 0                  ## When it came. 0: never.
+var duel_code := ""              ## The quick match that counts, until its result is told.
+var _reports: Array[String] = [] ## Results for the server, until they are out.
+var _told_name := ""
+var _name_at := 0
 var nation := ""
 var note := ""                   ## For a few seconds: what has just happened.
 var asking := false              ## The question in a battle against the computer is on the screen.
@@ -100,6 +114,16 @@ func look_at_games() -> void:
 	_list_until = _now() + 1500
 
 
+## Tells the server how a quick match that counts has ended: on the line of the battle, and again on this one.
+## "win" when the opponent has left without a word, too.
+func report(code: String, won: bool) -> void:
+	if not code or not Net.key(): return
+	var t := "result %s %s %s" % [code, Net.key(), "win" if won else "loss"]
+	if Net.link and Net.link.line is Relay: Net.link.line.say(t)
+	_reports.append(t)
+	duel_code = ""
+
+
 func _seek() -> void:
 	_say("seek %d %s %s %s" % [Match.build(), _version(), nation, Net.name_ if Net.name_ else "Admiral"])
 
@@ -159,9 +183,16 @@ func _line(now: int) -> void:
 			if state in [S.FOUND, S.YES]: state = S.WAIT      # The server has forgotten all of it.
 			if state == S.WAIT: _seek()
 			_hi = now
+			_told_name = ""
 		elif now - _hi > 25000:
 			_hi = now
 			_say("watch %d %s" % [Match.build(), _version()])
+		if Net.name_ != _told_name and now - _name_at > 1500:      # Not for every letter typed.
+			_told_name = Net.name_
+			_name_at = now
+			_say("me %s %s" % [Net.key(), _name()])
+		for r in _reports: _say(r)
+		_reports.clear()
 		if now < _list_until and now >= _list_at:
 			_list_at = now + 2000
 			_say("list %d" % Match.build())
@@ -170,6 +201,7 @@ func _line(now: int) -> void:
 			if not _ws.was_string_packet(): continue
 			var t := b.get_string_from_utf8()
 			if t.begins_with("games"): _games(t)
+			elif t.begins_with("top"): _top_list(t)
 			else: _word(t.split(" ", false))
 	elif st == WebSocketPeer.STATE_CLOSED:
 		_ws = null
@@ -187,9 +219,22 @@ func _word(w: PackedStringArray) -> void:
 				newer = Orders.text(w[3], 16) if w.size() > 3 else ""
 		"open":
 			if w.size() >= 2: open_games = clampi(int(w[1]), 0, 999)
+		"me":
+			if w.size() >= 7:
+				rating = clampi(int(w[1]), 1, 9999)
+				rated_games = maxi(int(w[2]), 0)
+				rated_wins = maxi(int(w[3]), 0)
+				place = maxi(int(w[4]), 0)
+				change = clampi(int(w[5]), -999, 999)
+				ladder_name = Orders.text(" ".join(w.slice(6)), 20)
+		"taken":
+			_tell("%s is already on the ladder. There you stay %s" % [Orders.text(" ".join(w.slice(1)), 20), ladder_name if ladder_name else "as before"])
+		"foe":
+			if w.size() >= 2: foe_rating = clampi(int(w[1]), 0, 9999)
 		"found":
 			if state == S.WAIT and w.size() >= 3 and w[1] in Data.NATIONS:
 				state = S.FOUND
+				foe_rating = 0
 				nation = w[1]
 				foe = Orders.text(" ".join(w.slice(2)), 20)
 				_found_at = _now()
@@ -205,9 +250,11 @@ func _word(w: PackedStringArray) -> void:
 				_tell("You didn't answer in time")
 		"lead":
 			if state == S.YES and w.size() >= 4 and w[3] in Data.NATIONS:
+				duel_code = w[1] if w.size() > 4 and w[4] == "rated" else ""
 				_into(Match.open(Relay.leading(w[1], w[2], url), _name(), w[3]))
 		"follow":
 			if state == S.YES and w.size() >= 3:
+				duel_code = w[1] if w.size() > 3 and w[3] == "rated" else ""
 				_into(Match.join(Relay.joining(w[1], url), _name()))
 
 
@@ -218,6 +265,14 @@ func _games(t: String) -> void:
 		var w := l.split(" ", false)
 		if w.size() >= 5 and Relay.is_code(w[0]):
 			games.append([w[0], clampi(int(w[1]), 0, 8), clampi(int(w[2]), 2, 8), w[3] == "1", Orders.text(" ".join(w.slice(4)), 20)])
+
+
+func _top_list(t: String) -> void:
+	top.clear()
+	top_at = _now()
+	for l in t.split("\n").slice(1, 11):
+		var w := l.split(" ", false)
+		if w.size() >= 4: top.append([clampi(int(w[0]), 0, 9999), maxi(int(w[1]), 0), maxi(int(w[2]), 0), Orders.text(" ".join(w.slice(3)), 20)])
 
 
 func _name() -> String:
@@ -262,7 +317,7 @@ func _enter(m: Match) -> void:
 	asking = false
 	m.played = 0
 	Net.save()
-	Battle.config = {"nation": m.seats[m.you].nation, "level": "online", "seed": m.seed_, "duel": true}
+	Battle.config = {"nation": m.seats[m.you].nation, "level": "online", "seed": m.seed_, "duel": true, "rated": duel_code}
 	Loading.open(get_tree())
 
 
@@ -391,7 +446,7 @@ func _draw() -> void:
 			var r := Rect2(w / 2 - 300, maxf(y, 52.0) + 50, 600, 182)
 			_plate(r, Hud.GOLD)
 			_t(r.position + Vector2(0, 42), "OPPONENT FOUND", 30, Hud.GOLD, Hud.BOLD, r.size.x)
-			_t(r.position + Vector2(0, 76), "%s.  You play %s" % [foe, Data.NATIONS[nation].name], 20, Hud.INK, Hud.FONT, r.size.x)
+			_t(r.position + Vector2(0, 76), "%s%s.  You play %s" % [foe, "  (%d)" % foe_rating if foe_rating else "", Data.NATIONS[nation].name], 20, Hud.INK, Hud.FONT, r.size.x)
 			if state == S.FOUND:
 				var left := clampf(1.0 - (_now() - _found_at) / float(ANSWER), 0.0, 1.0)
 				_ui.draw_rect(Rect2(r.position + Vector2(30, 94), Vector2((r.size.x - 60) * left, 5)), Hud.GOLD)

@@ -7,6 +7,7 @@ var link: Match                  ## Null: alone.
 var name_ := ""                  ## What others call this player.
 var last := ""                   ## The last address.
 var public := true               ## Hosted games go on the public list of the server, see Lobby.
+var _key := ""                   ## This player's secret for the ladder of quick matches, see key().
 enum Door {SHUT, TRYING, OPEN, STUCK}
 var door := Door.SHUT            ## Has the router been asked to let others in?
 var outside := ""                ## The address on the internet.
@@ -22,6 +23,8 @@ func _ready() -> void:
 		name_ = Orders.text(c.get_value("me", "name", ""), 20)
 		last = Orders.text(c.get_value("me", "last", ""), 80)
 		public = c.get_value("me", "public", true) == true
+		_key = str(c.get_value("me", "key", ""))
+		if not _key.is_valid_hex_number() or _key.length() != 32: _key = ""
 	if not name_: name_ = "Admiral %d" % randi_range(100, 999)
 
 
@@ -32,11 +35,21 @@ func save() -> void:
 	c.set_value("me", "name", name_)
 	c.set_value("me", "last", last)
 	c.set_value("me", "public", public)
+	if _key: c.set_value("me", "key", _key)
 	if link and not link.hosting:      # To get the fleet back after a crash.
 		c.set_value("seat", "token", link._token)
 		c.set_value("seat", "host", link.line.host)
 		c.set_value("seat", "time", int(Time.get_unix_time_from_system()))
 	c.save(FILE)
+
+
+## Who this player is on the ladder: made the first time it is needed and kept. Never shown, never sent anywhere but to
+## the server of the quick matches, which keeps only a hash of it.
+func key() -> String:
+	if not _key:
+		_key = Crypto.new().generate_random_bytes(16).hex_encode()
+		save()
+	return _key
 
 
 ## The key to a seat in a battle at this address that was left without saying goodbye.

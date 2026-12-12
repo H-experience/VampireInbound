@@ -16,6 +16,7 @@ var _hosting := false
 var _secret := ""
 var _asked := false
 var _again := 0                  ## When to connect once more.
+var _later: Array[String] = []   ## Words for the server that wait for the line.
 var _tries := 0
 
 
@@ -96,6 +97,9 @@ func poll(now := 0) -> Array:
 		_asked = true
 		_told = ""
 		_ws.send_text(("host %s %s" % [code, _secret] if code else "host") if _hosting else "join " + code)
+	if _asked and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		for t in _later: _ws.send_text(t)
+		_later.clear()
 	if _hosting and _asked and code and _told != info and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		_told = info
 		_ws.send_text("info " + (info if info else "0 0 0 0 0"))
@@ -119,7 +123,15 @@ func _word(t: String) -> void:
 		else: error = "There is no game with the code %s" % code
 
 
+## A line for the server itself, see tools/relay.py: at once, or as soon as the line is there.
+func say(t: String) -> void:
+	if _ws and _asked and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN: _ws.send_text(t)
+	elif _later.size() < 8: _later.append(t)
+
+
 func close() -> void:
+	if _ws and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		for t in _later: _ws.send_text(t)
 	if near: near.close()
 	if _ws:
 		_ws.poll()
